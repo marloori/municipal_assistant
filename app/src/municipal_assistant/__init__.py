@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from municipal-assistant!")
+"""Municipal assistant: RAG chatbot over municipal documents."""
