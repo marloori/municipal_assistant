@@ -78,7 +78,8 @@ uv run pytest ; uv run ruff check . ; uv run ty check
 
 ## Waiting for Lorenzo (the owner is asking him)
 
-- How to merge our history into his repo `github.com/marloori/municipal_assistant`: the proposal is a branch from his `develop`, our two commits cherry-picked onto it, then a PR. His `main`, `develop` and `feat/multi-turn-chat` are still at the same skeleton commit.
+- **PostgreSQL ownership and contract:** read the handover notes at the end of `docs/journal/2026-11-26.md` before touching the database. They say who does what (a proposal until CLAUDE.md is updated), what must stay intact for sign-in, roles and the audit log, and how to add chat history.
+- How to merge our history into his repo `github.com/marloori/municipal_assistant`: the proposal is a branch from his `develop`, our four local commits (baseline, Step 3, Step 4a, Step 4b, on branch `step-4-postgres`) cherry-picked onto it, then a PR. His `main`, `develop` and `feat/multi-turn-chat` are still at the same skeleton commit.
 - The conflicting choices:
   - the uv layout: our root workspace against his `uv sync --project app`;
   - the app entry point: our `api/app.py:create_app` against his `main.py`;
