@@ -268,6 +268,9 @@ uv run python -m municipal_assistant.ingestion.audit data/corpus --manifest fusi
 uv run uvicorn --factory municipal_assistant.api.app:create_app --host 127.0.0.1 --port 8000   # API + frontend
 uv run python -m municipal_assistant.ingestion.ingest_corpus data/corpus --app-url http://127.0.0.1:8000   # upload corpus over HTTP
 uv run python -m municipal_assistant.ingestion.evaluate_extraction data/corpus --references fusion_code/FAI_Academy_workshop_5_solution/data/latentia   # extraction eval -> docs/extraction-eval.md, dumps in output/extraction/
+uv run python -m municipal_assistant.evaluation.retrieval_eval [--experiment all]   # retrieval eval -> docs/retrieval-eval.md
+uv run python -m municipal_assistant.evaluation.retrieval_eval --check --min-recall 0.95   # retrieval regression gate (D-016)
+uv sync --group rerank                    # only to rerun the reranker experiment
 uv run python -m http.server 8080 --bind 127.0.0.1 --directory frontend/src   # UI with the mock
 ```
 
@@ -318,7 +321,7 @@ Dates are targets. FD = frontend & databases owner.
     - link tables that continue across pages;
     - keep the PDF page number on every chunk.
   - OCR: baseline rapidocr (ONNX, works on ARM64). Alternative: a VLM OCR, for example LightOnOCR through Ollama or vLLM. Compare both on the scanned pages against the Workshop 5 `ocr_annotations.json`.
-  - Embedding: an open-weights model available in both Ollama and vLLM (candidates: Qwen3-Embedding-0.6B, bge-m3). The final choice is made in Step 3.
+  - Embedding: an open-weights model available in both Ollama and vLLM (candidates: Qwen3-Embedding-0.6B, bge-m3). The final choice is made in Step 3: bge-m3 (D-016).
   - A minimal FastAPI app with `/health` and `POST /documents`: synchronous, returns 201, deduplicates by SHA-256 (the same file returns the same `document_id`).
   - A CLI, `ingest-corpus`, that posts every file in `data/corpus/` to `/documents`, the same path the acceptance tests use.
   - Ingestion is a service called by the API, not logic inside a script; the CLI is only a developer and release tool. The back-office (Step 9b) needs these endpoints: list documents, remove a document, index status.
@@ -346,7 +349,7 @@ Dates are targets. FD = frontend & databases owner.
       - 180 tests.
   - *Done when:* from an empty Qdrant, all 12 PDFs ingest through `/documents`; 46/46 pages are accounted for; table rows are checked against the Workshop 5 `table_annotations.json`; ingestion time per document is recorded; every stage has unit tests.
 
-- [ ] **Step 3 — Retrieval evaluation** (Sat 28 – Sun 29) [FD]
+- [x] **Step 3 — Retrieval evaluation** (done Thu 26 Nov) [FD]
   - Golden set:
     - the 20 questions in `latentia-client-questions-20.pdf`, with expected evidence from the Workshop 5 `quality_evidence.json`;
     - paraphrases, follow-ups and unanswerable questions;
@@ -357,6 +360,27 @@ Dates are targets. FD = frontend & databases owner.
     - with and without a reranker (keep it only if it measurably helps);
     - several values of k.
   - Metrics: hit@k, recall@k, MRR, latency.
+  - Sub-steps, each with a checkpoint:
+    - [x] **3.1** golden set, retrieval module, runner and baseline (done 26 Nov, D-014).
+      - Golden set `tests/eval/retrieval/v1/golden.json`: 50 queries and 54 evidence items labelled as (document, page, terms). It is a draft that the owner must review.
+      - Modules: `retrieval/search.py` (dense, sparse and hybrid, shared with the agent) and `evaluation/` (`golden`, `metrics`, `retrieval_eval`).
+      - Baseline (dense `qwen3-embedding:0.6b`): recall@5 78.9 %, recall@10 86.4 %, MRR 0.753; the canaries pass.
+      - Qdrant's RRF default is k=2, not 60.
+      - 225 tests.
+    - [x] **3.2** comparisons (done 26 Nov, D-015). Seven named experiments, 18 variants.
+      - Qdrant's built-in RRF gave a different order on every run, because ties were broken arbitrarily. RRF now runs in `rrf_fuse` with deterministic tie-breaking, and identical runs give identical results.
+      - Hybrid with RRF k=60 and equal weights beats dense. Reference recall@5 78.9 % against 87.8 % for hybrid qwen3 0.6B, 89.0 % for hybrid bge-m3 and 89.7 % for hybrid qwen3 4B.
+      - Dense bge-m3 reaches 88.6 %.
+      - k=8 adds 5–7 points over k=5.
+      - 234 tests.
+    - [x] **3.3** final choice (done 26 Nov, D-016).
+      - Chosen configuration, now the default: **bge-m3** hybrid (RRF k=60, equal weights), 40 candidates per branch, **k=10**, chunks of 350 tokens, no reranker.
+      - The Qwen 4B fp16 and 8B q8_0 do not beat bge-m3 query by query.
+      - bge-reranker-v2-m3 gives no gain at k≥5 and costs seconds on CPU.
+      - Chunks of 200 or 500 tokens are worse.
+      - The corpus was re-ingested over HTTP: 12/12, 134 chunks.
+      - Measured: recall@10 96.9 %, complete@10 95.3 %, MRR 0.841. Gate: `--check --min-recall 0.95`.
+      - 241 tests.
   - *Done when:* `docs/retrieval-eval.md` holds the results table and the chosen configuration, and the evaluation runs with one command and can be rerun as a regression check.
 
 - [ ] **Step 3b — LLM guardrail and quarantine review** (P1: only if time remains after Step 3) [FD]

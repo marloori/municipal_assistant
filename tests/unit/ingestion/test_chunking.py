@@ -4,6 +4,7 @@ from municipal_assistant.ingestion.chunking import (
     CHARS_PER_TOKEN,
     chunk_document,
     chunk_quality,
+    embedding_text,
     estimate_tokens,
     split_into_windows,
 )
@@ -67,6 +68,14 @@ def test_chunks_follow_sections_and_pages():
     assert text_chunks[1].embed_text.startswith(
         "Housing repairs > Housing repairs > Emergency repairs"
     )
+
+
+def test_embedding_text_is_rebuilt_from_the_stored_fields():
+    # The retrieval evaluation re-embeds stored chunks from (title, section, text).
+    for chunk in chunk_document("doc-1", sample_content(), max_tokens=30):
+        assert chunk.embed_text == embedding_text("Housing repairs", chunk.section, chunk.text)
+    assert embedding_text("Title", "", "Body") == "Title\n\nBody"
+    assert embedding_text("", "", "Body") == "Body"
 
 
 def test_table_chunks_repeat_the_header_and_span_their_pages():

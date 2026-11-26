@@ -26,6 +26,10 @@ dev = [
     "ruff>=0.16",
     "ty>=0.0.83",
 ]
+rerank = [
+    "fastembed>=0.7",
+    "truststore>=0.10.5",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

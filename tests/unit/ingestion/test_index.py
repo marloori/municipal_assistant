@@ -4,7 +4,7 @@ import pymupdf
 import pytest
 from conftest import VISIBLE_TEXT, FakeOcr, add_text, new_page, seen_line, to_bytes
 from municipal_assistant.ingestion.chunking import chunk_document
-from municipal_assistant.ingestion.embeddings import sparse_document_vector
+from municipal_assistant.ingestion.embeddings import sparse_document_vector, sparse_query_vector
 from municipal_assistant.ingestion.extraction import DocumentContent, Element
 from municipal_assistant.ingestion.index import ChunkIndex, DocumentRecord, collection_name
 from municipal_assistant.ingestion.pipeline import ingest_pdf
@@ -104,3 +104,74 @@ def test_unusable_file_is_rejected_and_nothing_is_indexed(index):
     assert result.status == "rejected"
     assert "not a PDF" in result.message
     assert index.list_documents() == []
+
+
+def add_texts(index: ChunkIndex, texts: list[str], document_id: str = "doc-2") -> None:
+    """One section per text, so each text becomes its own chunk."""
+    elements = []
+    for n, text in enumerate(texts):
+        elements.append(Element("heading", 1, f"Section {n}", 10.0 + 40 * n, 2))
+        elements.append(Element("paragraph", 1, text, 30.0 + 40 * n))
+    content = DocumentContent("Guide", 1, {1: elements})
+    chunks = chunk_document(document_id, content)
+    embedder = FakeEmbedder()
+    index.ensure_collection(DIMENSION)
+    record = DocumentRecord(
+        document_id, "Guide", 1, len(chunks), "2026-11-26T10:00:00+00:00", "admin", "cd" * 32
+    )
+    index.add_document(
+        record,
+        chunks,
+        embedder.embed_documents([c.embed_text for c in chunks]),
+        [sparse_document_vector(c.embed_text) for c in chunks],
+    )
+
+
+def test_sparse_search_ranks_by_terms_and_ignores_stopword_only_queries(index):
+    add_texts(index, ["Bulky uplift bookings every four weeks.", "Recycling centre opening hours."])
+    hits = index.search_sparse(sparse_query_vector("bulky uplift"), limit=5)
+    assert hits and "Bulky uplift" in hits[0].payload["text"]
+    assert index.search_sparse(sparse_query_vector("what is the"), limit=5) == []
+
+
+def test_branches_return_both_rankings_and_skip_quarantined_chunks(index):
+    add_texts(index, ["Bulky uplift bookings every four weeks.", "Recycling centre opening hours."])
+    vector = FakeEmbedder().embed_query("bulky uplift")
+    dense, sparse = index.search_branches(vector, sparse_query_vector("bulky uplift"), limit=5)
+    assert [h.chunk_id for h in dense] == [h.chunk_id for h in index.search_dense(vector, 5)]
+    assert "Bulky uplift" in sparse[0].payload["text"]
+    index._client.set_payload(
+        index.collection, {"status": "quarantined"}, points=[sparse[0].chunk_id]
+    )
+    dense, sparse = index.search_branches(vector, sparse_query_vector("bulky uplift"), limit=5)
+    assert all("Bulky uplift" not in hit.payload["text"] for hit in dense + sparse)
+
+
+def test_branches_have_no_bm25_ranking_for_a_stopword_only_query(index):
+    add_texts(index, ["Bulky uplift bookings every four weeks."])
+    dense, sparse = index.search_branches([1.0] * DIMENSION, sparse_query_vector("what is the"))
+    assert dense and sparse == []
+
+
+def test_dbsf_fuses_inside_qdrant_and_falls_back_to_dense(index):
+    add_texts(index, ["Bulky uplift bookings every four weeks.", "Recycling centre opening hours."])
+    vector = FakeEmbedder().embed_query("bulky uplift")
+    hits = index.search_dbsf(vector, sparse_query_vector("bulky uplift"), limit=5)
+    assert "Bulky uplift" in hits[0].payload["text"]
+    only_dense = index.search_dbsf(vector, sparse_query_vector("what is the"), limit=5)
+    assert [h.chunk_id for h in only_dense] == [h.chunk_id for h in index.search_dense(vector, 5)]
+
+
+def test_stored_chunks_can_be_copied_with_new_vectors(index):
+    add_sample(index)
+    stored = index.stored_chunks()
+    assert stored and all(chunk.payload["document_id"] == "doc-1" for chunk in stored)
+    copy = ChunkIndex(index._client, "eval__copy")
+    copy.ensure_collection(2)
+    copy.put_chunks(
+        stored,
+        [[1.0, 0.0] for _ in stored],
+        [sparse_document_vector(chunk.payload["text"]) for chunk in stored],
+    )
+    assert [c.chunk_id for c in copy.stored_chunks()] == [c.chunk_id for c in stored]
+    assert copy.search_dense([1.0, 0.0])[0].payload in [chunk.payload for chunk in stored]

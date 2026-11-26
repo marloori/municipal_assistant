@@ -66,6 +66,16 @@ def chunk_id(document_id: str, position: int, text: str) -> str:
     return str(uuid.uuid5(_CHUNK_NAMESPACE, f"{document_id}:{position}:{digest}"))
 
 
+def embedding_text(title: str, section: str, text: str) -> str:
+    """What gets embedded: "title > section", a blank line, then the chunk text.
+
+    Every input is kept in the index payload, so the retrieval evaluation can
+    re-embed stored chunks with another model without re-running extraction.
+    """
+    context = " > ".join(part for part in (title, section) if part)
+    return f"{context}\n\n{text}" if context else text
+
+
 def split_into_windows(text: str, max_tokens: int, overlap_share: float) -> list[str]:
     """Cut a long text into word windows of at most `max_tokens`, overlapping by `overlap_share`."""
     words = text.split()
@@ -183,7 +193,6 @@ def chunk_document(
     drafts.sort(key=lambda draft: (draft.page, 0 if draft.kind == "text" else 1))
     chunks = []
     for position, draft in enumerate(drafts):
-        context = " > ".join(part for part in (content.title, draft.section) if part)
         chunks.append(
             Chunk(
                 chunk_id=chunk_id(document_id, position, draft.text),
@@ -193,7 +202,7 @@ def chunk_document(
                 section=draft.section,
                 kind=draft.kind,
                 text=draft.text,
-                embed_text=f"{context}\n\n{draft.text}" if context else draft.text,
+                embed_text=embedding_text(content.title, draft.section, draft.text),
                 method=draft.method,
                 tokens=estimate_tokens(draft.text),
             )

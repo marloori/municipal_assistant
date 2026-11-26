@@ -80,6 +80,7 @@ def build_services(settings: Settings) -> Services:
         settings.embedding_model,
         settings.embedding_batch_size,
         settings.embedding_timeout_s,
+        query_instruction=settings.embedding_query_instruction,
     )
     index = ChunkIndex(
         QdrantClient(url=settings.qdrant_url), collection_name(settings.embedding_model)

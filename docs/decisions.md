@@ -229,3 +229,172 @@ The original PDFs are never modified. The user chose this option.
 - 12/12 PDFs returned `201 ready` in 99.8 s overall, from 3.4 s to 29.3 s each.
 - A repeated upload returned at once as a duplicate.
 - One connection reset happened on the very first upload attempt and could not be reproduced.
+
+## D-014 — Retrieval evaluation method: evidence-level golden set (2026-11-26)
+
+**Context:** the Workshop 6 solution uses the same 20 client questions but has no labels saying which page answers which question (its comparison was read by hand). The Workshop 5 `quality_evidence.json` checks extraction, not questions. So the labels had to be written.
+
+**Decision:**
+
+- **Golden set** `tests/eval/retrieval/v1/golden.json` (versioned; never indexed, never sent to a model). 50 queries:
+  - the 20 client questions (Q18, a follow-up, is stored as the standalone rewrite the agent should search with);
+  - 20 colloquial paraphrases ("tip", "telly", no punctuation);
+  - 1 more follow-up rewrite;
+  - 5 unanswerable questions, three of them near misses (summer hours when only winter hours exist, residence tax amounts, garden waste permit), plus Q20 and its paraphrase;
+  - 4 canaries, including the release smoke question, with a maximum rank.
+- **Labels name evidence, not chunks.** An evidence item lists its sources as (document, page, terms). It is found at rank r when the r-th chunk is that document, covers that page and contains every term after normalisation.
+  - Not chunk ids: they change with chunking, and the evaluation must compare chunking and retrieval variants on the same labels.
+  - Not pages alone: a Written Statement page holds several chunks, and the model only sees the chunk it is given.
+  - A fact printed in two documents (phone numbers, complaint stages) has alternative sources.
+- **Labels are checked before every run.** The loader validates the file against the corpus (file present, page within the PDF, ids consistent, no unused evidence), and the runner then checks that every source is satisfied by some indexed chunk. If not, it stops with exit code 2: a wrong label or an extraction regression must never turn into a low score.
+- **Metrics** (`evaluation/metrics.py`):
+  - recall@k (main: most questions have several parts and the answer needs all of them);
+  - complete@k, hit@k and MRR;
+  - tokens@k (context cost);
+  - p50 and p95 latency per stage (embedding, search);
+  - for unanswerable queries, the top-1 similarity next to that of answerable ones;
+  - query-by-query wins, ties and losses against the first variant, because with 43 answerable queries a difference of one or two queries is noise.
+- **One retrieval path.** `retrieval/search.py` (`Retriever`, modes dense, sparse and hybrid) is what the agent will call and what the evaluation measures. Its settings (`retrieval_*` in `config.py`) still reproduce the Step 2 behaviour (dense, k=5) until the comparison chooses.
+- **Other embedding models** are measured on `eval__<collection>` copies: the stored chunks are re-embedded from their payload with `embedding_text()`, the function chunking itself uses. No OCR is repeated and the application's collection is never touched.
+- **Command:** `uv run python -m municipal_assistant.evaluation.retrieval_eval` regenerates `docs/retrieval-eval.md` and saves every rank in `output/retrieval/<timestamp>/results.json`. With `--check [--min-recall X]` it is a regression gate (exit 1 on a canary out of rank or recall under the minimum).
+
+**Found while building it:**
+
+- **Qdrant's RRF uses k=2 by default, not 60.** The score is 1/(k + rank) with the rank counted from 0, measured on Qdrant 1.20 (the default and an explicit `Rrf(k=2)` give identical scores). k is therefore a parameter to measure.
+- **Weighted RRF (`Rrf(weights=...)`):** in a probe with known rankings, the scores matched no documented formula, and a weight favouring the dense branch promoted the sparse winner. It is not used. If weighting is needed, it will be computed client-side, where it can be tested.
+
+**Baseline** (26 Nov, the configuration at the end of Step 2: `qwen3-embedding:0.6b` dense with the query instruction, Ollama Q8_0 on the RTX 5080):
+
+- recall@5 78.9 %, recall@10 86.4 %, complete@5 72.1 %, MRR 0.753;
+- by group: client recall@5 81.1 %, paraphrases 71.1 %;
+- latency: embedding p50 39 ms, search p50 15 ms;
+- all 4 canaries pass (the smoke question's evidence is at rank 2, after the introduction of the same page).
+- Top-1 similarity: answerable 0.515 to 0.842, unanswerable 0.363 to 0.767. The ranges overlap (U02, the summer-hours near miss, scores 0.767), so a similarity threshold cannot decide abstention. The answer step must check that the evidence actually answers.
+
+**Limits:**
+
+- The labels were drafted by Claude from the extracted text and await the owner's review.
+- Tuning and evaluation use the same 12 documents.
+- Ollama serves quantised models (0.6B Q8_0, bge-m3 F16, 4B Q4_K_M), while vLLM on the Spark serves bf16. The evaluation must be rerun on release day against the hosted endpoints.
+
+## D-015 — Hybrid retrieval with deterministic rank fusion (2026-11-26)
+
+**Context:** Step 3.2 compares retrieval variants on the reviewed golden set (D-014), changing one thing at a time against the Step 2 reference. The reference is dense `qwen3-embedding:0.6b` with the project instruction. The full tables are in `docs/retrieval-eval.md` (`--experiment all`).
+
+**Finding that changed the implementation:** with Qdrant's built-in RRF, the hybrid top-20 changed order in 45–47 of the 50 queries from one run to the next. About 150 fused scores in the top 20 were exact ties: a chunk first in one ranking and third in the other ties with its mirror image, and Qdrant orders ties arbitrarily. Embeddings were deterministic, and dense rankings did not change at all. Consequences:
+
+- Variants seemed to differ by ±1 query that was in fact noise.
+- The same question could get a different context, and a different citation, from one request to the next. That is unacceptable for a release that is re-tested against hosted services.
+
+**Decision:**
+
+- **Hybrid search** (dense plus BM25). Every hybrid variant beats dense: 6–7 queries win and 1–2 lose on recall@5. The single sign tests are not significant (p 0.13 to 0.29, because only 7–9 queries differ), but the direction is the same for every fusion, number of candidates and model.
+- **RRF runs in our code** (`retrieval/search.py`, `rrf_fuse`):
+  - Both rankings come from Qdrant in one batch request (`ChunkIndex.search_branches`).
+  - The score is sum(w / (k + rank)), with ranks counted from 1 (Cormack et al., 2009).
+  - Ties are broken by the dense rank, then the BM25 rank, then the chunk id.
+  - Measured after the change: two full runs of all 18 variants give identical top-20 lists for every query.
+  - DBSF (score-based) stays available inside Qdrant.
+- **RRF k=60, equal weights.**
+  - k=60 is the paper's value and the best measured: recall@5 87.8 % against 86.6 % for k=2 and k=10; recall@8 94.4 % against 91.7 % and 92.4 %.
+  - DBSF ties at recall@5 but is lower at recall@8 (91.7 %), and depends on score distributions that change with the model.
+  - Halving the BM25 weight lowers the MRR (0.779). Doubling it raises the MRR (0.900) and recall@1 (63 %), but lowers recall@5 (86.2 %), which is what the context needs.
+- **The query instruction stays.** Without it, dense recall@5 drops from 78.9 % to 74.6 % and the MRR from 0.753 to 0.620. Qwen's generic wording performs like ours (79.7 % and 87.8 % in hybrid), so nothing changes.
+
+**Measured, for D-016 (26 Nov; Ollama on the RTX 5080):**
+
+| Variant | recall@5 | recall@8 | recall@10 | complete@5 | MRR |
+| --- | --- | --- | --- | --- | --- |
+| dense qwen3 0.6B (reference) | 78.9 | 85.7 | 86.4 | 72.1 | 0.753 |
+| BM25 only | 83.3 | 86.0 | 89.9 | 69.8 | 0.818 |
+| hybrid qwen3 0.6B, 20 candidates | 87.8 | 94.4 | 94.4 | 79.1 | 0.842 |
+| hybrid qwen3 0.6B, 10 candidates | 85.5 | 90.9 | 90.9 | 74.4 | 0.833 |
+| hybrid qwen3 0.6B, 40 candidates | 89.0 | 94.4 | 94.4 | 81.4 | 0.842 |
+| dense bge-m3 | 88.6 | 92.6 | 93.4 | 76.7 | 0.817 |
+| hybrid bge-m3 | 89.0 | 93.6 | 95.7 | 79.1 | 0.841 |
+| dense qwen3 4B (Q4_K_M) | 86.0 | 89.9 | 93.0 | 79.1 | 0.850 |
+| hybrid qwen3 4B (Q4_K_M) | 89.7 | 94.4 | 94.4 | 83.7 | 0.904 |
+
+- On colloquial paraphrases, dense bge-m3 reaches 89.5 % recall@5 against 71.1 % for dense qwen3 0.6B. In hybrid, the three models are within two queries of each other.
+- Moving from k=5 to k=8 adds 5–7 points for the hybrids. k=10 adds almost nothing more. The top 8 chunks are about 1,000 estimated tokens.
+- Latency: total p95 under 100 ms in every variant. The batch request makes the hybrid as fast as dense (search p50 about 22 ms, embedding p50 40–55 ms).
+- **No retrieval variant reaches some evidence (rank above 20 in every model):**
+  - The repair target-times table (Q17 `emergency-24h`, P13). Its extracted header is "Column 1 | Column 2 | Column 3", and its section path lacks "communal repairs".
+  - Parts of the long chunk "What can't I complain about?" (311 tokens on many topics; Q04 and P04).
+
+  These are chunking and extraction problems: 3.3 checks them, together with a reranker for the 6–9 items ranked between 6 and 20.
+
+**Still open (D-016, Step 3.3):** the embedding model, the number of candidates, the final k, and whether a reranker earns its place. Settings change only then, because changing the model means re-ingesting the corpus.
+
+## D-016 — Retrieval configuration: bge-m3 hybrid, 40 candidates, top 10, no reranker (2026-11-26)
+
+**Context:** Step 3.3 closes the retrieval evaluation (D-014 method, D-015 hybrid fusion). The owner approved bge-m3 and asked to pick the model on the numbers alone: the Spark has 128 GB of unified memory, so size is not a constraint. The Qwen3 4B had only been measured at Q4_K_M, so it was re-measured at fp16, and an 8B at q8_0 was added, both close to the bf16 that vLLM serves.
+
+**Decision** (now the defaults in `config.py`, pinned by a unit test):
+
+| Setting | Value |
+| --- | --- |
+| Embedding model | `bge-m3` in development (Ollama, F16); `BAAI/bge-m3` on vLLM |
+| Query instruction | none (`EMBEDDING_QUERY_INSTRUCTION` empty) |
+| Mode | hybrid: dense plus BM25, RRF k=60, equal weights, fusion in our code (D-015) |
+| Candidates per branch | 40 |
+| Chunks returned (k) | 10 |
+| Chunk size | 350 estimated tokens (unchanged) |
+| Reranker | none |
+
+**Why, on the numbers** (`docs/retrieval-eval.md`, `--experiment all`):
+
+- **The model.** Hybrid recall@5, @8 and @10, and MRR:
+
+  | Model | recall@5 | recall@8 | recall@10 | MRR |
+  | --- | --- | --- | --- | --- |
+  | bge-m3, 40 candidates | 89.0 | 93.6 | **96.9** | 0.841 |
+  | qwen3 4B fp16 | **90.1** | 93.2 | 93.8 | **0.901** |
+  | qwen3 8B q8_0 | 88.2 | 91.7 | 95.7 | 0.896 |
+  | qwen3 0.6B, 40 candidates | 89.0 | **94.4** | 94.4 | 0.842 |
+
+  - Query by query against bge-m3, the 4B wins or loses equally: 3/37/3 at k=5 and 1/41/1 at k=8, and it loses 0/41/2 at k=10. The 8B is not better than the 4B.
+  - What separates bge-m3 is how it misses. The evidence it leaves outside the top 8 sits at ranks 9–10. The 4B loses some evidence completely (Q04 and P04 beyond rank 20).
+  - bge-m3 is also the strongest model in dense alone (88.6 % recall@5; 89.5 % on paraphrases, against 71.1 % for qwen3 0.6B). That is a margin if BM25 matches poorly on unseen documents.
+  - It needs no instruction, and in development it runs at F16, so development numbers should carry over to vLLM.
+  - The 4B orders the top better (MRR 0.90), but with 10 chunks in the context that matters little.
+- **k=10.** recall@8 is 93.6 % and recall@10 96.9 %. Every evidence item retrieval can reach is inside the top 10: the three left are beyond rank 20 in every variant. complete@10 is 95.3 % (41 of 43 answerable queries), for about 1,300 estimated tokens of context.
+- **40 candidates.** Against 20, recall@10 rises from 95.7 % to 96.9 % (one item). The cost is one larger batch response from Qdrant.
+- **No reranker.** The fastembed cross-encoders were measured on the bge-m3 hybrid (20 and 40 candidates):
+  - bge-reranker-v2-m3 raises recall@5 to 90.9 % (91.3 % for int8) and the MRR to 0.915;
+  - against the same hybrid without a reranker, it wins and loses equally at k=5 (4/35/4) and loses at k=8 (2/38/3);
+  - it helps paraphrases (+8 points) and hurts the long multi-part client questions (−4);
+  - on CPU it adds 1.9 s (int8) to 3.8 s (fp32) per search at p50, with 20 candidates. Total p95 is 2.9 s to 5.4 s, and about 10 s with 40 candidates;
+  - MiniLM-L12 and jina-v2-multilingual do no better.
+
+  With k=10 the reranker would only reorder chunks that are already in the context.
+- **Chunk size 350.** Re-chunking the extracted corpus (the control at 350 reproduces the index exactly) at 200 tokens gives recall@5 87.6 % and MRR 0.806; at 500, 87.4 % and 0.809. Both are worse.
+- **No extraction change for the target-times table** (Written Statement p.5, Q17 and P13).
+  - Measured: removing the generic "Column 1 | Column 2 | Column 3" header and adding the parent heading raise its similarity to those queries by only 0.01–0.02.
+  - The content is long definitions. Q17 needs two steps: dark stairwell, then emergency, then 24 hours.
+  - That is the agent's job in Step 6, with a second search.
+
+**Measured after the switch** (the corpus re-ingested from an empty `chunks__bge-m3` through `POST /documents`: 12/12 `201 ready`, 134 chunks, 103.2 s):
+
+- `--experiment baseline` reproduces the evaluated variant exactly: recall@5 89.0 %, @8 93.6 %, @10 96.9 %, complete@10 95.3 %, MRR 0.841.
+- All canaries pass; the smoke question's evidence is now first.
+- Latency (development): embedding p50 57 ms, search p50 33 ms, total p95 93 ms.
+
+**Regression gate:** `uv run python -m municipal_assistant.evaluation.retrieval_eval --check --min-recall 0.95`.
+
+- k comes from Settings (10). The gate passes at 96.9 %.
+- The margin of 1.9 points is about one or two evidence items, for small numeric differences between Ollama and vLLM.
+- Losing the hybrid would fail the gate: dense bge-m3 alone gives 93.4 %.
+- On release day, a failure is investigated with the report (`--experiment baseline`) before it becomes a no-go.
+
+**Release notes:**
+
+- On the Spark: `EMBEDDING_MODEL=BAAI/bge-m3`, with `EMBEDDING_QUERY_INSTRUCTION` empty. The collection name follows the model id (`chunks__baai-bge-m3`), and the index is built from empty anyway.
+- The exact `vllm serve` flags for an embedding model still have to be checked against the vLLM version on the Spark. Rerun `--check` against the hosted endpoints.
+
+**Kept, not shipped:**
+
+- The reranker path: the `Reranker` protocol, `FastEmbedReranker`, and `rerank_candidates` in `RetrievalConfig`.
+- The optional dependency group `rerank` (fastembed, plus truststore for downloads on this machine).
+
+They keep the experiment reproducible (`uv sync --group rerank`). They are not in the application's dependencies or image.

@@ -43,6 +43,7 @@ def main(argv: list[str] | None = None) -> int:
         settings.embedding_model,
         settings.embedding_batch_size,
         settings.embedding_timeout_s,
+        query_instruction=settings.embedding_query_instruction,
     )
     ocr = RapidOcrEngine(settings.ocr_model_dir)
 

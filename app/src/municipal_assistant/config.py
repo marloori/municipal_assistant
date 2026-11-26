@@ -6,6 +6,7 @@ on the DGX Spark, local versus hosted case service.
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -20,12 +21,28 @@ class Settings(BaseSettings):
     llm_model: str = ""
     embedding_base_url: str = "http://127.0.0.1:11434/v1"
     embedding_api_key: SecretStr = SecretStr("ollama")
-    embedding_model: str = "qwen3-embedding:0.6b"
+    # Development name (Ollama); on vLLM the same model is "BAAI/bge-m3" (D-016).
+    embedding_model: str = "bge-m3"
     embedding_batch_size: int = 32
     embedding_timeout_s: float = 120.0
+    # Prepended to queries only (never to documents). Qwen3 embedding models need one;
+    # bge-m3 is used without (D-015, D-016). In .env, write the line break of a Qwen
+    # instruction as a backslash-n escape inside a double-quoted value.
+    embedding_query_instruction: str = ""
 
     # Vector index.
     qdrant_url: str = "http://127.0.0.1:6333"
+
+    # Retrieval: values chosen by measurement in Step 3 (D-015, D-016, docs/retrieval-eval.md).
+    retrieval_mode: Literal["dense", "sparse", "hybrid"] = "hybrid"
+    retrieval_k: int = 10
+    retrieval_candidates: int = 40
+    retrieval_fusion: Literal["rrf", "dbsf"] = "rrf"
+    retrieval_rrf_k: int = 60
+    retrieval_sparse_weight: float = 1.0
+    retrieval_rerank_candidates: int = 0  # 0: no reranking (measured, no gain at k=10: D-016)
+    reranker_model: str = ""
+    reranker_cache_dir: Path = Path("models/rerank")
 
     # Document ingestion.
     ocr_model_dir: Path = Path("models/ocr")
