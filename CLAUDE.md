@@ -75,9 +75,9 @@ TODO: add lint/format/type-check commands once chosen (e.g. `ruff check`, `ruff 
 
 ## Course material (`context/`)
 
-- `context/` is **read-only**. Never edit, move, reformat or delete anything in it.
+- `context/lectures` is **read-only**. Never edit, move, reformat or delete anything in it.
 - It is in Italian. Consult it when deciding *how* to implement something (chunking, retrieval, prompting, evaluation, API patterns), because the course expects those patterns. Prefer the approach the lectures use over an alternative of your own, and mention which file you followed.
-- Do not copy its companion code wholesale into `app/`; adapt it to this codebase's structure and conventions.
+- Do not copy its companion code (located in `context/companion_code`) wholesale into `app/`; adapt it to this codebase's structure and conventions.
 
 ## Testing rules
 
