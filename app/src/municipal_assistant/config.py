@@ -7,10 +7,18 @@ same number, read from one variable.
 """
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# config.py -> municipal_assistant -> src -> app -> repository root. The single
+# `.env` lives at the root (docker compose reads it there too), so it is found
+# whatever the working directory. A `.env` in the cwd, if any, overrides it, and
+# real environment variables override both (containers set them directly).
+REPO_ROOT = Path(__file__).resolve().parents[3]
+ENV_FILES = (REPO_ROOT / ".env", Path(".env"))
 
 ReasoningEffort = Literal["none", "minimal", "low", "medium", "high"]
 HistoryStrategy = Literal["truncate", "summarize"]
@@ -18,7 +26,7 @@ HistoryStrategy = Literal["truncate", "summarize"]
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=ENV_FILES,
         env_file_encoding="utf-8",
         extra="ignore",
         env_ignore_empty=True,  # `KEY=` in .env means "use the default"

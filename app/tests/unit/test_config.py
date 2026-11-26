@@ -48,3 +48,21 @@ def test_output_buffer_must_leave_room_for_input() -> None:
 def test_summary_trigger_ratio_is_a_fraction(ratio: float) -> None:
     with pytest.raises(ValidationError):
         make_settings(SUMMARY_TRIGGER_RATIO=ratio)
+
+
+def test_dotenv_is_found_at_repo_root_from_any_directory(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from municipal_assistant.config import ENV_FILES, REPO_ROOT, Settings
+
+    assert (REPO_ROOT / "CLAUDE.md").exists()  # REPO_ROOT really is the root
+    assert ENV_FILES[0] == REPO_ROOT / ".env"
+
+    env = tmp_path / ".env"
+    env.write_text("OPENAI_API_KEY=from-file\nMODEL_NAME=file/model\n")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("MODEL_NAME", raising=False)
+    monkeypatch.chdir(tmp_path)  # cwd .env is the second, overriding entry
+    settings = Settings()
+    assert settings.openai_api_key.get_secret_value() == "from-file"
+    assert settings.model_name == "file/model"
