@@ -67,6 +67,7 @@ uv run --project app municipal-assistant -m "Ciao" -m "E poi?" --stats
 uv run --project app phoenix serve
 uv run --project app municipal-assistant --trace
 
+<<<<<<< Updated upstream
 <<<<<<< HEAD
 # tests
 uv run --project app pytest tests/unit
@@ -94,6 +95,18 @@ uv run ty check src tests
 ```
 
 >>>>>>> develop
+=======
+# tests, lint, type-check: run from app/ (pytest.ini and ruff.toml live there)
+cd app
+uv run pytest tests/unit
+uv run pytest tests/smoke -m integration   # live, paid OpenRouter calls; needs OPENAI_API_KEY
+uv run pytest tests/acceptance             # needs the stack up; TODO: base URL / env var used by the tests
+uv run pytest                              # everything except `integration` (excluded by pytest.ini)
+uv run ruff check . && uv run ruff format --check .
+uv run ty check src tests
+```
+
+>>>>>>> Stashed changes
 ## Conventions
 
 - **Python**: 3.12 (`app/.python-version`; `requires-python = ">=3.12"`). Full type hints on all public functions; prefer Pydantic models for request/response bodies and settings.
