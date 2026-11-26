@@ -29,14 +29,14 @@ app/                    # the Python package (uv project, src layout)
     chat/               # sessions, history, context budget, chat service, confirm/cancel flow
     cases_client/       # HTTP client for the case service (Bearer token)
     db/                 # Postgres models
+    pytest.ini, app/ruff.toml   # test/lint config, run from app/
+    tests/acceptance/   # the 6–8 graded HTTP cases
+    tests/unit/         # no network: OpenAI SDK runs over an httpx2 MockTransport
+    tests/smoke/        # live OpenRouter connection + smoke tests (marker `integration`)
+data/corpus/            # Latentia PDFs used for testing
 dummy_cases/            # fake /cases service, with a switch to return 503
 infra/postgres/init.sql
 infra/qdrant/config.yaml
-pytest.ini, ruff.toml   # shared test/lint config, run from repo root
-tests/acceptance/       # the 6–8 graded HTTP cases
-tests/unit/             # no network: OpenAI SDK runs over an httpx2 MockTransport
-tests/smoke/            # live OpenRouter connection + smoke tests (marker `integration`)
-data/corpus/            # Latentia PDFs used for testing
 ```
 
 Git lives at the repository root only. Do not run `git init` inside `app/` (uv may have created a nested `.git` there; remove it if so).
@@ -67,6 +67,7 @@ uv run --project app municipal-assistant -m "Ciao" -m "E poi?" --stats
 uv run --project app phoenix serve
 uv run --project app municipal-assistant --trace
 
+<<<<<<< HEAD
 # tests
 uv run --project app pytest tests/unit
 uv run --project app pytest tests/smoke -m integration   # live, paid OpenRouter calls; needs OPENAI_API_KEY
@@ -81,6 +82,18 @@ uv run --project app ty check app/src tests
 
 If `tests/` is later moved into `app/`, update the paths above in the same PR.
 
+=======
+# tests, lint, type-check: run from app/ (pytest.ini and ruff.toml live there)
+cd app
+uv run pytest tests/unit
+uv run pytest tests/smoke -m integration   # live, paid OpenRouter calls; needs OPENAI_API_KEY
+uv run pytest tests/acceptance             # needs the stack up; TODO: base URL / env var used by the tests
+uv run pytest                              # everything except `integration` (excluded by pytest.ini)
+uv run ruff check . && uv run ruff format --check .
+uv run ty check src tests
+```
+
+>>>>>>> develop
 ## Conventions
 
 - **Python**: 3.12 (`app/.python-version`; `requires-python = ">=3.12"`). Full type hints on all public functions; prefer Pydantic models for request/response bodies and settings.
