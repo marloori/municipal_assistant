@@ -1,0 +1,11 @@
+# Run from app/:
+#   uv run ruff check . && uv run ruff format .
+line-length = 88
+target-version = "py312"
+extend-exclude = [".venv"]
+
+[lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[lint.isort]
+known-first-party = ["municipal_assistant", "tests"]
