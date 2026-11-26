@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Secrets: never commit. .env.example is the template.
+.env
+.env.*
+!.env.example
+
+# Claude Code personal files
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Course reference code: separate git repositories, read-only
+fusion_code/
+
+# Local-only material, not shared through the repo
+context/legacy/
+context/Impostazioni per Claudio.md
+
+# Generated artefacts
+output/
+storage/
+uploads/
+tests/acceptance/results/
+*.log
+
+# Editors and OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Downloaded model files (OCR, etc.): fetched by a prepare command, never committed
+models/

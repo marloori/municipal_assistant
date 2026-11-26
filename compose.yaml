@@ -1,0 +1,43 @@
+# Temporary development compose (Step 0): databases only.
+# To be merged with Lorenzo's compose.yaml, which adds the app, the dummy case
+# service and the dashboard.
+# Host ports are bound to 127.0.0.1 so the databases are not reachable from the LAN.
+name: latentia
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.2  # keep in step with qdrant-client 1.20.x
+    ports:
+      - "127.0.0.1:6333:6333"  # REST
+      - "127.0.0.1:6334:6334"  # gRPC
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      # The image ships without curl or wget, so probe the port with bash.
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  postgres:
+    # 17 rather than 18: 18 changed the data-volume layout, not worth the risk now.
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      # *.sql files here run once, on the first start with an empty volume (Step 4).
+      - ./infra/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  qdrant_data:
+  pg_data:

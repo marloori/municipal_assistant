@@ -1,0 +1,8 @@
+# Developed on Windows, built into Linux containers: store text with LF endings
+# so shell scripts and config files behave the same everywhere.
+* text=auto eol=lf
+
+*.pdf binary
+*.png binary
+*.jpg binary
+*.ps1 text eol=crlf

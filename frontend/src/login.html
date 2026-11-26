@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Strict policy: only our own scripts and styles; no inline code anywhere. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta name="referrer" content="no-referrer">
+  <title>Sign in · Latentia Civic Services</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f5257'/%3E%3Ctext x='16' y='22.5' font-family='Arial' font-size='18' font-weight='700' text-anchor='middle' fill='white'%3EL%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="module" src="js/login.js"></script>
+</head>
+<body class="page-login">
+  <main class="login-shell">
+    <div class="login-brand">
+      <span class="brand-mark" aria-hidden="true">L</span>
+      <span class="brand-text">
+        <span class="brand-name">Latentia Civic Services</span>
+        <span class="brand-sub">Front-desk assistant</span>
+      </span>
+    </div>
+
+    <section class="panel login-card" aria-labelledby="login-title">
+      <h1 id="login-title">Sign in</h1>
+      <p class="muted">Staff sign in with their staff username, residents with their resident ID.</p>
+      <form id="login-form" class="form" novalidate>
+        <div class="field">
+          <label for="username">Username or resident ID</label>
+          <input id="username" name="username" autocomplete="username" maxlength="64" required autofocus>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+        </div>
+        <p id="login-error" class="form-error" role="alert" hidden></p>
+        <button type="submit" id="login-button" class="button button-primary button-block">Sign in</button>
+      </form>
+    </section>
+
+    <!-- Filled by login.js only when the mock backend is active. -->
+    <aside id="mock-hint" class="notice notice-warning" hidden></aside>
+
+    <p class="login-footer">Pilot service of the Civic Services Directorate.</p>
+  </main>
+</body>
+</html>

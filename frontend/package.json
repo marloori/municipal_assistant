@@ -1,0 +1,9 @@
+{
+  "name": "latentia-frontend",
+  "private": true,
+  "description": "Static UI for the Latentia front-desk assistant. No build step and no runtime dependencies.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/"
+  }
+}

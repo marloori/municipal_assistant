@@ -1,0 +1,183 @@
+"""Qdrant index of chunks: one collection per embedding model.
+
+Each point carries a dense vector ("dense"), a sparse BM25 vector ("bm25") and
+its provenance payload. `status` is "active" or "quarantined"; searches only
+see active chunks, so the guardrail review of Step 3b is a payload update.
+Document-level fields are stored on the chunk at position 0, which makes the
+index the single source of truth for the document list.
+"""
+
+import re
+from dataclasses import dataclass
+
+from qdrant_client import QdrantClient, models
+
+from municipal_assistant.ingestion.chunking import Chunk
+
+DENSE = "dense"
+SPARSE = "bm25"
+ACTIVE = "active"
+_ACTIVE_ONLY = models.Filter(
+    must=[models.FieldCondition(key="status", match=models.MatchValue(value=ACTIVE))]
+)
+
+
+def collection_name(embedding_model: str) -> str:
+    """Collection per model: vectors of different models must never be mixed."""
+    return "chunks__" + re.sub(r"[^a-z0-9]+", "-", embedding_model.lower()).strip("-")
+
+
+@dataclass(frozen=True)
+class DocumentRecord:
+    document_id: str
+    title: str
+    pages: int
+    chunks: int
+    ingested_at: str
+    uploaded_by: str
+    sha256: str
+
+
+@dataclass(frozen=True)
+class SearchHit:
+    chunk_id: str
+    score: float
+    payload: dict
+
+
+class ChunkIndex:
+    def __init__(self, client: QdrantClient, collection: str) -> None:
+        self._client = client
+        self.collection = collection
+
+    def check(self) -> None:
+        """Raise if Qdrant cannot be reached (used by /health)."""
+        self._client.get_collections()
+
+    def ensure_collection(self, dimension: int) -> None:
+        """Create the collection and its payload indexes if missing."""
+        if self._client.collection_exists(self.collection):
+            return
+        self._client.create_collection(
+            self.collection,
+            vectors_config={
+                DENSE: models.VectorParams(size=dimension, distance=models.Distance.COSINE)
+            },
+            sparse_vectors_config={SPARSE: models.SparseVectorParams(modifier=models.Modifier.IDF)},
+        )
+        for field, schema in (
+            ("document_id", models.PayloadSchemaType.KEYWORD),
+            ("status", models.PayloadSchemaType.KEYWORD),
+            ("position", models.PayloadSchemaType.INTEGER),
+        ):
+            self._client.create_payload_index(self.collection, field, field_schema=schema)
+
+    def document_exists(self, document_id: str) -> bool:
+        if not self._client.collection_exists(self.collection):
+            return False
+        result = self._client.count(
+            self.collection, count_filter=_document_filter(document_id), exact=True
+        )
+        return result.count > 0
+
+    def add_document(
+        self,
+        document: DocumentRecord,
+        chunks: list[Chunk],
+        dense: list[list[float]],
+        sparse: list[tuple[list[int], list[float]]],
+    ) -> None:
+        """Upsert all chunks of one document (idempotent: chunk ids are deterministic)."""
+        points = []
+        for chunk, vector, (indices, values) in zip(chunks, dense, sparse, strict=True):
+            payload = {
+                "document_id": document.document_id,
+                "title": document.title,
+                "page": chunk.page,
+                "pages": list(chunk.pages),
+                "section": chunk.section,
+                "kind": chunk.kind,
+                "text": chunk.text,
+                "method": chunk.method,
+                "position": chunk.position,
+                "tokens": chunk.tokens,
+                "status": ACTIVE,
+                "ingested_at": document.ingested_at,
+            }
+            if chunk.position == 0:
+                payload |= {
+                    "document_pages": document.pages,
+                    "document_chunks": document.chunks,
+                    "uploaded_by": document.uploaded_by,
+                    "sha256": document.sha256,
+                }
+            points.append(
+                models.PointStruct(
+                    id=chunk.chunk_id,
+                    vector={
+                        DENSE: vector,
+                        SPARSE: models.SparseVector(indices=indices, values=values),
+                    },
+                    payload=payload,
+                )
+            )
+        self._client.upsert(self.collection, points=points, wait=True)
+
+    def delete_document(self, document_id: str) -> None:
+        if self._client.collection_exists(self.collection):
+            self._client.delete(
+                self.collection,
+                points_selector=models.FilterSelector(filter=_document_filter(document_id)),
+                wait=True,
+            )
+
+    def list_documents(self) -> list[DocumentRecord]:
+        if not self._client.collection_exists(self.collection):
+            return []
+        first_chunks = models.Filter(
+            must=[models.FieldCondition(key="position", match=models.MatchValue(value=0))]
+        )
+        records, offset = [], None
+        while True:
+            points, offset = self._client.scroll(
+                self.collection,
+                scroll_filter=first_chunks,
+                limit=256,
+                offset=offset,
+                with_vectors=False,
+            )
+            for point in points:
+                payload = point.payload or {}
+                records.append(
+                    DocumentRecord(
+                        document_id=payload["document_id"],
+                        title=payload["title"],
+                        pages=payload["document_pages"],
+                        chunks=payload["document_chunks"],
+                        ingested_at=payload["ingested_at"],
+                        uploaded_by=payload.get("uploaded_by", ""),
+                        sha256=payload["sha256"],
+                    )
+                )
+            if offset is None:
+                return sorted(records, key=lambda record: record.title.lower())
+
+    def search_dense(self, vector: list[float], limit: int = 5) -> list[SearchHit]:
+        """Active chunks closest to the query vector (the full retrieval comes in Step 3)."""
+        response = self._client.query_points(
+            self.collection,
+            query=vector,
+            using=DENSE,
+            limit=limit,
+            query_filter=_ACTIVE_ONLY,
+            with_payload=True,
+        )
+        return [
+            SearchHit(str(point.id), point.score, point.payload or {}) for point in response.points
+        ]
+
+
+def _document_filter(document_id: str) -> models.Filter:
+    return models.Filter(
+        must=[models.FieldCondition(key="document_id", match=models.MatchValue(value=document_id))]
+    )
