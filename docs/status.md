@@ -21,7 +21,7 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
 | 9 Docker arm64 and runbook | not started (first build was due by 30 Nov) |
 | 9b Streamlit back-office | P1; proposed for Lorenzo |
 
-Tests: 290 passing (`uv run pytest`). Local baseline commit `7b6ad55` on `main` (26 Nov), covering Steps 0–2, the frontend and the docs. There is no GitHub remote yet.
+Tests: 290 passing (`uv run pytest`). Local baseline commit `7b6ad55` on `main` (26 Nov), covering Steps 0–2, the frontend and the docs. Steps 3–4 are on `step-4-postgres`, pushed for review as `review/steps-0-4` (see the integration section below).
 
 ## How to resume (commands, from `D:\fusionlab`)
 
@@ -76,17 +76,11 @@ uv run pytest ; uv run ruff check . ; uv run ty check
   - a least-privilege database role for the app;
   - `SESSION_COOKIE_SECURE=true` if the UI is ever served over HTTPS.
 
-## Waiting for Lorenzo (the owner is asking him)
+## Integration with Lorenzo's repository (meeting on 27 Nov)
 
+- **Start from `docs/integration-brief.md`.** It covers the state of both sides, the overlaps to resolve, open questions, proposed owners and the merge sequence.
+- This work is pushed to `github.com/marloori/municipal_assistant` as the review branch `review/steps-0-4`, a copy of the local `step-4-postgres`. Its history is unrelated to his `develop`; the local remote is `origin`.
 - **PostgreSQL ownership and contract:** read the handover notes at the end of `docs/journal/2026-11-26.md` before touching the database. They say who does what (a proposal until CLAUDE.md is updated), what must stay intact for sign-in, roles and the audit log, and how to add chat history.
-- How to merge our history into his repo `github.com/marloori/municipal_assistant`: the proposal is a branch from his `develop`, our four local commits (baseline, Step 3, Step 4a, Step 4b, on branch `step-4-postgres`) cherry-picked onto it, then a PR. His `main`, `develop` and `feat/multi-turn-chat` are still at the same skeleton commit.
-- The conflicting choices:
-  - the uv layout: our root workspace against his `uv sync --project app`;
-  - the app entry point: our `api/app.py:create_app` against his `main.py`;
-  - one merged CLAUDE.md, with his teamwork rules;
-  - sync or async database access;
-  - chat sessions in PostgreSQL (his draft) against in memory (ours).
-- Whether to keep `context/` out of the shared repo (his `.gitignore` excludes it).
 - **The owner wants every conversation stored**, to see what a real product would produce. Design it in Step 6: retention, admin-only access, no tokens in the text, citizen letters still never stored.
 
 ## Next steps (to agree with the owner)
@@ -113,7 +107,7 @@ uv run pytest ; uv run ruff check . ; uv run ty check
 - Upload time is dominated by the visibility OCR. Option: lower its DPI, after measuring.
 - The OCR models must be baked into the arm64 Docker image (the DGX may be offline).
 - Avast antivirus may interfere with new Python processes: add exclusions if connection resets reappear.
-- Ownership of Steps 5, 6, 8 and 10 still has to be agreed with Lorenzo. The GitHub repository and the first commit are still to do.
+- Ownership of Steps 5, 6, 8 and 10 still has to be agreed with Lorenzo (proposal in `docs/integration-brief.md`).
 
 ## Working notes for Claude
 
