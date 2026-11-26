@@ -1,8 +1,8 @@
 # Project status and where to resume
 
-**Updated: 2026-11-26 17:00 (Thursday). Release: Friday 4 December 2026.**
+**Updated: 2026-11-26 18:00 (Thursday). Release: Friday 4 December 2026.**
 
-This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-016).
+This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-017).
 
 ## Where we are
 
@@ -13,7 +13,7 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
 | 2 Ingestion and API (2a extraction, 2b OCR, 2c chunks and Qdrant, 2d API) | done: 12/12 PDFs `201 ready` over HTTP |
 | 3 Retrieval evaluation | done: bge-m3 hybrid, k=10, recall@10 96.9 %; gate `--check --min-recall 0.95` (D-014 to D-016) |
 | 3b Guardrail and admin quarantine review | P1, after Step 3 |
-| 4 PostgreSQL: users, roles, audit log, login, admin endpoints | not started (can run in parallel) |
+| 4 PostgreSQL: users, roles, audit log, login, admin endpoints | **in progress**: 4a done (schema, repositories, seed, D-017); next 4b (API) |
 | 5 Dummy case service | not started; proposed for Lorenzo |
 | 6 Chat agent and `POST /chat` | not started; unassigned |
 | 7 Frontend | UI done against a mock; to be wired to the real API after Steps 4 and 6 |
@@ -21,7 +21,7 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
 | 9 Docker arm64 and runbook | not started (first build was due by 30 Nov) |
 | 9b Streamlit back-office | P1; proposed for Lorenzo |
 
-Tests: 241 passing (`uv run pytest`). Local baseline commit `7b6ad55` on `main` (26 Nov), covering Steps 0–2, the frontend and the docs. There is no GitHub remote yet.
+Tests: 263 passing (`uv run pytest`). Local baseline commit `7b6ad55` on `main` (26 Nov), covering Steps 0–2, the frontend and the docs. There is no GitHub remote yet.
 
 ## How to resume (commands, from `D:\fusionlab`)
 
@@ -37,7 +37,8 @@ uv run pytest ; uv run ruff check . ; uv run ty check
 - Qdrant holds the 12 documents in the application's collection `chunks__bge-m3`, re-ingested over HTTP on 26 Nov.
   - The old `chunks__qwen3-embedding-0-6b` is no longer used and can be deleted.
   - The `eval__*` collections are evaluation copies, rebuilt automatically.
-- `.env` now sets `EMBEDDING_MODEL=bge-m3`.
+- `.env` now sets `EMBEDDING_MODEL=bge-m3`, `POSTGRES_HOST=127.0.0.1` and random `SEED_*_PASSWORD` values for the development users.
+- PostgreSQL (`public` schema) holds the tables of D-017 and the development users `admin`, `helpdesk`, `100001`–`100003`. Recreate them with `python -m municipal_assistant.db.manage seed-dev`.
 - Ollama serves `bge-m3` (in use) and, for the comparisons:
   - `qwen3-embedding:0.6b`;
   - `qwen3-embedding:4b`, `4b-fp16` and `8b-q8_0`.
@@ -57,6 +58,32 @@ uv run pytest ; uv run ruff check . ; uv run ty check
   - Gate: `--check --min-recall 0.95`.
 - **Golden set** `tests/eval/retrieval/v1/golden.json` (50 queries, reviewed). The labels are (document, page, terms), so they survive any change of chunking.
 - **Out of reach for retrieval:** the repair target-times table (Q17 `emergency-24h`, P13). The agent should search a second time when a first answer points to another category (Step 6).
+
+## Step 4: in progress
+
+- **Done: 4a** (D-017).
+  - `infra/postgres/init.sql`: the audit log is append-only.
+  - `db/`: `connection`, `users`, `audit`, `manage`.
+  - Integration tests run in a throw-away schema and are skipped without Postgres.
+- **Next: 4b.** The API in `docs/ui-api.md`:
+  - `/api/auth/login|logout|me` with a signed, HttpOnly, SameSite=Strict session cookie (8 h), re-checking the role and active state in the database on every request;
+  - role checks on `/api/documents` (signed in) and `/pdf` (helpdesk, admin);
+  - `/api/admin/users` and `/api/admin/audit`;
+  - a request id on every request, and audit records for login, logout, user creation and uploads;
+  - in-memory login throttling;
+  - `/health` checks Postgres.
+
+## Waiting for Lorenzo (the owner is asking him)
+
+- How to merge our history into his repo `github.com/marloori/municipal_assistant`: the proposal is a branch from his `develop`, our two commits cherry-picked onto it, then a PR. His `main`, `develop` and `feat/multi-turn-chat` are still at the same skeleton commit.
+- The conflicting choices:
+  - the uv layout: our root workspace against his `uv sync --project app`;
+  - the app entry point: our `api/app.py:create_app` against his `main.py`;
+  - one merged CLAUDE.md, with his teamwork rules;
+  - sync or async database access;
+  - chat sessions in PostgreSQL (his draft) against in memory (ours).
+- Whether to keep `context/` out of the shared repo (his `.gitignore` excludes it).
+- **The owner wants every conversation stored**, to see what a real product would produce. Design it in Step 6: retention, admin-only access, no tokens in the text, citizen letters still never stored.
 
 ## Next steps (to agree with the owner)
 

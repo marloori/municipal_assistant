@@ -271,6 +271,7 @@ uv run python -m municipal_assistant.ingestion.evaluate_extraction data/corpus -
 uv run python -m municipal_assistant.evaluation.retrieval_eval [--experiment all]   # retrieval eval -> docs/retrieval-eval.md
 uv run python -m municipal_assistant.evaluation.retrieval_eval --check --min-recall 0.95   # retrieval regression gate (D-016)
 uv sync --group rerank                    # only to rerun the reranker experiment
+uv run python -m municipal_assistant.db.manage seed-dev   # schema + dev users (passwords in .env)
 uv run python -m http.server 8080 --bind 127.0.0.1 --directory frontend/src   # UI with the mock
 ```
 
@@ -402,6 +403,19 @@ Dates are targets. FD = frontend & databases owner.
   - A repository module with parameterized queries and argon2 hashing.
   - A dev seed script: simple credentials from `.env` and fictitious numeric resident IDs.
   - *Done when:* tests against the compose Postgres pass for user creation, authentication, role lookup and log insertion.
+  - Sub-steps:
+    - [x] **4a** data layer (done 26 Nov, D-017).
+      - Modules: `infra/postgres/init.sql` (idempotent; audit log append-only through triggers) and `db/` (`connection`, `users`, `audit`, `manage`).
+      - psycopg 3 sync with a pool; argon2id, with equal-time failures (about 30 ms).
+      - Development users created by `seed-dev`: admin, helpdesk, 100001–100003.
+      - 263 tests, 10 of them integration tests against Postgres.
+    - [ ] **4b** API, as in `docs/ui-api.md`:
+      - signed session cookie, with login, logout and me;
+      - role checks on the document endpoints;
+      - admin users and audit endpoints;
+      - request id and audit records;
+      - login throttling;
+      - `/health` includes Postgres.
 
 - [ ] **Step 5 — Dummy case service** (Fri 27 – Sat 28) [unassigned; proposed: Lorenzo]
   - A small FastAPI app that implements §2.2 exactly: Bearer token, in-memory storage.

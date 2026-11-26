@@ -44,6 +44,20 @@ class Settings(BaseSettings):
     reranker_model: str = ""
     reranker_cache_dir: Path = Path("models/rerank")
 
+    # PostgreSQL: users, roles and the audit log (Step 4). 127.0.0.1, not localhost (D-012).
+    postgres_host: str = "127.0.0.1"
+    postgres_port: int = 5432
+    postgres_user: str = "latentia"
+    postgres_password: SecretStr = SecretStr("")
+    postgres_db: str = "latentia"
+    postgres_pool_max: int = 4
+    postgres_connect_timeout_s: int = 5
+
+    # Development users created by `python -m municipal_assistant.db.manage seed-dev`.
+    seed_admin_password: SecretStr | None = None
+    seed_helpdesk_password: SecretStr | None = None
+    seed_resident_password: SecretStr | None = None
+
     # Document ingestion.
     ocr_model_dir: Path = Path("models/ocr")
     document_storage_dir: Path = Path("storage/documents")

@@ -398,3 +398,54 @@ The original PDFs are never modified. The user chose this option.
 - The optional dependency group `rerank` (fastembed, plus truststore for downloads on this machine).
 
 They keep the experiment reproducible (`uv sync --group rerank`). They are not in the application's dependencies or image.
+
+## D-017 — PostgreSQL store: schema, password handling, audit log (2026-11-26)
+
+**Context:** Step 4a, the data layer for users, roles and the audit log (CLAUDE.md §3: PostgreSQL holds only these). The API part (login, roles, admin endpoints) is Step 4b.
+
+**Decision:**
+
+- **One schema file, `infra/postgres/init.sql`.** It is idempotent and never names a schema. It is applied in three ways:
+  - by the postgres image on a fresh volume (compose mounts the folder);
+  - by `python -m municipal_assistant.db.manage apply-schema` on an existing volume;
+  - by the integration tests, in a throw-away schema `test_<random>` that is dropped afterwards.
+- **`users`:** username, argon2 hash, role, active and `created_at` (timestamptz). The database enforces the rules too:
+  - the username matches `^[a-z0-9._-]{3,64}$`;
+  - the hash starts with `$argon2`;
+  - the role is `citizen`, `helpdesk` or `admin`.
+  - Usernames are trimmed and lower-cased on creation and on login, so "Admin" and "admin" can never be two users. The API still accepts the contract's `[A-Za-z0-9._-]`.
+- **`audit_log`** (ts, request_id, actor or `api`, role, action, target, outcome, latency_ms, model_config as jsonb) **is append-only.**
+  - Row triggers reject UPDATE and DELETE for every role, the owner included; a statement trigger rejects TRUNCATE.
+  - Free-text fields are capped at 200 characters, and callers pass no secrets or message text.
+- **Access:** psycopg 3, **synchronous**, through a `ConnectionPool` that checks a connection before handing it out.
+  - Every query is a literal SQL string with parameters. psycopg's typing rejects SQL built at run time; the trusted schema script is passed as bytes.
+  - Sync matches the rest of the backend (OCR, Qdrant and OpenAI clients are sync, and FastAPI runs `def` endpoints in a thread pool). An async endpoint can call the repositories through `run_in_threadpool`.
+- **Passwords:** argon2id with the argon2-cffi defaults (RFC 9106 low-memory profile).
+  - An unknown user is still verified against a dummy hash, so all three outcomes cost the same. Measured: about 30 ms each.
+  - The repository returns a reason for the audit log (`unknown_user`, `wrong_password`, `inactive`); the client gets one message.
+  - Hashes made with older parameters are upgraded after a successful login.
+  - Passwords over 1,024 characters are refused before hashing.
+- **Users:**
+  - `seed-dev` creates `admin`, `helpdesk` and the fictitious residents 100001–100003, with random passwords from `.env` (`SEED_*_PASSWORD`). The `change-me` placeholder is refused.
+  - `create-admin <username>` creates the first administrator on release day. The password comes from `NEW_ADMIN_PASSWORD` or a prompt, never from the command line.
+- **`POSTGRES_HOST=127.0.0.1`** (not `localhost`, D-012).
+- The new dependencies (`psycopg[binary,pool]` 3.3, `argon2-cffi` 25.1) have `manylinux` aarch64 wheels for Python 3.12 in the lock.
+
+**Verified:**
+
+- 22 new tests, 10 of them against the compose PostgreSQL. They cover:
+  - creation and role lookup, and case-insensitive uniqueness;
+  - the database rejecting invalid rows written around the repository;
+  - every authentication outcome and the hash upgrade;
+  - injection-shaped input staying data;
+  - audit ordering, field caps and append-only enforcement.
+- `seed-dev` is idempotent on the development database.
+
+**Not yet (hardening before release):**
+
+- The application connects as the database owner. A dedicated role with only the grants it needs (SELECT/INSERT on `audit_log`; SELECT/INSERT/UPDATE on `users`) is the least-privilege setup. The append-only triggers protect the audit log in the meantime.
+
+**Open, to agree:**
+
+- Sync or async access, because Lorenzo's draft conventions ask for async.
+- Where chat conversations are stored. The owner wants them all kept, to learn from them. This is Step 6, and it changes the §3 rule that PostgreSQL holds only users, roles and the audit log; retention and access need a decision.
