@@ -24,12 +24,14 @@ app/                    # the Python package (uv project, src layout)
     chat/               # sessions, session cookie, confirm/cancel flow
     cases_client/       # HTTP client for the case service (Bearer token)
     db/                 # Postgres models
+    pytest.ini, app/ruff.toml   # test/lint config, run from app/
+    tests/acceptance/   # the 6–8 graded HTTP cases
+    tests/unit/         # no network: OpenAI SDK runs over an httpx2 MockTransport
+    tests/smoke/        # live OpenRouter connection + smoke tests (marker `integration`)
+data/corpus/            # Latentia PDFs used for testing
 dummy_cases/            # fake /cases service, with a switch to return 503
 infra/postgres/init.sql
 infra/qdrant/config.yaml
-tests/acceptance/       # the 6–8 graded HTTP cases
-tests/unit/
-data/corpus/            # Latentia PDFs used for testing
 ```
 
 Git lives at the repository root only. Do not run `git init` inside `app/` (uv may have created a nested `.git` there; remove it if so).
@@ -52,15 +54,23 @@ cp .env.example .env                  # first time only, then fill in values
 docker compose up --build             # app, postgres, qdrant, dummy_cases
 docker compose down                   # add -v to also wipe Postgres/Qdrant volumes
 
-# tests
-uv run --project app pytest tests/unit
-uv run --project app pytest tests/acceptance   # needs the stack up; TODO: base URL / env var used by the tests
-uv run --project app pytest tests              # everything
+# terminal chat (reads .env from the current directory: run from repo root)
+uv run --project app municipal-assistant                     # interactive (/new, /history, /exit)
+uv run --project app municipal-assistant -m "Ciao" -m "E poi?" --stats
+
+# tracing: start Phoenix, then add --trace; UI at http://localhost:6006
+uv run --project app phoenix serve
+uv run --project app municipal-assistant --trace
+
+# tests, lint, type-check: run from app/ (pytest.ini and ruff.toml live there)
+cd app
+uv run pytest tests/unit
+uv run pytest tests/smoke -m integration   # live, paid OpenRouter calls; needs OPENAI_API_KEY
+uv run pytest tests/acceptance             # needs the stack up; TODO: base URL / env var used by the tests
+uv run pytest                              # everything except `integration` (excluded by pytest.ini)
+uv run ruff check . && uv run ruff format --check .
+uv run ty check src tests
 ```
-
-If `tests/` is later moved into `app/`, update the paths above in the same PR.
-
-TODO: add lint/format/type-check commands once chosen (e.g. `ruff check`, `ruff format`, `mypy`).
 
 ## Conventions
 
