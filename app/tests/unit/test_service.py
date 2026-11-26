@@ -234,3 +234,91 @@ async def test_failed_turn_span_records_the_error(
     turn = next(s for s in span_exporter.get_finished_spans() if s.name == "chat.turn")
     assert not turn.status.is_ok
     assert dict(turn.attributes or {})["error.kind"] == "rate_limit"
+
+
+async def test_turns_nest_under_one_conversation_span(
+    make_service: MakeService, span_exporter: InMemorySpanExporter
+) -> None:
+    span_exporter.clear()
+    service = make_service()
+    with service.conversation("conv-1"):
+        for text in ("uno", "due", "tre"):
+            await service.reply("conv-1", text)
+
+    spans = span_exporter.get_finished_spans()
+    root = next(s for s in spans if s.name == "chat.conversation")
+    turns = [s for s in spans if s.name == "chat.turn"]
+    assert root.parent is None
+    assert len(turns) == 3
+    assert {t.context.trace_id for t in turns} == {root.context.trace_id}
+    assert all(t.parent and t.parent.span_id == root.context.span_id for t in turns)
+    assert [dict(t.attributes or {})["chat.message_number"] for t in turns] == [1, 2, 3]
+    assert dict(root.attributes or {})["session.id"] == "conv-1"
+    # The root is exported before any turn, so Phoenix shows the tree live.
+    assert root.end_time is not None and turns[0].start_time is not None
+    assert root.end_time <= turns[0].start_time
+    end = next(s for s in spans if s.name == "chat.conversation.end")
+    assert end.parent and end.parent.span_id == root.context.span_id
+    attrs = dict(end.attributes or {})
+    assert (attrs["conversation.messages"], attrs["conversation.turns_ok"]) == (3, 3)
+    assert attrs["conversation.turns_failed"] == 0
+    assert end.status.is_unset or end.status.is_ok
+
+
+async def test_failed_turns_are_marked_and_located_in_the_conversation(
+    make_service: MakeService,
+    fake_api: FakeOpenRouter,
+    span_exporter: InMemorySpanExporter,
+) -> None:
+    span_exporter.clear()
+    service = make_service()
+    ok = FakeOpenRouter.default_responder
+    with service.conversation("conv-2"):
+        await service.reply("conv-2", "primo")
+        fake_api.responder = lambda body: httpx.Response(
+            503, json={"error": {"message": "down"}}
+        )
+        with pytest.raises(ChatError):
+            await service.reply("conv-2", "secondo")
+        fake_api.responder = ok
+        await service.reply("conv-2", "secondo, riprovo")
+
+    spans = span_exporter.get_finished_spans()
+    root = next(s for s in spans if s.name == "chat.conversation")
+    turns = sorted(
+        (s for s in spans if s.name == "chat.turn"),
+        key=lambda s: int(dict(s.attributes or {})["chat.message_number"]),  # ty: ignore[invalid-argument-type]
+    )
+    assert [t.status.is_ok or t.status.is_unset for t in turns] == [True, False, True]
+    failed = dict(turns[1].attributes or {})
+    assert failed["error.kind"] == "server"
+    # The retry takes the stored position of the failed message.
+    assert (
+        failed["chat.turn_index"] == dict(turns[2].attributes or {})["chat.turn_index"]
+    )
+
+    assert all(t.parent and t.parent.span_id == root.context.span_id for t in turns)
+    end = next(s for s in spans if s.name == "chat.conversation.end")
+    attrs = dict(end.attributes or {})
+    assert attrs["conversation.failed_messages"] == (2,)
+    assert (attrs["conversation.messages"], attrs["conversation.turns_ok"]) == (3, 2)
+    assert not end.status.is_ok and not end.status.is_unset
+    events = [e for e in end.events if e.name == "turn.failed"]
+    assert len(events) == 1
+    assert dict(events[0].attributes or {}) == {
+        "message_number": 2,
+        "error.kind": "server",
+    }
+
+
+async def test_without_a_conversation_span_each_turn_is_its_own_trace(
+    make_service: MakeService, span_exporter: InMemorySpanExporter
+) -> None:
+    span_exporter.clear()
+    service = make_service()
+    await service.reply("solo", "uno")
+    await service.reply("solo", "due")
+    turns = [s for s in span_exporter.get_finished_spans() if s.name == "chat.turn"]
+    assert len({t.context.trace_id for t in turns}) == 2
+    assert all(t.parent is None for t in turns)
+    assert all(dict(t.attributes or {})["session.id"] == "solo" for t in turns)

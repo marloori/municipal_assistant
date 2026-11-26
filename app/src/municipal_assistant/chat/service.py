@@ -10,8 +10,9 @@ Per turn (budget recomputed every time, L7 ch5):
 A failed turn is never stored, so history always holds complete pairs.
 """
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Generator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 from typing import Literal
 
 from openinference.instrumentation import (
@@ -20,7 +21,8 @@ from openinference.instrumentation import (
     using_session,
 )
 from openinference.semconv.trace import SpanAttributes
-from opentelemetry.trace import Span
+from opentelemetry import context, trace
+from opentelemetry.trace import Span, Status, StatusCode
 
 from municipal_assistant.chat.budget import ContextBudget, ContextOverflowError
 from municipal_assistant.chat.context import (
@@ -73,6 +75,15 @@ class ChatError(Exception):
         super().__init__(f"{kind}: {self.user_message}")
 
 
+@dataclass
+class _ConversationStats:
+    """Per-session counters shown on the `chat.conversation` span."""
+
+    messages: int = 0  # every attempt, including failed ones
+    ok: int = 0
+    failed: list[tuple[int, str]] = field(default_factory=list)  # (number, kind)
+
+
 @dataclass(frozen=True)
 class ChatReply:
     session_id: str
@@ -103,6 +114,7 @@ class ChatService:
         self._budget = budget or ContextBudget.from_settings(settings)
         self._system = system_prompt or load_prompt("chat_system")
         self._summary_prompt = summary_prompt or load_prompt("summarize_history")
+        self._stats: dict[str, _ConversationStats] = {}
         # Instructions are never truncated: fail at startup, not on turn nine.
         system_tokens = counter.count_text(self._system.text)
         if system_tokens > self._budget.system_instruction:
@@ -129,6 +141,75 @@ class ChatService:
     async def aclose(self) -> None:
         await self._llm.aclose()
 
+    @contextmanager
+    def conversation(self, session_id: str) -> Generator[Span]:
+        """Group every `reply()` inside under one `chat.conversation` trace.
+
+        Trace tree:
+
+            chat.conversation              (anchor, exported immediately)
+            ├─ chat.turn #1                (failed turns included, in red)
+            │  ├─ chat.summarize_history   (only when history is compressed)
+            │  ├─ chat.assemble_context
+            │  └─ LLM call (auto-instrumented)
+            ├─ chat.turn #2 ...
+            └─ chat.conversation.end       (counters; ERROR if any turn failed)
+
+        A span reaches Phoenix only once it has ended. A root kept open for the
+        whole session would arrive only at /exit, so until then the turns would
+        show up as separate traces, and forever if the process were killed.
+        The root is therefore ended at once and used only as the parent; the
+        totals go into `chat.conversation.end` when the conversation closes.
+
+        Without this wrapper each turn is its own trace (the API case: one
+        request per turn), still grouped by `session.id` in Phoenix's Sessions view.
+        """
+        stats = self._stats.setdefault(session_id, _ConversationStats())
+        tracer = get_tracer()
+        with using_session(session_id):
+            root = tracer.start_span("chat.conversation")
+            set_chain_kind(root)
+            set_attributes(
+                root,
+                {
+                    SpanAttributes.SESSION_ID: session_id,
+                    "conversation.first_message_number": stats.messages + 1,
+                },
+            )
+            root.end()
+            token = context.attach(trace.set_span_in_context(root))
+            try:
+                yield root
+            finally:
+                with tracer.start_as_current_span("chat.conversation.end") as end:
+                    set_chain_kind(end)
+                    set_attributes(
+                        end,
+                        {
+                            SpanAttributes.SESSION_ID: session_id,
+                            "conversation.messages": stats.messages,
+                            "conversation.turns_ok": stats.ok,
+                            "conversation.turns_failed": len(stats.failed),
+                        },
+                    )
+                    for number, kind in stats.failed:
+                        end.add_event(
+                            "turn.failed",
+                            {"message_number": number, "error.kind": kind},
+                        )
+                    if stats.failed:
+                        end.set_attribute(
+                            "conversation.failed_messages",
+                            [number for number, _ in stats.failed],
+                        )
+                        end.set_status(
+                            Status(
+                                StatusCode.ERROR,
+                                f"{len(stats.failed)} of {stats.messages} turns failed",
+                            )
+                        )
+                context.detach(token)
+
     async def reply(
         self,
         session_id: str,
@@ -138,6 +219,9 @@ class ChatService:
         message = message.strip()
         conversation = await self._store.get(session_id)
         turn_index = len(conversation.turns)
+        stats = self._stats.setdefault(session_id, _ConversationStats())
+        stats.messages += 1
+        message_number = stats.messages  # 1-based, counts failed attempts too
         tracer = get_tracer()
         with (
             using_session(session_id),
@@ -149,6 +233,9 @@ class ChatService:
                 span,
                 {
                     SpanAttributes.SESSION_ID: session_id,
+                    "chat.message_number": message_number,
+                    # Position the turn takes in the stored history. A retry after
+                    # a failure reuses the index of the failed message.
                     "chat.turn_index": turn_index,
                     "chat.history_strategy": self._settings.history_strategy,
                     "chat.prompt.name": self._system.name,
@@ -175,19 +262,20 @@ class ChatService:
                         max_output_tokens=self._budget.output_buffer,
                     )
             except ChatError as exc:
-                record_error(span, exc, exc.kind)
+                self._fail(span, stats, message_number, exc, exc.kind)
                 raise
             except ContextOverflowError as exc:
-                record_error(span, exc, "context_overflow")
+                self._fail(span, stats, message_number, exc, "context_overflow")
                 raise ChatError("context_overflow") from exc
             except LLMError as exc:
-                record_error(span, exc, exc.kind)
+                self._fail(span, stats, message_number, exc, exc.kind)
                 raise ChatError(exc.kind) from exc
 
             self._record_result(span, prompt.stats, result)
             conversation.turns.append(Turn(user=message, assistant=result.text))
             await self._store.save(conversation)
             span.set_attribute("chat.turns_stored", len(conversation.turns))
+            stats.ok += 1
 
         return ChatReply(
             session_id=session_id,
@@ -200,6 +288,17 @@ class ChatService:
         )
 
     # -- steps -------------------------------------------------------------------
+
+    @staticmethod
+    def _fail(
+        span: Span,
+        stats: _ConversationStats,
+        message_number: int,
+        exc: BaseException,
+        kind: str,
+    ) -> None:
+        record_error(span, exc, kind)
+        stats.failed.append((message_number, kind))
 
     def _assemble(
         self,

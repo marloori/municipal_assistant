@@ -12,6 +12,7 @@ import argparse
 import asyncio
 import sys
 import uuid
+from contextlib import ExitStack
 
 from pydantic import ValidationError
 
@@ -84,6 +85,9 @@ async def _send(service: ChatService, session_id: str, text: str, stats: bool) -
 async def _run(args: argparse.Namespace, settings: Settings) -> int:
     service = ChatService.from_settings(settings)
     session_id = args.session_id or uuid.uuid4().hex
+    # One `chat.conversation` span per session: /new closes it and opens another.
+    conversation = ExitStack()
+    conversation.enter_context(service.conversation(session_id))
     try:
         if args.message:
             results = [
@@ -101,19 +105,22 @@ async def _run(args: argparse.Namespace, settings: Settings) -> int:
             if line in {"/exit", "/quit"}:
                 return 0
             if line == "/new":
+                conversation.close()
                 session_id = uuid.uuid4().hex
+                conversation.enter_context(service.conversation(session_id))
                 print(f"session {session_id}")
             elif line == "/history":
-                conversation = await service.store.get(session_id)
+                stored = await service.store.get(session_id)
                 print(
-                    f"{len(conversation.turns)} turns stored, "
-                    f"{conversation.summarized_turns} summarised"
+                    f"{len(stored.turns)} turns stored, "
+                    f"{stored.summarized_turns} summarised"
                 )
-                if conversation.summary:
-                    print(f"summary:\n{conversation.summary.text}")
+                if stored.summary:
+                    print(f"summary:\n{stored.summary.text}")
             elif line:
                 await _send(service, session_id, line, args.stats)
     finally:
+        conversation.close()  # end the root span before the exporter flushes
         await service.aclose()
 
 

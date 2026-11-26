@@ -52,14 +52,40 @@ uv run municipal-assistant --trace
 
 Without `--trace`, nothing is exported and no collector is needed. Settings: `PHOENIX_PROJECT_NAME`, `PHOENIX_COLLECTOR_ENDPOINT`, `TRACE_HIDE_PAYLOADS=true` (removes prompts and answers from the spans, keeping the metrics).
 
-Each turn produces:
+### One trace per conversation
+
+Each CLI session is one trace, with every message as a child of the conversation root. Failed turns stay in the tree, in red, at their position in the conversation:
+
+```
+chat.conversation                 root, one per session
+├─ chat.turn  #1                  one per message, failed attempts included
+│  ├─ chat.summarize_history      only when old turns are compressed
+│  ├─ chat.assemble_context
+│  └─ Response                    the LLM call (automatic span)
+├─ chat.turn  #2                  ERROR server
+├─ chat.turn  #3                  retry of #2
+└─ chat.conversation.end          totals; ERROR if any turn failed
+```
+
+- The tree appears **while you chat**: each span shows up in Phoenix about 5 seconds after it finishes. Refresh the trace to see new turns.
+- `/new` closes the current conversation and starts a new trace. `/exit`, Ctrl-D and Ctrl-C close it too.
+- `chat.message_number` counts every attempt, failed ones included. `chat.turn_index` is the position in the stored history, so a retry reuses the index of the message that failed (in the example, #2 and #3 share it).
+- `chat.conversation.end` is added when the conversation closes. It holds `conversation.messages`, `turns_ok`, `turns_failed`, `failed_messages` and one `turn.failed` event per failure (message number and error kind).
+
+To find conversations with failures, look for a red `chat.conversation.end` or red `chat.turn` spans. The root itself is never red, because it is sent before any turn runs. If the process is killed, the tree is still complete, but has no end span.
+
+Outside the CLI (the future HTTP API, one request per turn), each turn is its own trace; Phoenix's **Sessions** view still groups them by `session.id`.
+
+### Span contents
 
 | Span | Content |
 | --- | --- |
-| `chat.turn` | session id, prompt version, model requested vs served, token usage and cost, latency, truncation, local-estimate error, budget numbers, error kind on failure |
+| `chat.conversation` | session id, first message number |
+| `chat.turn` | session id, message number, turn index, prompt version, model requested vs served, token usage and cost, latency, truncation, local-estimate error, budget numbers, error kind on failure |
 | `chat.assemble_context` | budget zones, tokens per zone, chunks and turns kept or dropped, events when history, summary or evidence is cut |
 | `chat.summarize_history` | model, turns folded, tokens before and after, cost |
 | LLM span (automatic) | full prompt and answer, parameters, token counts, session id, prompt template and version |
+| `chat.conversation.end` | messages, turns ok and failed, failed message numbers, one `turn.failed` event per failure |
 
 ## Tests
 
