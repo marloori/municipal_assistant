@@ -59,4 +59,5 @@ select = ["E", "W", "F", "I", "B", "UP", "S", "PLE"]
 ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]  # pytest relies on bare asserts
+# pytest relies on bare asserts; tests use made-up credentials (S105/S106), never real ones.
+"tests/**" = ["S101", "S105", "S106"]

@@ -9,9 +9,13 @@ from fastapi.testclient import TestClient
 from municipal_assistant.api.app import create_app
 from municipal_assistant.api.services import Services
 from municipal_assistant.config import Settings
+from municipal_assistant.db.memory import InMemoryAuditLog, InMemoryUserStore
 from municipal_assistant.ingestion.index import ChunkIndex
 from municipal_assistant.ingestion.pdf_checks import UploadLimits
+from pydantic import SecretStr
 from qdrant_client import QdrantClient
+
+PASSWORD = "correct horse"
 
 
 class FakeEmbedder:
@@ -34,15 +38,28 @@ class FakeEmbedder:
 def make_client(
     tmp_path: Path, embedder: FakeEmbedder | None = None, max_bytes: int = 25 * 1024 * 1024
 ) -> TestClient:
+    users = InMemoryUserStore()
+    for username, role in (("helpdesk", "helpdesk"), ("100001", "citizen")):
+        users.create(username, PASSWORD, role)
     services = Services(
         ocr=FakeOcr([seen_line("Housing repairs", 100), seen_line(VISIBLE_TEXT, 160)]),
         embedder=embedder or FakeEmbedder(),
         index=ChunkIndex(QdrantClient(":memory:"), "chunks__test"),
         storage_dir=tmp_path / "documents",
         limits=UploadLimits(max_bytes=max_bytes),
+        users=users,
+        audit=InMemoryAuditLog(),
     )
-    settings = Settings(frontend_dir=Path("frontend/src"))
+    settings = Settings(
+        _env_file=None, frontend_dir=Path("frontend/src"), session_secret=SecretStr("s" * 40)
+    )
     return TestClient(create_app(services=services, settings=settings))
+
+
+def sign_in(client: TestClient, username: str = "helpdesk") -> TestClient:
+    response = client.post("/api/auth/login", json={"username": username, "password": PASSWORD})
+    assert response.status_code == 200
+    return client
 
 
 def policy_pdf() -> bytes:
@@ -105,7 +122,7 @@ def test_missing_file_field_is_422(tmp_path):
 
 
 def test_embedding_outage_is_503_and_nothing_is_indexed(tmp_path):
-    client = make_client(tmp_path, FakeEmbedder(fail=True))
+    client = sign_in(make_client(tmp_path, FakeEmbedder(fail=True)))
     response = upload(client, policy_pdf())
     assert response.status_code == 503
     assert "not indexed" in response.json()["detail"]
@@ -113,11 +130,12 @@ def test_embedding_outage_is_503_and_nothing_is_indexed(tmp_path):
 
 
 def test_document_list_and_original_pdf(tmp_path):
-    client = make_client(tmp_path)
+    client = sign_in(make_client(tmp_path))
     data = policy_pdf()
     document_id = upload(client, data).json()["document_id"]
     [summary] = client.get("/api/documents").json()
     assert (summary["document_id"], summary["title"]) == (document_id, "Housing repairs")
+    assert summary["uploaded_by"] == "helpdesk"  # the signed-in uploader, not "api"
     pdf = client.get(f"/api/documents/{document_id}/pdf")
     assert pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf"
     assert pdf.content == data
@@ -125,9 +143,38 @@ def test_document_list_and_original_pdf(tmp_path):
 
 @pytest.mark.parametrize("document_id", ["doc-0000000000000000", "..%2F..%2Fsecrets", "doc-zz"])
 def test_unknown_or_malformed_document_ids_are_404(tmp_path, document_id):
-    assert make_client(tmp_path).get(f"/api/documents/{document_id}/pdf").status_code == 404
+    client = sign_in(make_client(tmp_path))
+    assert client.get(f"/api/documents/{document_id}/pdf").status_code == 404
+
+
+def test_document_endpoints_check_the_role(tmp_path):
+    client = make_client(tmp_path)
+    document_id = upload(client, policy_pdf()).json()["document_id"]  # contract: no sign-in
+    assert client.get("/api/documents").status_code == 401
+    assert client.get(f"/api/documents/{document_id}/pdf").status_code == 401
+    sign_in(client, "100001")  # a resident may list policies, not open staff PDFs
+    assert client.get("/api/documents").status_code == 200
+    assert client.get(f"/api/documents/{document_id}/pdf").status_code == 403
 
 
 def test_frontend_is_served_from_the_same_origin(tmp_path):
     response = make_client(tmp_path).get("/login.html")
     assert response.status_code == 200 and "Sign in" in response.text
+
+
+def test_uploads_are_audited_with_their_actor(tmp_path):
+    client = make_client(tmp_path)
+    audit = client.app.state.services.audit
+    data = policy_pdf()
+    document_id = upload(client, data).json()["document_id"]
+    sign_in(client)
+    upload(client, data)  # the same file again: a duplicate
+    upload(client, b"hello")  # not a PDF
+    records = [
+        (e.actor, e.outcome, e.target) for e in audit.recent() if e.action == "upload_document"
+    ]
+    assert records == [
+        ("helpdesk", "rejected", records[0][2]),
+        ("helpdesk", "duplicate", document_id),
+        ("api", "ready", document_id),
+    ]

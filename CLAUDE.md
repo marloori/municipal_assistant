@@ -396,7 +396,7 @@ Dates are targets. FD = frontend & databases owner.
   - Risk: no one reviews anything during the acceptance test, so a false alarm can hide a passage an answer needs.
   - *Done when:* detection rate on the planted attacks and false alarms on the clean corpus are measured and recorded in `docs/decisions.md`, and both release and confirmation work end to end.
 
-- [ ] **Step 4 — PostgreSQL: users, roles, audit log** (Fri 27, in parallel) [FD]
+- [x] **Step 4 — PostgreSQL: users, roles, audit log** (done Thu 26 Nov) [FD]
   - `infra/postgres/init.sql` creates two tables:
     - `users`: username, password_hash, role, active, created_at;
     - `audit_log`: ts, request_id, actor or "api", action, target, outcome, latency_ms, model config.
@@ -409,13 +409,13 @@ Dates are targets. FD = frontend & databases owner.
       - psycopg 3 sync with a pool; argon2id, with equal-time failures (about 30 ms).
       - Development users created by `seed-dev`: admin, helpdesk, 100001–100003.
       - 263 tests, 10 of them integration tests against Postgres.
-    - [ ] **4b** API, as in `docs/ui-api.md`:
-      - signed session cookie, with login, logout and me;
-      - role checks on the document endpoints;
-      - admin users and audit endpoints;
-      - request id and audit records;
-      - login throttling;
-      - `/health` includes Postgres.
+    - [x] **4b** API (done 26 Nov, D-018).
+      - Modules: `api/sessions.py` (signed cookie, login throttle), `api/auth.py` (role dependencies, login/logout/me, audit events) and `api/admin.py` (users, audit).
+      - Role checks on the document endpoints.
+      - An X-Request-ID shared with the audit records.
+      - `/health` covers PostgreSQL and embeds one word: 0.07 s, against 6.4 s for Ollama's model listing.
+      - End-to-end check on the real stack, Postgres outage included.
+      - 290 tests.
 
 - [ ] **Step 5 — Dummy case service** (Fri 27 – Sat 28) [unassigned; proposed: Lorenzo]
   - A small FastAPI app that implements §2.2 exactly: Bearer token, in-memory storage.

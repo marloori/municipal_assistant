@@ -8,6 +8,7 @@ message text. Free-text fields are capped so a client cannot flood the log.
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Protocol
 
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
@@ -27,6 +28,25 @@ class AuditEntry:
     outcome: str
     latency_ms: int | None
     model_config: dict | None
+
+
+class AuditStore(Protocol):
+    """What the API needs from the audit log (PostgreSQL in production, memory in tests)."""
+
+    def record(
+        self,
+        *,
+        request_id: str,
+        actor: str,
+        action: str,
+        outcome: str,
+        role: str | None = None,
+        target: str | None = None,
+        latency_ms: int | None = None,
+        model_config: dict | None = None,
+    ) -> None: ...
+
+    def recent(self, limit: int = 100) -> list[AuditEntry]: ...
 
 
 def _cap(value: str | None) -> str | None:

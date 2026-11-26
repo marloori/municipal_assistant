@@ -11,7 +11,7 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Protocol
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
@@ -41,6 +41,18 @@ class User:
     role: Role
     active: bool
     created_at: datetime
+
+
+class UserStore(Protocol):
+    """What the API needs from a user store (PostgreSQL in production, memory in tests)."""
+
+    def create(self, username: str, password: str, role: str) -> "User": ...
+
+    def get(self, username: str) -> "User | None": ...
+
+    def list_users(self) -> "list[User]": ...
+
+    def authenticate(self, username: str, password: str) -> "AuthResult": ...
 
 
 @dataclass(frozen=True)

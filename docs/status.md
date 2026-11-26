@@ -1,8 +1,8 @@
 # Project status and where to resume
 
-**Updated: 2026-11-26 18:00 (Thursday). Release: Friday 4 December 2026.**
+**Updated: 2026-11-26 19:30 (Thursday). Release: Friday 4 December 2026.**
 
-This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-017).
+This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-018).
 
 ## Where we are
 
@@ -13,7 +13,7 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
 | 2 Ingestion and API (2a extraction, 2b OCR, 2c chunks and Qdrant, 2d API) | done: 12/12 PDFs `201 ready` over HTTP |
 | 3 Retrieval evaluation | done: bge-m3 hybrid, k=10, recall@10 96.9 %; gate `--check --min-recall 0.95` (D-014 to D-016) |
 | 3b Guardrail and admin quarantine review | P1, after Step 3 |
-| 4 PostgreSQL: users, roles, audit log, login, admin endpoints | **in progress**: 4a done (schema, repositories, seed, D-017); next 4b (API) |
+| 4 PostgreSQL: users, roles, audit log, login, admin endpoints | done: store (D-017) and UI API with sessions, roles, admin and audit (D-018) |
 | 5 Dummy case service | not started; proposed for Lorenzo |
 | 6 Chat agent and `POST /chat` | not started; unassigned |
 | 7 Frontend | UI done against a mock; to be wired to the real API after Steps 4 and 6 |
@@ -21,7 +21,7 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
 | 9 Docker arm64 and runbook | not started (first build was due by 30 Nov) |
 | 9b Streamlit back-office | P1; proposed for Lorenzo |
 
-Tests: 263 passing (`uv run pytest`). Local baseline commit `7b6ad55` on `main` (26 Nov), covering Steps 0–2, the frontend and the docs. There is no GitHub remote yet.
+Tests: 290 passing (`uv run pytest`). Local baseline commit `7b6ad55` on `main` (26 Nov), covering Steps 0–2, the frontend and the docs. There is no GitHub remote yet.
 
 ## How to resume (commands, from `D:\fusionlab`)
 
@@ -59,19 +59,22 @@ uv run pytest ; uv run ruff check . ; uv run ty check
 - **Golden set** `tests/eval/retrieval/v1/golden.json` (50 queries, reviewed). The labels are (document, page, terms), so they survive any change of chunking.
 - **Out of reach for retrieval:** the repair target-times table (Q17 `emergency-24h`, P13). The agent should search a second time when a first answer points to another category (Step 6).
 
-## Step 4: in progress
+## Step 4: done
 
-- **Done: 4a** (D-017).
-  - `infra/postgres/init.sql`: the audit log is append-only.
-  - `db/`: `connection`, `users`, `audit`, `manage`.
-  - Integration tests run in a throw-away schema and are skipped without Postgres.
-- **Next: 4b.** The API in `docs/ui-api.md`:
-  - `/api/auth/login|logout|me` with a signed, HttpOnly, SameSite=Strict session cookie (8 h), re-checking the role and active state in the database on every request;
-  - role checks on `/api/documents` (signed in) and `/pdf` (helpdesk, admin);
-  - `/api/admin/users` and `/api/admin/audit`;
-  - a request id on every request, and audit records for login, logout, user creation and uploads;
-  - in-memory login throttling;
-  - `/health` checks Postgres.
+- **4a** (D-017):
+  - `infra/postgres/init.sql`: idempotent; the audit log is append-only.
+  - `db/`: `connection`, `users`, `audit`, `manage`, plus `memory` for the tests.
+- **4b** (D-018):
+  - `/api/auth/login|logout|me` with a signed session cookie. The role and the active flag are re-read on every request.
+  - 5 failed logins per username in 15 minutes give 429.
+  - `/api/admin/users`, `/api/admin/audit`.
+  - Role checks on the document endpoints.
+  - `X-Request-ID` on every response, shared with the audit records.
+  - `/health` covers PostgreSQL.
+- **Verified on the real stack:** the seeded users, every role, an outage of PostgreSQL (`/health` 503 in 2 s, contract upload still 201 in 3 s, login 503) and its recovery.
+- **Hardening still open:**
+  - a least-privilege database role for the app;
+  - `SESSION_COOKIE_SECURE=true` if the UI is ever served over HTTPS.
 
 ## Waiting for Lorenzo (the owner is asking him)
 

@@ -449,3 +449,57 @@ They keep the experiment reproducible (`uv sync --group rerank`). They are not i
 
 - Sync or async access, because Lorenzo's draft conventions ask for async.
 - Where chat conversations are stored. The owner wants them all kept, to learn from them. This is Step 6, and it changes the §3 rule that PostgreSQL holds only users, roles and the audit log; retention and access need a decision.
+
+## D-018 — Web UI sign-in, roles, admin endpoints and audit events (2026-11-26)
+
+**Context:** Step 4b, the UI endpoints of `docs/ui-api.md` that do not belong to the chat, on top of the store of D-017. The contract endpoints stay unauthenticated, as the Delivery Pack requires.
+
+**Decision:**
+
+- **Stateless signed session cookie** (`api/sessions.py`, itsdangerous HMAC).
+  - The cookie holds only `{username, expiry}`. Attributes: HttpOnly, SameSite=Strict, Path=/, Max-Age 8 h; Secure only when `SESSION_COOKIE_SECURE=true`, because over plain HTTP the browser would drop it.
+  - The role and the active flag are re-read from PostgreSQL on every request, so a deactivation or a role change takes effect at once.
+  - No session table, so PostgreSQL keeps only users, roles and the audit log (CLAUDE.md §3). Accepted limit: a stolen cookie stays valid until it expires. Logout deletes it in the browser; rotating `SESSION_SECRET` invalidates every session.
+  - **Fail closed:** the app refuses to start when `SESSION_SECRET` has fewer than 32 characters.
+- **Sign-in** (`api/auth.py`):
+  - One 401 message for an unknown user, a wrong password and a deactivated account.
+  - The reason goes to the audit log. The typed username is not recorded for unknown users, because people sometimes type their password into the username field.
+  - A successful sign-in deletes `chat_id`, so a new session never inherits the previous person's chat.
+  - Logout is idempotent (204).
+- **Throttling:** 5 failed sign-ins per username in a 15-minute sliding window give 429 with `Retry-After`, even with the right password.
+  - It is kept in memory, like the chat state (single-instance pilot), and bounded to 10,000 tracked usernames.
+  - Accepted cost: someone who knows a username can lock it out for the window.
+- **Roles are checked on the server** with FastAPI dependencies:
+  - `GET /api/documents` requires a signed-in user;
+  - the PDF requires helpdesk or admin;
+  - `/api/admin/*` requires admin.
+
+  Response models have no field for password hashes.
+- **Database failures** (`psycopg.Error`, timeouts included):
+  - Endpoints that need the user answer 503. A misleading "please sign in" would send people to retry their password.
+  - The contract endpoints treat the reader as anonymous and keep working.
+  - The pool waits at most 3 s for a connection (`POSTGRES_POOL_TIMEOUT_S`). psycopg_pool's default of 30 s made a contract upload wait 30 s on an audit write during an outage.
+- **Audit events:**
+  - Every response carries `X-Request-ID`, a fresh uuid4; a client-supplied id could be forged into the log. The same id goes into the audit records.
+  - Recorded so far: login (ok, or `denied:` plus the reason), logout, user creation (ok, invalid, exists) and uploads (ready, duplicate, rejected, too large, service error), with the actor (username or `api`), the latency and the model settings.
+  - A failing audit write is logged as an error and never fails the request.
+- **`/health`** also covers PostgreSQL (2 s budget).
+  - The embedding probe now embeds one word with a 5 s timeout instead of listing models. Ollama took 5.5 s to list the 104 models installed on the development machine, so `/health` took 6.4 s.
+  - The new probe also proves that the configured model is served, which is what readiness means.
+- **In-memory stores** (`db/memory.py`) with the same contract back the API unit tests, which must not need Docker. They live in the package because two test folders share them and pytest's `conftest` modules of the same name would collide. The real stores are verified against PostgreSQL by the integration tests.
+
+**Verified:**
+
+- 27 new tests (24 for sessions, throttling and the auth/admin API; the document tests updated for roles; an upload-audit test; the embedder probe). 290 in total.
+- End to end on the real stack (seeded users, Qdrant, Ollama, PostgreSQL):
+  - every role gets what the contract says, and the cookie attributes are as above;
+  - sign-in takes about 40 ms, mostly argon2;
+  - with PostgreSQL stopped, `/health` gives 503 in 2.07 s, a contract upload 201 in 3.2 s, and sign-in 503 in 3.0 s;
+  - after a restart the pool reconnects by itself.
+- `/health` with everything up: 0.07 s.
+
+**Not yet:**
+
+- A least-privilege database role (D-017).
+- The chat endpoints and the server-side chat state (Step 6), including the owner's request to store conversations.
+- Wiring the frontend to the real API (Step 7).

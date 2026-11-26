@@ -42,22 +42,29 @@ def conninfo(settings: Settings, search_path: str | None = None) -> str:
     return make_conninfo(**params)
 
 
-def create_pool(settings: Settings, search_path: str | None = None) -> ConnectionPool:
-    """An open pool, or `psycopg_pool.PoolTimeout` when the server cannot be reached in time.
+def create_pool(
+    settings: Settings, search_path: str | None = None, wait: bool = True
+) -> ConnectionPool:
+    """An open pool. Connections are checked before being handed out, so a
+    database restart costs one reconnection instead of a failed request.
 
-    Connections are checked before being handed out, so a database restart
-    costs one reconnection instead of a failed request.
+    Args:
+        wait: True (commands, tests) waits for a first connection and raises
+            `psycopg_pool.PoolTimeout` when the server cannot be reached in
+            time. False (the API) returns at once and keeps connecting in the
+            background, so the app starts and reports the database in /health.
     """
     pool: ConnectionPool[Connection] = ConnectionPool(
         conninfo(settings, search_path),
         min_size=1,
         max_size=settings.postgres_pool_max,
         open=False,
+        timeout=settings.postgres_pool_timeout_s,
         check=ConnectionPool.check_connection,
         name="municipal-assistant",
     )
     try:
-        pool.open(wait=True, timeout=settings.postgres_connect_timeout_s)
+        pool.open(wait=wait, timeout=settings.postgres_connect_timeout_s)
     except Exception:
         pool.close()
         raise
@@ -77,7 +84,18 @@ def apply_schema(pool: ConnectionPool, sql_text: str) -> None:
         connection.execute(sql_text.encode("utf-8"))
 
 
-def check(pool: ConnectionPool) -> None:
-    """Raise if the database cannot answer (used by /health)."""
-    with pool.connection() as connection:
+class PoolCheck:
+    """Adapts a pool to the readiness probe of /health."""
+
+    def __init__(self, pool: ConnectionPool, timeout_s: float = 2.0) -> None:
+        self._pool = pool
+        self._timeout_s = timeout_s
+
+    def check(self) -> None:
+        check(self._pool, self._timeout_s)
+
+
+def check(pool: ConnectionPool, timeout_s: float = 2.0) -> None:
+    """Raise if the database cannot answer within `timeout_s` (used by /health)."""
+    with pool.connection(timeout=timeout_s) as connection:
         connection.execute("SELECT 1")

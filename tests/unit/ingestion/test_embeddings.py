@@ -2,6 +2,7 @@
 
 from types import SimpleNamespace
 
+import pytest
 from municipal_assistant.ingestion.embeddings import (
     OpenAICompatibleEmbedder,
     sparse_document_vector,
@@ -68,3 +69,29 @@ def test_query_gets_the_instruction_documents_do_not():
     embedder.embed_query("where?")
     embedder.embed_documents(["passage"])
     assert fake.batches == [["Q: where?"], ["passage"]]
+
+
+class FakeClient:
+    """with_options(timeout=...) returns a client whose embeddings are recorded."""
+
+    def __init__(self, fail: bool = False) -> None:
+        self.timeouts: list[float] = []
+        self.embeddings = FakeEmbeddings()
+        self.fail = fail
+
+    def with_options(self, timeout: float) -> "FakeClient":
+        self.timeouts.append(timeout)
+        if self.fail:
+            raise ConnectionError("endpoint down")
+        return self
+
+
+def test_health_check_embeds_one_word_with_a_short_timeout():
+    embedder = OpenAICompatibleEmbedder("http://127.0.0.1:1/v1", "key", "bge-m3")
+    client = FakeClient()
+    embedder._client = client  # ty: ignore[invalid-assignment]
+    embedder.check()
+    assert client.timeouts == [5.0] and client.embeddings.batches == [["health check"]]
+    embedder._client = FakeClient(fail=True)  # ty: ignore[invalid-assignment]
+    with pytest.raises(ConnectionError):
+        embedder.check()

@@ -52,6 +52,17 @@ class Settings(BaseSettings):
     postgres_db: str = "latentia"
     postgres_pool_max: int = 4
     postgres_connect_timeout_s: int = 5
+    # Longest wait for a pooled connection. Short on purpose: with the database down, an
+    # audit write must not hold a contract request (psycopg_pool's default is 30 s).
+    postgres_pool_timeout_s: float = 3.0
+
+    # Web UI sessions (Step 4b): a signed cookie; the role is re-read on every request.
+    session_secret: SecretStr = SecretStr("")  # at least 32 characters, or the app refuses to start
+    session_max_age_s: int = 8 * 3600
+    # True only when the UI is served over HTTPS; over plain HTTP the browser would drop the cookie.
+    session_cookie_secure: bool = False
+    login_max_failures: int = 5
+    login_window_s: int = 15 * 60
 
     # Development users created by `python -m municipal_assistant.db.manage seed-dev`.
     seed_admin_password: SecretStr | None = None

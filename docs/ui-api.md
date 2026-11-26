@@ -12,6 +12,9 @@ This document is the contract between [frontend/src/js/api.js](../frontend/src/j
 - **Roles.** The roles are `citizen`, `helpdesk` and `admin`. The backend checks the role on every request; hiding panels in the page is cosmetic only.
 - **CSRF.** The session cookie is `SameSite=Strict`, and state-changing endpoints accept only JSON or multipart bodies.
 - **Secrets.** Nothing secret reaches the browser. The case-service token stays in the backend.
+- **Request id.** Every response carries `X-Request-ID`. The same id is written into the audit records of that request.
+- **Sessions.** The cookie holds only the username and an expiry, signed. The role and the active flag are read from the database on every request, so a deactivation takes effect at once. A database outage gives 503, never a misleading 401.
+- **Readiness.** `GET /health` returns 200 only when the vector index, the embedding model (one word embedded) and PostgreSQL all answer; otherwise 503 with `problems`.
 
 **Cookies.** The backend sets two cookies, both HttpOnly:
 
@@ -24,8 +27,8 @@ This document is the contract between [frontend/src/js/api.js](../frontend/src/j
 
 | Method and path | Roles | Request | Response |
 | --- | --- | --- | --- |
-| `POST /api/auth/login` | anyone | `{username, password}` | 200 `{username, role}` and sets the `session` cookie. 401 with the same message for an unknown user or a wrong password. |
-| `POST /api/auth/logout` | signed in | — | 204. Clears the `session` and `chat_id` cookies. |
+| `POST /api/auth/login` | anyone | `{username, password}` | 200 `{username, role}`, sets the `session` cookie and deletes `chat_id` (a new sign-in starts a new chat). 401 with the same message for an unknown user, a wrong password or a deactivated user. 429 with `Retry-After` after 5 failures for one username in 15 minutes. 503 when the user store is unavailable. |
+| `POST /api/auth/logout` | anyone (idempotent) | — | 204. Clears the `session` and `chat_id` cookies. |
 | `GET /api/auth/me` | signed in | — | 200 `{username, role}`, or 401. |
 | `POST /chat` *(contract)* | anyone | `{message}` | See "The `/chat` response" below. |
 | `POST /api/chat/reset` | anyone | — | 204. Clears the `chat_id` cookie and the server-side chat state; the page cannot clear an HttpOnly cookie itself. |

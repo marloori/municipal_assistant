@@ -63,9 +63,16 @@ class OpenAICompatibleEmbedder:
             )
         return vectors
 
-    def check(self) -> None:
-        """Raise if the endpoint cannot be reached (used by /health)."""
-        self._client.models.list()
+    def check(self, timeout_s: float = 5.0) -> None:
+        """Raise unless the configured model embeds a word within `timeout_s` (used by /health).
+
+        Embedding one word proves what readiness means (this model is served),
+        and it is fast on any server. Listing the models is not: Ollama took
+        5.5 s to list the 104 models installed on the development machine.
+        """
+        self._client.with_options(timeout=timeout_s).embeddings.create(
+            model=self.model, input=["health check"]
+        )
 
     def embed_query(self, text: str) -> list[float]:
         response = self._client.embeddings.create(

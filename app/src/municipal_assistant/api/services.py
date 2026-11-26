@@ -4,17 +4,22 @@ import logging
 import os
 import tempfile
 import threading
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Protocol
 
+from psycopg_pool import ConnectionPool
 from qdrant_client import QdrantClient
 
 from municipal_assistant.config import Settings
+from municipal_assistant.db.audit import AuditLog, AuditStore
+from municipal_assistant.db.connection import PoolCheck, create_pool
+from municipal_assistant.db.users import UserRepository, UserStore
 from municipal_assistant.ingestion.embeddings import DenseEmbedder, OpenAICompatibleEmbedder
 from municipal_assistant.ingestion.index import ChunkIndex, collection_name
 from municipal_assistant.ingestion.ocr import OcrEngine, RapidOcrEngine
 from municipal_assistant.ingestion.pdf_checks import UploadLimits
+from municipal_assistant.retrieval.search import RetrievalConfig
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +40,14 @@ class Services:
     # Uploads are processed one at a time: OCR is CPU-bound, and serialising keeps
     # two uploads of the same file from being indexed twice.
     ingest_lock: threading.Lock = field(default_factory=threading.Lock)
+    # Users, roles and the audit log (Step 4). None means "not available": sign-in
+    # answers 503, protected endpoints 401, and the contract endpoints still work.
+    users: UserStore | None = None
+    audit: AuditStore | None = None
+    database: Checkable | None = None
+    pool: ConnectionPool | None = None
+    # Models and settings in effect, written into audit records.
+    model_config: dict = field(default_factory=dict)
 
     def readiness_problems(self) -> list[str]:
         """Empty when the app can serve requests; otherwise what is wrong, safe to show."""
@@ -42,6 +55,7 @@ class Services:
         checks: list[tuple[str, object]] = [
             ("vector index", self.index),
             ("embedding service", self.embedder),
+            ("database", self.database),
         ]
         for name, component in checks:
             check = getattr(component, "check", None)
@@ -55,6 +69,10 @@ class Services:
         if self.ocr is None:
             problems.append("OCR engine not loaded")
         return problems
+
+    def close(self) -> None:
+        if self.pool is not None:
+            self.pool.close()
 
     def pdf_path(self, document_id: str) -> Path:
         """Where the original PDF is kept; the id is validated by the caller, never a client name."""
@@ -85,6 +103,8 @@ def build_services(settings: Settings) -> Services:
     index = ChunkIndex(
         QdrantClient(url=settings.qdrant_url), collection_name(settings.embedding_model)
     )
+    # wait=False: the app starts even if PostgreSQL is not up yet; /health reports it.
+    pool = create_pool(settings, wait=False)
     return Services(
         ocr=RapidOcrEngine(settings.ocr_model_dir),
         embedder=embedder,
@@ -92,4 +112,19 @@ def build_services(settings: Settings) -> Services:
         storage_dir=settings.document_storage_dir,
         max_tokens=settings.chunk_max_tokens,
         overlap_share=settings.chunk_overlap_share,
+        users=UserRepository(pool),
+        audit=AuditLog(pool),
+        database=PoolCheck(pool),
+        pool=pool,
+        model_config=model_config(settings),
     )
+
+
+def model_config(settings: Settings) -> dict:
+    """The models and retrieval settings in effect, for audit records (never secrets)."""
+    return {
+        "embedding_model": settings.embedding_model,
+        "llm_model": settings.llm_model,
+        "chunk_max_tokens": settings.chunk_max_tokens,
+        "retrieval": asdict(RetrievalConfig.from_settings(settings)),
+    }
