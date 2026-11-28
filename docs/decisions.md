@@ -503,3 +503,37 @@ They keep the experiment reproducible (`uv sync --group rerank`). They are not i
 - A least-privilege database role (D-017).
 - The chat endpoints and the server-side chat state (Step 6), including the owner's request to store conversations.
 - Wiring the frontend to the real API (Step 7).
+
+## D-019 — Dummy case service (2026-11-28)
+
+**Context:** Step 5. The hosted case service opens only on release day, so development and the acceptance tests need a stand-in that follows the Delivery Pack contract (page 2) exactly. Lorenzo had not started it, and it touches none of his code, so the frontend and databases owner built it.
+
+**Decision:**
+
+- **A separate FastAPI service** in `dummy_cases/`, a second uv workspace member (`dummy-cases`) with its own Dockerfile. It shares no code with the app, so it fits either project layout still to be agreed with Lorenzo.
+- **The contract, strictly:**
+  - Bearer token compared in constant time. It is the same `CASE_SERVICE_TOKEN` the app sends, so one value in `.env` serves both.
+  - Lengths measured after trimming, and the trimmed text stored. The app must therefore trim before it shows a proposal, or the read-back comparison will differ.
+  - Unknown fields and wrong types give 422. A strict stand-in surfaces client bugs that a lenient hosted service might hide.
+  - Error bodies are FastAPI's `{"detail": ...}`; clients rely on status codes only.
+- **Check order:** token (401), simulated outage (503), body (422), reference (404). An unknown reference during an outage is 503, not 404: unavailable is not missing (CLAUDE.md §2.2).
+- **Fail closed:** the service refuses to start with a token shorter than 16 characters or a placeholder. Empty environment values mean "unset", but an empty token still fails.
+- **References change at every reset** (random start, `LAT-NNNN`) unless `DUMMY_CASES_REFERENCE_START` pins them. Code that hardcodes a reference, which CLAUDE.md forbids, then fails in development instead of on release day.
+- **Test controls** (`/_test/reset`, `/_test/outage`), behind the token and switchable off:
+  - `unavailable`: 503 on every `/cases` endpoint, nothing read or written.
+  - `slow`: the request is processed, the write stored, then the reply waits. This reproduces the timed-out write that CLAUDE.md §2.3 says to read back and never retry. The Delivery Pack asks only for a way to simulate 503; this mode exists for Step 6 and Step 8.
+  - `/health` stays 200 during a simulated outage: it reports the process, not the data.
+- **Seed:** five housing-repair cases covering every status. Among them: an inspection with no repair (core scenario), a case with an appointment and a saved note, and a booked case not yet inspected. Each case teaches one distinction: an inspection, an appointment or a note is not a completed repair.
+- **Image:** `python:3.12-slim-bookworm` plus uv 0.13.10. Dependencies sit in their own layer. The service runs as a non-root user, with a `HEALTHCHECK` through Python's standard library. The build context is the repository root, filtered by a new `.dockerignore` that keeps out `.env`, `fusion_code/`, `context/`, `data/`, `docs/` and `tests/`.
+
+**Verification:**
+
+- 80 tests: the full contract, seed scenarios, reset, slow write, settings.
+- The arm64 image (236 MB) builds in about 22 s and runs under emulation. Checked:
+  - health 200, 401 without a token;
+  - five cases with a random start;
+  - create 201, outage 503, reset 204;
+  - user `dummy` on `aarch64`, Docker health "healthy";
+  - no `.env` in the image, no token in the logs.
+
+**Side fix:** ty failed after a plain `uv sync`, because the optional `rerank` group (`fastembed`, `truststore`) is not installed then. `[tool.ty.analysis] allowed-unresolved-imports` in the root `pyproject.toml` now covers both modules. ty is clean with and without the group, with no inline ignore to go stale.

@@ -6,7 +6,7 @@ name = "latentia-workspace"
 version = "0.1.0"
 description = "Workspace root for the Latentia municipal assistant."
 requires-python = ">=3.12,<3.13"
-dependencies = ["municipal-assistant"]
+dependencies = ["municipal-assistant", "dummy-cases"]
 
 [tool.uv]
 package = false
@@ -15,10 +15,10 @@ link-mode = "copy"
 
 [tool.uv.sources]
 municipal-assistant = { workspace = true }
+dummy-cases = { workspace = true }
 
 [tool.uv.workspace]
-# dummy_cases joins as a second member in Step 5.
-members = ["app"]
+members = ["app", "dummy_cases"]
 
 [dependency-groups]
 dev = [
@@ -61,3 +61,7 @@ ignore = ["E501"]
 [tool.ruff.lint.per-file-ignores]
 # pytest relies on bare asserts; tests use made-up credentials (S105/S106), never real ones.
 "tests/**" = ["S101", "S105", "S106"]
+
+[tool.ty.analysis]
+# Optional dependency group `rerank`: absent after a plain `uv sync`, imported lazily.
+allowed-unresolved-imports = ["fastembed.**", "truststore"]

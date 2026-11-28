@@ -35,7 +35,8 @@ If the assistant cannot check the record or find the guidance, it says so. It ne
 | --- | --- |
 | Frontend, Qdrant (vector DB), PostgreSQL | Frontend & databases owner (this workspace's user) |
 | GitHub repo, Docker/compose, initial model connections | Lorenzo |
-| Chat agent, dummy case service, acceptance runner, slides | **Unassigned — to agree** |
+| Dummy case service (Step 5, built 28 Nov) | Frontend & databases owner |
+| Chat agent, acceptance runner, slides | **Unassigned — to agree** |
 | Streamlit back-office and dashboard (P1) | Proposed: Lorenzo |
 
 ---
@@ -272,6 +273,7 @@ uv run python -m municipal_assistant.evaluation.retrieval_eval [--experiment all
 uv run python -m municipal_assistant.evaluation.retrieval_eval --check --min-recall 0.95   # retrieval regression gate (D-016)
 uv sync --group rerank                    # only to rerun the reranker experiment
 uv run python -m municipal_assistant.db.manage seed-dev   # schema + dev users (passwords in .env)
+uv run python -m dummy_cases              # dummy case service on 127.0.0.1:8001 (or: docker compose up -d dummy_cases)
 uv run python -m http.server 8080 --bind 127.0.0.1 --directory frontend/src   # UI with the mock
 ```
 
@@ -417,11 +419,17 @@ Dates are targets. FD = frontend & databases owner.
       - End-to-end check on the real stack, Postgres outage included.
       - 290 tests.
 
-- [ ] **Step 5 — Dummy case service** (Fri 27 – Sat 28) [unassigned; proposed: Lorenzo]
+- [x] **Step 5 — Dummy case service** (done Sat 28 Nov, D-019) [FD]
   - A small FastAPI app that implements §2.2 exactly: Bearer token, in-memory storage.
   - Test controls: `POST /_test/reset` and `POST /_test/outage` (forces 503).
   - Seed data: an inspection with no completed repair, a case with a saved note, and at least one case per status.
   - *Done when:* contract tests pass (status codes, length validation after trim, 401/404/422/503), and the service has its own Dockerfile.
+  - Result:
+    - `dummy_cases/`, a second workspace member with its own Dockerfile and README;
+    - five seed cases; references random at every reset unless pinned;
+    - an extra `slow` mode that stores a write, then replies late, for the timed-out-write read-back of §2.3;
+    - 80 tests;
+    - arm64 image built and checked in a container (236 MB, non-root, healthy, no secrets).
 
 - [ ] **Step 6 — Chat agent and `POST /chat`** (Sun 29 – Tue 1 Dec) [unassigned]
   - A cookie-based chat session.
