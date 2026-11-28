@@ -2,7 +2,7 @@
 
 **Updated: 2026-11-28 (Saturday). Release: Friday 4 December 2026.**
 
-This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-020).
+This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-021).
 
 ## Where we are
 
@@ -18,10 +18,10 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
 | 6 Chat agent and `POST /chat` | not started; unassigned |
 | 7 Frontend | UI done against a mock; to be wired to the real API after Steps 4 and 6 |
 | 8 Acceptance runner | runner done (D-020): 8 cases + smoke check; NO-GO until `/chat` exists (Step 6) |
-| 9 Docker arm64 and runbook | not started (first build was due by 30 Nov) |
+| 9 Docker arm64 and runbook | app image, compose service and runbook done (D-021); Spark run pending |
 | 9b Streamlit back-office | P1; proposed for Lorenzo |
 
-Tests: 426 passing (`uv run pytest`). Local baseline commit `7b6ad55` on `main` (26 Nov), covering Steps 0–2, the frontend and the docs. Steps 3–4 are on `step-4-postgres`, pushed for review as `review/steps-0-4` (see the integration section below). Step 5 is on `step-5-dummy-cases` (pushed as `review/step-5-dummy-cases`); Step 8 is on `step-8-acceptance`, branched from it.
+Tests: 429 passing (`uv run pytest`). Local baseline commit `7b6ad55` on `main` (26 Nov), covering Steps 0–2, the frontend and the docs. Steps 3–4 are on `step-4-postgres`, pushed for review as `review/steps-0-4` (see the integration section below). Step 5 is on `step-5-dummy-cases` (pushed as `review/step-5-dummy-cases`); Step 8 is on `step-8-acceptance` (pushed as `review/step-8-acceptance`); Step 9 is on `step-9-docker`, branched from it.
 
 ## How to resume (commands, from `D:\fusionlab`)
 
@@ -87,6 +87,16 @@ uv run pytest ; uv run ruff check . ; uv run ty check
 - 80 tests. The arm64 image builds in about 22 s and was checked in a container.
 - **For Step 6:** trim the title, report and note before showing the proposal, because the service stores trimmed text. Rely on status codes only, not on error bodies.
 
+## Step 9, app image and release runbook: done up to the Spark run (28 Nov)
+
+- `app/Dockerfile` bakes in the OCR models, verified by SHA-256, and builds for arm64 (325 MB). Compose has an `app` service with explicit variables (no seed passwords) and image tags for rollback (D-021).
+- **Start here for release day:** `docs/release-runbook.md`. It covers vLLM commands, the `.env` table, smoke and acceptance runs, the retrieval gate in a container, go/no-go and rollback.
+- Rehearsal in compose from an empty index: 12/12 PDFs `201 ready` in 67 s, 134 chunks, retrieval gate passed.
+- **Still open:**
+  - a run on the Spark itself (arm64, vLLM, memory shares);
+  - the chat model (Step 6);
+  - the NGC tag.
+
 ## Step 8, acceptance runner: done as far as possible without `/chat` (28 Nov)
 
 - Run it with `uv run python -m municipal_assistant.acceptance --app-url http://127.0.0.1:8000 --model-config "..."`. The app, the dummy and Ollama must be up.
@@ -112,7 +122,8 @@ uv run pytest ; uv run ruff check . ; uv run ty check
 
 ## Next steps (to agree with the owner)
 
-- **Step 9** (FD part): the arm64 Dockerfile of the app, with the OCR models inside. The first build was due by 30 Nov.
+- **Step 6** is the critical path: it turns the acceptance cases green, and it decides the chat model for the runbook.
+- **A rehearsal on the Spark** as soon as there is access (`docs/release-runbook.md`).
 - **Then, P1:** the Streamlit back-office, starting from the pages on our own data. The Phoenix page waits until Lorenzo's span schema settles.
 - **Step 6** (unassigned): the chat agent.
   - `search_policies` = `Retriever(index, embedder, RetrievalConfig.from_settings(settings))`.

@@ -19,7 +19,12 @@
 fusion_code
 context
 output
+storage
 data
 docs
 tests
 frontend/tests
+
+# Models: only the OCR models go into the app image (the reranker cache is 3.9 GB)
+models
+!models/ocr

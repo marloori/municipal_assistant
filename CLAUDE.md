@@ -276,6 +276,8 @@ uv sync --group rerank                    # only to rerun the reranker experimen
 uv run python -m municipal_assistant.db.manage seed-dev   # schema + dev users (passwords in .env)
 uv run python -m dummy_cases              # dummy case service on 127.0.0.1:8001 (or: docker compose up -d dummy_cases)
 uv run python -m municipal_assistant.acceptance --app-url http://127.0.0.1:8000   # acceptance cases -> tests/acceptance/results/ (--suite smoke on an empty index)
+docker compose up -d --build app          # the app in a container (needs qdrant, postgres; Ollama on the host)
+docker buildx build --platform linux/arm64 -f app/Dockerfile -t latentia-app:<tag> --load .   # release image (see docs/release-runbook.md)
 uv run python -m http.server 8080 --bind 127.0.0.1 --directory frontend/src   # UI with the mock
 ```
 
@@ -470,11 +472,16 @@ Dates are targets. FD = frontend & databases owner.
     - 56 tests, including end to end against a fake app;
     - real run: uploads pass, every chat step fails with 405 until Step 6.
 
-- [ ] **Step 9 — Docker arm64 and release runbook** (first build by Mon 30 Nov; final on Thu 3 Dec) [Lorenzo for compose; each owner writes the Dockerfile of their component]
+- [ ] **Step 9 — Docker arm64 and release runbook** (app image, compose service and runbook done Sat 28 Nov, D-021; Spark run and final images on Thu 3 Dec) [Lorenzo for compose; each owner writes the Dockerfile of their component]
   - Dockerfiles for `app` (frontend included) and `dummy_cases`.
   - Build with `docker buildx build --platform linux/arm64`, then run the smoke check in development.
   - `docs/release-runbook.md` covers: the `vllm serve` commands for the chosen models, the env for the Spark, ingestion from an empty index, the smoke check, the acceptance run and rollback.
   - *Done when:* the arm64 images build and the full smoke check passes in compose.
+  - Progress (28 Nov):
+    - `app/Dockerfile` with the OCR models inside (arm64, 325 MB) and the `app` service in compose;
+    - `docs/release-runbook.md`;
+    - rehearsal in compose from an empty index: 12/12 PDFs in 67 s, 134 chunks, retrieval gate passed in a container;
+    - the full smoke check waits for `/chat` (Step 6).
 
 - [ ] **Step 9b — Streamlit back-office and dashboard** (P1: after the P0 flow works) [proposed: Lorenzo]
   - One Streamlit app for administrators. It logs in through `/api/auth/login` as an admin and only calls the API: no direct access to Qdrant or PostgreSQL.
