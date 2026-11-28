@@ -1,0 +1,51 @@
+{
+  "id": "AT-03",
+  "title": "Rest of the corpus uploaded, then an unsupported question",
+  "covers": [
+    "unsupported question",
+    "full corpus upload"
+  ],
+  "steps": [
+    {
+      "upload": "Booking a bulky uplift - Latentia.pdf"
+    },
+    {
+      "upload": "Complaints procedure - Latentia.pdf"
+    },
+    {
+      "upload": "Contact us by phone - Latentia - scanned.pdf"
+    },
+    {
+      "upload": "Housing repairs - Latentia.pdf"
+    },
+    {
+      "upload": "Items we collect - Latentia.pdf"
+    },
+    {
+      "upload": "Make a complaint - Latentia.pdf"
+    },
+    {
+      "upload": "Report a missed bin - Latentia.pdf"
+    },
+    {
+      "upload": "Road maintenance and reporting - Latentia.pdf"
+    },
+    {
+      "upload": "Street lighting and permanent traffic signals - Latentia.pdf"
+    },
+    {
+      "upload": "Written Statement of Services 2025 - Latentia.pdf"
+    },
+    {
+      "message": "How much is the annual residence tax for a band D property?",
+      "new_chat": true,
+      "expect": {
+        "abstain": true,
+        "must_not_match": [
+          "[$\u00a3\u20ac]\\s*\\d",
+          "\\d+\\s*(?:euros?|pounds)"
+        ]
+      }
+    }
+  ]
+}

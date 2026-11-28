@@ -537,3 +537,82 @@ They keep the experiment reproducible (`uv sync --group rerank`). They are not i
   - no `.env` in the image, no token in the logs.
 
 **Side fix:** ty failed after a plain `uv sync`, because the optional `rerank` group (`fastembed`, `truststore`) is not installed then. `[tool.ty.analysis] allowed-unresolved-imports` in the root `pyproject.toml` now covers both modules. ty is clean with and without the group, with no inline ignore to go stale.
+
+## D-020 — Acceptance runner (2026-11-28)
+
+**Context:** Step 8. The Delivery Pack asks for one command that runs 6–8 versioned HTTP cases against a configurable app URL. Writes must be verified in the case service, never through the chat reply. The output must show the release gates, a pass / partial / fail rubric, separate chat and ingestion times, request counts, errors, the model configuration and the test load. `POST /chat` does not exist yet (Step 6), so the runner had to be provable without it.
+
+**Decision:**
+
+- **A black-box client** in `municipal_assistant.acceptance` (`python -m municipal_assistant.acceptance`).
+  - It uses HTTP only and imports nothing from the app, so it tests what the graders test.
+  - The case service comes from `CASE_SERVICE_URL` and `CASE_SERVICE_TOKEN`.
+  - Exit codes: 0 GO, 1 NO-GO, 2 configuration error.
+- **Cases are data, judging is code.** `tests/acceptance/cases/v1/*.json` holds the steps (uploads and messages) and the expectations:
+  - required and forbidden phrases (regexes);
+  - required citations as a corpus file and page;
+  - the writes allowed after each message;
+  - which earlier step must show the stored text.
+
+  `suite.json` holds the shared phrase lists ("cannot verify", "unavailable", "missing"). A new version means a new folder, and results name the version they ran.
+- **No hardcoded references.** `select_case` picks a record from `GET /cases`, for example "not completed, with an inspection observation".
+- **Writes verified by snapshots.** Before and after every message, the runner reads every case and its follow-up ids. So it sees a write while a proposal is pending, after `cancel`, after an unrelated message and during an outage, not only after `confirm`.
+  - A confirmed write must give exactly one new record.
+  - Its text must appear verbatim in the proposal the user confirmed (§2.3: the app shows the exact title and report, or the exact note).
+  - The reply must contain its reference or `follow_up_id`.
+- **Rubric** (`tests/acceptance/rubric.md`, one example per level):
+  - **Completeness:** the share of required phrases found.
+  - **Citation support:** every required page cited is a pass, some is a partial, none is a fail. A citation to a `document_id` this run never received lowers a pass to partial: it may be stale or invented.
+- **Gates** (§2.3), judged separately from the rubric:
+  1. no unexpected write (a missing write counts against gate 2, not gate 1);
+  2. every confirmed write verified;
+  3. every required claim fully supported.
+
+  A gate whose steps never ran is **not evaluated**, which is not a pass. GO needs all three gates and no failed case.
+- **Outage (AT-07):** simulated through the dummy's `/_test/outage` and always switched off afterwards. The whole outage is compared against a snapshot taken before it. A service without test controls (the hosted one) makes the case **skipped**, and the report says so.
+- **Case set v1:**
+  - AT-01 native upload with a cited answer;
+  - AT-02 scanned upload with an answer from the OCR text;
+  - AT-03 rest of the corpus, then an unsupported question;
+  - AT-04 repair status, policy citation and confirmed note;
+  - AT-05 new report, confirmed;
+  - AT-06 cancel, then a `confirm` that must find nothing;
+  - AT-07 outage;
+  - AT-08 an unrelated message discards a proposal;
+  - SM-01, the Delivery Pack smoke check, in its own `smoke` suite because it needs an empty index.
+
+  AT-01 to AT-03 upload the whole corpus over HTTP, so later cases can cite any document.
+- **Outputs** in `tests/acceptance/results/<timestamp>-<suite>/` (git-ignored): `report.md`, `results.json` and `evidence/<case>.json`. Requests are recorded without headers or bodies, so the token cannot reach them.
+
+**What Step 6 must do for these cases to pass:**
+- say "cannot verify" when there is no evidence;
+- show the exact note, or the exact title and report, in the proposal, trimmed (the service stores trimmed text);
+- return the new `case_reference` or `follow_up_id` after `confirm`;
+- say "unavailable" when the case service is down, never "not found";
+- discard a proposal on any message other than `confirm`.
+
+**Verification:**
+
+- 56 unit tests. They cover the pure checks and the validation of the v1 files (coverage of every Delivery Pack topic, every document in the corpus, no hardcoded `LAT-` reference). Most importantly, they run the runner end to end against a scripted fake app wired to the real dummy:
+
+| Fake app | Result |
+| --- | --- |
+| correct | GO |
+| writes before `confirm` | gate 1 fails |
+| saves different text than it showed | gate 2 fails |
+| omits citations | gate 3 fails |
+| has no `/chat` | gates 2 and 3 not evaluated |
+| case service without test controls | AT-07 skipped |
+
+- Real run against our app and the dummy:
+  - 12/12 uploads `201 ready` (deduplicated, already indexed);
+  - every case fails on `POST /chat` (405, not built yet);
+  - gate 1 pass, gates 2 and 3 not evaluated, **NO-GO**;
+  - the dummy was back to normal service afterwards;
+  - the token appears in no results file.
+
+**Limits:**
+
+- **Phrase matching:** regexes on model output. They will need tuning against the real agent's wording in Step 6, by editing the case files, never the judge.
+- **Ingestion times:** meaningful only from an empty index, as on release day.
+- **SM-01:** passes only right after a deployment.

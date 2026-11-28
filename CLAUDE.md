@@ -36,7 +36,8 @@ If the assistant cannot check the record or find the guidance, it says so. It ne
 | Frontend, Qdrant (vector DB), PostgreSQL | Frontend & databases owner (this workspace's user) |
 | GitHub repo, Docker/compose, initial model connections | Lorenzo |
 | Dummy case service (Step 5, built 28 Nov) | Frontend & databases owner |
-| Chat agent, acceptance runner, slides | **Unassigned — to agree** |
+| Acceptance runner (Step 8, built 28 Nov) | Frontend & databases owner |
+| Chat agent, slides | **Unassigned — to agree** |
 | Streamlit back-office and dashboard (P1) | Proposed: Lorenzo |
 
 ---
@@ -274,6 +275,7 @@ uv run python -m municipal_assistant.evaluation.retrieval_eval --check --min-rec
 uv sync --group rerank                    # only to rerun the reranker experiment
 uv run python -m municipal_assistant.db.manage seed-dev   # schema + dev users (passwords in .env)
 uv run python -m dummy_cases              # dummy case service on 127.0.0.1:8001 (or: docker compose up -d dummy_cases)
+uv run python -m municipal_assistant.acceptance --app-url http://127.0.0.1:8000   # acceptance cases -> tests/acceptance/results/ (--suite smoke on an empty index)
 uv run python -m http.server 8080 --bind 127.0.0.1 --directory frontend/src   # UI with the mock
 ```
 
@@ -458,10 +460,15 @@ Dates are targets. FD = frontend & databases owner.
   - Citizen (P1): policy chat and the letter-upload notice.
   - *Done when:* the repair scenario works end to end in the browser, no secret reaches the browser, and all model output is rendered with `textContent`.
 
-- [ ] **Step 8 — Acceptance runner and smoke check** (Tue 1 – Wed 2 Dec) [unassigned]
+- [ ] **Step 8 — Acceptance runner and smoke check** (runner done Sat 28 Nov, D-020; cases pass once Step 6 exists) [FD]
   - One command runs the 6–8 versioned cases in `tests/acceptance/cases/v1/` against a configurable app URL.
   - It verifies records through the case service, applies the rubric, records timings and saves evidence to `tests/acceptance/results/<timestamp>/`.
   - *Done when:* all cases pass locally against the dummy and the report is generated.
+  - Progress (28 Nov):
+    - `municipal_assistant.acceptance` with 8 cases (AT-01..AT-08) plus the smoke check (SM-01) in `tests/acceptance/cases/v1/`;
+    - snapshot-based write checks, the rubric, gates with "not evaluated", and reports;
+    - 56 tests, including end to end against a fake app;
+    - real run: uploads pass, every chat step fails with 405 until Step 6.
 
 - [ ] **Step 9 — Docker arm64 and release runbook** (first build by Mon 30 Nov; final on Thu 3 Dec) [Lorenzo for compose; each owner writes the Dockerfile of their component]
   - Dockerfiles for `app` (frontend included) and `dummy_cases`.
