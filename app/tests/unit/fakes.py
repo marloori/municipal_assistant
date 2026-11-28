@@ -8,6 +8,7 @@ from typing import Any
 import httpx2 as httpx  # the transport openai>=3 is built on (as in L19)
 from openai import AsyncOpenAI
 
+from municipal_assistant.assistant_output import EXTRACTION_FIELDS
 from municipal_assistant.config import Settings
 from municipal_assistant.llm.tokens import InputMessage
 
@@ -67,6 +68,24 @@ def response_json(
     }
 
 
+def contract_json(
+    answer: str,
+    *,
+    urgency_level: str = "routine",
+    **fields: Any,
+) -> str:
+    """A valid assistant output (see `assistant_output.py`) as raw JSON text."""
+    base: dict[str, Any] = dict.fromkeys(EXTRACTION_FIELDS)
+    return json.dumps(
+        {
+            "answer": answer,
+            "fields": base | fields,
+            "urgency_level": urgency_level,
+            "urgency_rationale": "No deadline or hazard is described.",
+        }
+    )
+
+
 Responder = Callable[[dict[str, Any]], httpx.Response]
 
 
@@ -81,6 +100,9 @@ class FakeOpenRouter:
     def default_responder(body: dict[str, Any]) -> httpx.Response:
         if "Summarise" in body["instructions"]:
             text = "- The citizen is called Giulia and lives in Via Roma 1."
+        elif "text" in body:  # structured chat call: answer with the contract
+            last = body["input"][-1]["content"]
+            text = contract_json(f"Answer to: {last}")
         else:
             last = body["input"][-1]["content"]
             text = f"Answer to: {last}"

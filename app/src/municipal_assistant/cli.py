@@ -65,9 +65,15 @@ def _print_reply(reply: ChatReply, show_stats: bool) -> None:
             f"  context: {s.utilisation_pct}% of {s.input_budget} input tokens, "
             f"turns in prompt={s.turns_in_prompt}/{s.turns_total} "
             f"dropped={s.turns_dropped} summarised={s.turns_summarized} "
-            f"summary={reply.summary}\n",
+            f"summary={reply.summary}\n"
+            f"  output: urgency={reply.output['urgency_level']} "
+            f"fields={_present_fields(reply)}\n",
             file=sys.stderr,
         )
+
+
+def _present_fields(reply: ChatReply) -> dict[str, object]:
+    return {k: v for k, v in reply.output["fields"].items() if v is not None}
 
 
 async def _send(service: ChatService, session_id: str, text: str, stats: bool) -> bool:
@@ -77,6 +83,8 @@ async def _send(service: ChatService, session_id: str, text: str, stats: bool) -
         cause = f" ({exc.__cause__})" if exc.__cause__ else ""
         print(f"assistant> {exc.user_message}\n", file=sys.stderr)
         print(f"  [error] {exc.kind}{cause}\n", file=sys.stderr)
+        for error in exc.contract_errors:
+            print(f"  [contract] {error}", file=sys.stderr)
         return False
     _print_reply(reply, stats)
     return True

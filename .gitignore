@@ -15,3 +15,6 @@ __pycache__/
 # local tool state
 .idea/
 .vscode/
+
+# local evaluation output
+evaluation-results/

@@ -101,8 +101,13 @@ class LLMClient:
         input: Sequence[InputMessage],
         max_output_tokens: int,
         model: str | None = None,
+        text_format: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Return the exact keyword arguments sent to `responses.create`."""
+        """Return the exact keyword arguments sent to `responses.create`.
+
+        `text_format` is a Responses `text.format` value, e.g. a strict
+        `json_schema` that constrains the output to a contract (L9).
+        """
         if max_output_tokens <= 0:
             raise ValueError("max_output_tokens must be positive")
         request: dict[str, Any] = {
@@ -113,6 +118,8 @@ class LLMClient:
             # History is owned by the application, not stored server-side.
             "store": False,
         }
+        if text_format is not None:
+            request["text"] = {"format": text_format}
         if self._settings.llm_reasoning_effort != "none":
             request["reasoning"] = {"effort": self._settings.llm_reasoning_effort}
         if self._settings.openrouter_provider:
@@ -132,12 +139,14 @@ class LLMClient:
         input: Sequence[InputMessage],
         max_output_tokens: int,
         model: str | None = None,
+        text_format: dict[str, Any] | None = None,
     ) -> LLMResult:
         request = self.build_request(
             instructions=instructions,
             input=input,
             max_output_tokens=max_output_tokens,
             model=model,
+            text_format=text_format,
         )
         start = perf_counter()
         try:

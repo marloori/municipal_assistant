@@ -90,6 +90,10 @@ class Settings(BaseSettings):
     phoenix_collector_endpoint: str = Field(
         default="http://localhost:6006/v1/traces", alias="PHOENIX_COLLECTOR_ENDPOINT"
     )
+    # Phoenix REST API (datasets, prompts, experiments), used by the evaluation.
+    phoenix_base_url: str = Field(
+        default="http://localhost:6006", alias="PHOENIX_BASE_URL"
+    )
     # Redact prompts/answers from exported spans (citizen data); metrics stay.
     trace_hide_payloads: bool = Field(default=False, alias="TRACE_HIDE_PAYLOADS")
 

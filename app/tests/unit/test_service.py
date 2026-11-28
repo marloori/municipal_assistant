@@ -1,3 +1,4 @@
+import json
 from collections.abc import Callable
 
 import httpx2 as httpx  # the transport openai>=3 is built on (as in L19)
@@ -6,19 +7,21 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
 )
 
+from municipal_assistant.assistant_output import ASSISTANT_OUTPUT_SCHEMA
 from municipal_assistant.chat.history import SUMMARY_PREFIX
 from municipal_assistant.chat.service import ChatError, ChatService
-from tests.unit.fakes import FakeOpenRouter, response_json
+from tests.unit.fakes import FakeOpenRouter, contract_json, response_json
 
 MakeService = Callable[..., ChatService]
 
 # Small budgets so the WordCounter (1 token/word) hits the limits quickly.
-# The system prompt is ~141 words.
+# The system prompt is ~314 words; window and instruction zone grow together,
+# so the history zone stays at the size these tests were designed around.
 SMALL = {
-    "CONTEXT_WINDOW": 1000,
+    "CONTEXT_WINDOW": 1200,
     "MAX_OUTPUT_TOKENS": 100,
     "CONTEXT_MARGIN": 0,
-    "SYSTEM_INSTRUCTION_BUDGET": 200,
+    "SYSTEM_INSTRUCTION_BUDGET": 400,
     "RETRIEVED_CONTEXT_BUDGET": 0,
 }
 
@@ -92,7 +95,7 @@ async def test_failed_summary_falls_back_to_truncation(
 
     fake_api.responder = responder
     service = make_service(
-        **SMALL | {"CONTEXT_WINDOW": 420},
+        **SMALL | {"CONTEXT_WINDOW": 620},
         SUMMARY_TRIGGER_RATIO=0.1,
         KEEP_RECENT_TURNS=1,
     )
@@ -107,7 +110,7 @@ async def test_truncate_strategy_never_calls_the_summariser(
     make_service: MakeService, fake_api: FakeOpenRouter
 ) -> None:
     service = make_service(
-        **SMALL | {"CONTEXT_WINDOW": 420}, HISTORY_STRATEGY="truncate"
+        **SMALL | {"CONTEXT_WINDOW": 620}, HISTORY_STRATEGY="truncate"
     )
     replies = [await service.reply("s", question(i)) for i in range(12)]
 
@@ -155,20 +158,135 @@ async def test_oversized_message_is_rejected(
     assert fake_api.requests == []
 
 
-async def test_truncated_answer_is_flagged(
-    make_service: MakeService, fake_api: FakeOpenRouter
+async def test_truncated_structured_answer_is_rejected(
+    make_service: MakeService,
+    fake_api: FakeOpenRouter,
+    span_exporter: InMemorySpanExporter,
 ) -> None:
+    # A reply cut by MAX_OUTPUT_TOKENS is broken JSON, so it breaks the contract.
     fake_api.responder = lambda body: httpx.Response(
         200,
         json=response_json(
-            "Partial",
+            '{"answer": "Parti',
             body["model"],
             status="incomplete",
             incomplete_reason="max_output_tokens",
         ),
     )
-    reply = await make_service().reply("s", "hello")
-    assert reply.truncated
+    service = make_service()
+    span_exporter.clear()
+    with pytest.raises(ChatError) as info:
+        await service.reply("s", "hello")
+
+    assert info.value.kind == "invalid_output"
+    assert info.value.raw_output == '{"answer": "Parti'
+    assert (await service.store.get("s")).turns == []
+    turn = next(s for s in span_exporter.get_finished_spans() if s.name == "chat.turn")
+    attrs = dict(turn.attributes or {})
+    assert attrs["chat.llm.truncated"] is True
+    assert attrs["chat.output.contract_valid"] is False
+
+
+async def test_reply_enforces_the_output_contract(
+    make_service: MakeService, fake_api: FakeOpenRouter
+) -> None:
+    fake_api.responder = lambda body: httpx.Response(
+        200,
+        json=response_json(
+            contract_json(
+                "Gentile Elena, può inviare la ricevuta all'ufficio permessi.",
+                person_name="Elena Maric",
+                reference_number="CS-4827",
+                amount=75.0,
+                date="last Tuesday",
+            ),
+            body["model"],
+        ),
+    )
+    service = make_service()
+    reply = await service.reply("s", "My name is Elena Maric, reference CS-4827.")
+
+    # The request carries the strict schema.
+    text_format = fake_api.chat_requests[0]["text"]["format"]
+    assert text_format["type"] == "json_schema" and text_format["strict"] is True
+    assert text_format["schema"] == ASSISTANT_OUTPUT_SCHEMA
+    # The citizen sees the natural answer; the structure travels alongside.
+    assert reply.text == "Gentile Elena, può inviare la ricevuta all'ufficio permessi."
+    assert reply.output["fields"]["reference_number"] == "CS-4827"
+    assert reply.output["urgency_level"] == "routine"
+    stored = await service.store.get("s")
+    assert stored.turns[0].assistant == reply.text  # no JSON in the history
+
+
+async def test_history_resends_answers_not_json(
+    make_service: MakeService, fake_api: FakeOpenRouter
+) -> None:
+    service = make_service()
+    await service.reply("s", "primo")
+    await service.reply("s", "secondo")
+    previous_assistant = fake_api.chat_requests[1]["input"][1]
+    assert previous_assistant == {"role": "assistant", "content": "Answer to: primo"}
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "Just plain text, no JSON.",
+        json.dumps({"answer": "hi"}),  # missing keys
+        contract_json("hi", urgency_level="critical"),  # not an allowed level
+        contract_json("   "),  # empty answer
+    ],
+)
+async def test_contract_violations_are_reported_not_stored(
+    make_service: MakeService,
+    fake_api: FakeOpenRouter,
+    span_exporter: InMemorySpanExporter,
+    raw: str,
+) -> None:
+    fake_api.responder = lambda body: httpx.Response(
+        200, json=response_json(raw, body["model"])
+    )
+    service = make_service()
+    span_exporter.clear()
+    with pytest.raises(ChatError) as info:
+        await service.reply("s", "hello")
+
+    assert info.value.kind == "invalid_output"
+    assert info.value.contract_errors
+    assert "try again" in info.value.user_message
+    assert (await service.store.get("s")).turns == []
+    turn = next(s for s in span_exporter.get_finished_spans() if s.name == "chat.turn")
+    attrs = dict(turn.attributes or {})
+    assert attrs["error.kind"] == "invalid_output"
+    assert attrs["chat.output.contract_errors"]
+    assert attrs["chat.output.raw"] == raw
+
+
+async def test_contract_attributes_respect_payload_hiding(
+    make_service: MakeService,
+    fake_api: FakeOpenRouter,
+    span_exporter: InMemorySpanExporter,
+) -> None:
+    fake_api.responder = lambda body: httpx.Response(
+        200,
+        json=response_json(
+            contract_json("Ok.", urgency_level="urgent", person_name="Mario Rossi"),
+            body["model"],
+        ),
+    )
+    for hide in (False, True):
+        span_exporter.clear()
+        await make_service(TRACE_HIDE_PAYLOADS=hide).reply("s", "help")
+        turn = next(
+            s for s in span_exporter.get_finished_spans() if s.name == "chat.turn"
+        )
+        attrs = dict(turn.attributes or {})
+        assert attrs["chat.output.contract_valid"] is True
+        assert attrs["chat.output.urgency_level"] == "urgent"
+        assert attrs["chat.output.fields_present"] == ("person_name",)
+        # Personal values only when payloads are not hidden.
+        assert ("chat.output.fields.person_name" in attrs) is not hide
+        assert ("output.value" in attrs) is not hide
 
 
 async def test_turn_spans_carry_debugging_attributes(

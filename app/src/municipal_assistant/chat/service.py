@@ -5,9 +5,14 @@ Per turn (budget recomputed every time, L7 ch5):
    into a rolling summary, keeping the last `KEEP_RECENT_TURNS` verbatim
    (L7 ch6); if summarising fails, fall back to truncation;
 2. assemble the prompt, dropping whole oldest turns if it still does not fit;
-3. call the model; on success append the complete turn and save it.
+3. call the model with the output contract enforced (`assistant_output.py`):
+   strict JSON schema at the API, then `validate_assistant_output` in code (L9);
+4. on success append the turn and save it. The citizen-facing `answer` is what
+   the reply text and the stored history contain; the extracted fields and the
+   urgency assessment are returned in `ChatReply.output` and recorded in the trace.
 
-A failed turn is never stored, so history always holds complete pairs.
+A failed turn (API error or contract violation) is never stored, so history
+always holds complete pairs.
 """
 
 from collections.abc import Generator, Sequence
@@ -24,6 +29,13 @@ from openinference.semconv.trace import SpanAttributes
 from opentelemetry import context, trace
 from opentelemetry.trace import Span, Status, StatusCode
 
+from municipal_assistant.assistant_output import (
+    ASSISTANT_OUTPUT_FORMAT,
+    EXTRACTION_FIELDS,
+    AssistantOutput,
+    ValidationResult,
+    validate_assistant_output,
+)
 from municipal_assistant.chat.budget import ContextBudget, ContextOverflowError
 from municipal_assistant.chat.context import (
     AssembledPrompt,
@@ -60,6 +72,7 @@ _USER_MESSAGES: dict[str, str] = {
     "timeout": "The assistant is temporarily unreachable. Please try again later.",
     "server": "The assistant is temporarily unreachable. Please try again later.",
     "empty_response": "I could not produce an answer. Please rephrase your question.",
+    "invalid_output": "I could not produce a valid answer. Please try again.",
 }
 _DEFAULT_USER_MESSAGE = (
     "The assistant is not available right now. Please try again later."
@@ -69,10 +82,23 @@ _DEFAULT_USER_MESSAGE = (
 class ChatError(Exception):
     """A turn failed; `user_message` is safe to show, `kind` is for logs/traces."""
 
-    def __init__(self, kind: str) -> None:
+    def __init__(
+        self,
+        kind: str,
+        *,
+        raw_output: str | None = None,
+        contract_errors: Sequence[str] = (),
+        llm: LLMResult | None = None,
+    ) -> None:
         self.kind = kind
         self.user_message = _USER_MESSAGES.get(kind, _DEFAULT_USER_MESSAGE)
-        super().__init__(f"{kind}: {self.user_message}")
+        # Set for "invalid_output": what the model returned and why it was rejected.
+        self.raw_output = raw_output
+        self.contract_errors = list(contract_errors)
+        # The model call behind a contract violation: its tokens were still paid.
+        self.llm = llm
+        detail = f" ({'; '.join(self.contract_errors)})" if self.contract_errors else ""
+        super().__init__(f"{kind}: {self.user_message}{detail}")
 
 
 @dataclass
@@ -88,7 +114,8 @@ class _ConversationStats:
 class ChatReply:
     session_id: str
     turn_index: int  # 0-based index of this turn in the conversation
-    text: str
+    text: str  # the natural-language answer shown to the citizen
+    output: AssistantOutput  # full validated contract: answer, fields, urgency
     truncated: bool  # answer cut by max_output_tokens
     summary: SummaryOutcome
     stats: ContextStats
@@ -260,6 +287,18 @@ class ChatService:
                         instructions=prompt.instructions,
                         input=prompt.input,
                         max_output_tokens=self._budget.output_buffer,
+                        text_format=ASSISTANT_OUTPUT_FORMAT,
+                    )
+                self._record_result(span, prompt.stats, result)
+                validation = validate_assistant_output(result.text)
+                self._record_contract(span, validation, result.text)
+                output = validation["output"]
+                if not validation["valid"] or output is None:
+                    raise ChatError(
+                        "invalid_output",
+                        raw_output=result.text,
+                        contract_errors=validation["errors"],
+                        llm=result,
                     )
             except ChatError as exc:
                 self._fail(span, stats, message_number, exc, exc.kind)
@@ -271,8 +310,10 @@ class ChatService:
                 self._fail(span, stats, message_number, exc, exc.kind)
                 raise ChatError(exc.kind) from exc
 
-            self._record_result(span, prompt.stats, result)
-            conversation.turns.append(Turn(user=message, assistant=result.text))
+            answer = output["answer"].strip()
+            self._set_payload(span, SpanAttributes.OUTPUT_VALUE, answer)
+            # History keeps the natural answer, not the JSON envelope.
+            conversation.turns.append(Turn(user=message, assistant=answer))
             await self._store.save(conversation)
             span.set_attribute("chat.turns_stored", len(conversation.turns))
             stats.ok += 1
@@ -280,7 +321,8 @@ class ChatService:
         return ChatReply(
             session_id=session_id,
             turn_index=turn_index,
-            text=result.text,
+            text=answer,
+            output=output,
             truncated=result.truncated,
             summary=outcome,
             stats=prompt.stats,
@@ -443,7 +485,33 @@ class ChatService:
         )
         if result.truncated:
             span.add_event("output.truncated", {"limit": self._budget.output_buffer})
-        self._set_payload(span, SpanAttributes.OUTPUT_VALUE, result.text)
+
+    def _record_contract(
+        self, span: Span, validation: ValidationResult, raw_output: str
+    ) -> None:
+        """Contract outcome on the turn span. Labels are always recorded; values
+        that may contain personal data follow TRACE_HIDE_PAYLOADS."""
+        span.set_attribute("chat.output.contract_valid", validation["valid"])
+        output = validation["output"]
+        if not validation["valid"] or output is None:
+            span.set_attribute("chat.output.contract_errors", validation["errors"])
+            span.add_event(
+                "output.contract_violation", {"errors": validation["errors"]}
+            )
+            self._set_payload(span, "chat.output.raw", raw_output)
+            return
+        fields = output["fields"]
+        span.set_attribute("chat.output.urgency_level", output["urgency_level"])
+        span.set_attribute(
+            "chat.output.fields_present",
+            [name for name in EXTRACTION_FIELDS if fields[name] is not None],
+        )
+        self._set_payload(
+            span, "chat.output.urgency_rationale", output["urgency_rationale"]
+        )
+        for name in EXTRACTION_FIELDS:
+            if fields[name] is not None:
+                self._set_payload(span, f"chat.output.fields.{name}", str(fields[name]))
 
     def _set_payload(self, span: Span, key: str, value: str) -> None:
         if not self._settings.trace_hide_payloads:

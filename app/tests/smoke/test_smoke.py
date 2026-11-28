@@ -10,6 +10,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
 )
 
+from municipal_assistant.assistant_output import ALLOWED_URGENCY_LEVELS
 from municipal_assistant.chat.service import ChatService
 
 pytestmark = pytest.mark.integration
@@ -29,6 +30,9 @@ async def test_multi_turn_conversation_completes(
     for index, message in enumerate(messages):
         reply = await service.reply("smoke", message)
         assert reply.text != "", f"Empty reply to {message!r}"
+        # The contract was enforced and validated; the citizen sees prose.
+        assert reply.output["urgency_level"] in ALLOWED_URGENCY_LEVELS
+        assert not reply.text.lstrip().startswith("{"), "JSON leaked into answer"
         assert not reply.truncated, "Answer cut by MAX_OUTPUT_TOKENS"
         assert reply.turn_index == index
         # The previous turns were actually resent to the model.
