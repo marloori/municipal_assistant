@@ -255,7 +255,11 @@ Our pipeline must work **without** those curated annotations, because unseen PDF
 - When choosing between alternatives (OCR engine, embedding model, chunking, hybrid search, reranker), measure them on the same corpus and questions. Record the results and the choice in `docs/decisions.md`.
 - Course summaries: Google Drive `FUSIONLAB/RIASSUNTONE` (lectures 1–21).
 - **End of day:** write `docs/journal/YYYY-MM-DD.md` covering goal, work done, decisions, verification, open problems, next steps and topics to study. The official documentation will be assembled later from these journals and `docs/decisions.md`.
-- Git: local repo initialised; the GitHub remote does not exist yet. Commit only when the user asks. Once the remote exists: one branch per step, small commits, never push to `main`, never commit `.env`.
+- Git: commit only when the user asks.
+  - The remote `origin` is Lorenzo's repository `github.com/marloori/municipal_assistant`.
+  - Our steps are pushed there only as `review/...` branches, until the integration into `develop` is agreed (`docs/integration-brief.md`).
+  - Lorenzo's rules apply: `feat/` branches from `develop`, PRs reviewed by the other owner, never push to `main`, no force-push on shared branches.
+  - One branch per step, small commits, never commit `.env`.
 
 **Commands** (run from the repo root):
 
@@ -444,6 +448,12 @@ Dates are targets. FD = frontend & databases owner.
   - The agent abstains when evidence is missing, and keeps "missing", "unavailable" and "stopped" distinguishable.
   - Tools depend on the role; `citizen` gets only `search_policies`.
   - *Done when:* unit tests with a fake LLM cover confirm, cancel, an unrelated message while a proposal is pending, and a write timeout; the smoke check passes locally on Ollama.
+  - State on 28 Nov:
+    - Lorenzo's `feat/multi-turn-chat` has the chat service core: history, token budget, Phoenix tracing, a CLI. It has no retrieval, tools, `/chat` endpoint or confirm flow yet.
+    - The acceptance cases (D-020) state what the endpoint must do.
+  - **Proposed split (to agree, `docs/status.md`, "Schedule check"):**
+    - **Lorenzo:** the LLM loop, history, `POST /chat` with the `chat_id` cookie, the chat model;
+    - **FD:** the tools (`search_policies` with citations, the case client), the deterministic confirm flow and its read-back.
 
 - [ ] **Step 7 — Frontend** (UI built early on 25 Nov against a mock; wiring to the real backend after Step 6) [FD]
   - [x] Pages, styles and JS for the three roles, working against the mock in `frontend/src/js/mock.js` (D-005).

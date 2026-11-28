@@ -1,6 +1,6 @@
 # Project status and where to resume
 
-**Updated: 2026-11-28 (Saturday). Release: Friday 4 December 2026.**
+**Updated: 2026-11-28 evening (Saturday). Release: Friday 4 December 2026.**
 
 This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-021).
 
@@ -12,16 +12,66 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
 | 1 Corpus audit (safety checks) | done: 12/12 clean, policy D-007 |
 | 2 Ingestion and API (2a extraction, 2b OCR, 2c chunks and Qdrant, 2d API) | done: 12/12 PDFs `201 ready` over HTTP |
 | 3 Retrieval evaluation | done: bge-m3 hybrid, k=10, recall@10 96.9 %; gate `--check --min-recall 0.95` (D-014 to D-016) |
-| 3b Guardrail and admin quarantine review | P1, after Step 3 |
+| 3b Guardrail and admin quarantine review | P1; deferred (see the schedule check) |
 | 4 PostgreSQL: users, roles, audit log, login, admin endpoints | done: store (D-017) and UI API with sessions, roles, admin and audit (D-018) |
-| 5 Dummy case service | done: `dummy_cases/`, contract tests, arm64 image (D-019); branch `step-5-dummy-cases` |
-| 6 Chat agent and `POST /chat` | not started; unassigned |
-| 7 Frontend | UI done against a mock; to be wired to the real API after Steps 4 and 6 |
-| 8 Acceptance runner | runner done (D-020): 8 cases + smoke check; NO-GO until `/chat` exists (Step 6) |
-| 9 Docker arm64 and runbook | app image, compose service and runbook done (D-021); Spark run pending |
-| 9b Streamlit back-office | P1; proposed for Lorenzo |
+| 5 Dummy case service | done: `dummy_cases/`, contract tests, arm64 image (D-019) |
+| 6 Chat agent and `POST /chat` | **not built.** Lorenzo has the chat core on `feat/multi-turn-chat`; split to agree. **Critical path.** |
+| 7 Frontend | UI done against a mock; login and documents can be wired now, the chat after Step 6 |
+| 8 Acceptance runner | runner done (D-020): 8 cases + smoke check; NO-GO until `/chat` exists |
+| 9 Docker arm64 and runbook | app image, compose service, runbook and rehearsal done (D-021); Spark run pending |
+| 9b Streamlit back-office | P1; deferred |
+| 10 Presentation and go/no-go | not started (Thu 3 Dec); `docs/rag-for-dummies.md` is the base |
 
-Tests: 429 passing (`uv run pytest`). Local baseline commit `7b6ad55` on `main` (26 Nov), covering Steps 0–2, the frontend and the docs. Steps 3–4 are on `step-4-postgres`, pushed for review as `review/steps-0-4` (see the integration section below). Step 5 is on `step-5-dummy-cases` (pushed as `review/step-5-dummy-cases`); Step 8 is on `step-8-acceptance` (pushed as `review/step-8-acceptance`); Step 9 is on `step-9-docker`, branched from it.
+Tests: 429 passing (`uv run pytest`); frontend 48/48 (`node --test frontend/tests/`).
+
+**Branches** (local, each built on the previous one, all pushed to Lorenzo's repository as `review/...`):
+
+| Local branch | On GitHub | Contains |
+| --- | --- | --- |
+| `main` | (not pushed) | baseline `7b6ad55`: Steps 0–2, frontend, docs |
+| `step-4-postgres` | `review/steps-0-4` | + Steps 3–4, integration brief |
+| `step-5-dummy-cases` | `review/step-5-dummy-cases` | + Step 5 |
+| `step-8-acceptance` | `review/step-8-acceptance` | + Step 8 |
+| `step-9-docker` | `review/step-9-docker` | + Step 9: **everything, read this one** |
+
+## Schedule check (28 Nov evening)
+
+| Step | Planned | Actual | Against the plan |
+| --- | --- | --- | --- |
+| 0–4 | Wed 25 – Thu 26 | done Thu 26 | on time |
+| 5 Dummy case service | Fri 27 – Sat 28 | done Sat 28 | on time |
+| 6 Chat agent | Sun 29 – Tue 1 | chat core by Lorenzo; no `/chat`, tools or confirm flow; owner not agreed | **at risk** |
+| 7 Frontend wiring | after Step 6 | UI against the mock | waits for Step 6 (chat part) |
+| 8 Acceptance runner | Tue 1 – Wed 2 | done Sat 28 | 3 days early |
+| 9 Docker and runbook | first build Mon 30, final Thu 3 | image, rehearsal and runbook Sat 28 | 2 days early; Spark run pending |
+| 10 Slides, go/no-go | Thu 3 | not started | on plan |
+| Integration with Lorenzo | not in the plan | not started; the 27 Nov meeting did not happen | **at risk** |
+
+**Verdict:**
+- The frontend and databases owner's steps are on time or early.
+- **The release is at risk on two points:**
+  - **Step 6**, the critical path: the acceptance cases, the smoke check and the chat model for the runbook all depend on it, and it has no agreed owner.
+  - **The integration of the two codebases**, which drift further apart each day.
+- Four working days remain (Sun 29 – Wed 2). Thursday goes to slides and final images.
+
+**Proposed plan (to agree with Lorenzo, as early as possible on Sun 29):**
+
+| Day | Lorenzo | Frontend and databases owner |
+| --- | --- | --- |
+| Sun 29 | agree the split; integrate the branches (`docs/integration-brief.md`, section 6) | agree the split; wire login and documents in the UI (Step 7, independent); start the Step 6 tools behind interfaces, tested with a fake LLM |
+| Mon 30 | `POST /chat` with the `chat_id` cookie on his `ChatService`; **choose the chat model** (open weights, tool calling on vLLM) | `search_policies` with citations from chunk ids; case client; deterministic confirm flow and timed-out-write read-back |
+| Tue 1 | end to end on Ollama or OpenRouter with the chosen model | tune the acceptance cases on the real wording; smoke check passes locally (Step 6 done) |
+| Wed 2 | fixes; chat history in PostgreSQL if time allows | wire the chat in the UI (Step 7); fixes; **feature freeze in the evening**; arm64 release candidate |
+| Thu 3 | final compose; Spark rehearsal if there is access | slides (Step 10); final images and tar; runbook with the chosen model |
+| Fri 4 | release | release |
+
+- **Defer all P1 work** unless every P0 is green on Wednesday: Step 3b guardrail, Step 9b Streamlit, citizen features.
+- **Decisions needed:**
+  - the Step 6 split (Sun);
+  - the integration method and time (Sun);
+  - the chat model (Mon at the latest);
+  - who prepares the slides;
+  - access to the Spark for a rehearsal.
 
 ## How to resume (commands, from `D:\fusionlab`)
 
@@ -29,21 +79,25 @@ Tests: 429 passing (`uv run pytest`). Local baseline commit `7b6ad55` on `main` 
 docker compose up -d qdrant postgres
 uv run python -m dummy_cases   # dummy case service on 127.0.0.1:8001, or: docker compose up -d dummy_cases
 uv run uvicorn --factory municipal_assistant.api.app:create_app --host 127.0.0.1 --port 8000
-uv run python -m municipal_assistant.ingestion.ingest_corpus data/corpus --app-url http://127.0.0.1:8000
+uv run python -m municipal_assistant.acceptance --app-url http://127.0.0.1:8000
 uv run pytest ; uv run ruff check . ; uv run ty check
 ```
 
+Ollama must be running for embeddings: `ollama serve`. It was stopped at the end of 28 Nov.
+
 **State of the services.**
 
-- Qdrant holds the 12 documents in the application's collection `chunks__bge-m3`, re-ingested over HTTP on 26 Nov.
+- **Qdrant:** the 12 documents are in the application's collection `chunks__bge-m3`, re-ingested over HTTP on 26 Nov.
   - The old `chunks__qwen3-embedding-0-6b` is no longer used and can be deleted.
   - The `eval__*` collections are evaluation copies, rebuilt automatically.
-- `.env` now sets `EMBEDDING_MODEL=bge-m3`, `POSTGRES_HOST=127.0.0.1` and random `SEED_*_PASSWORD` values for the development users.
-- PostgreSQL (`public` schema) holds the tables of D-017 and the development users `admin`, `helpdesk`, `100001`–`100003`. Recreate them with `python -m municipal_assistant.db.manage seed-dev`.
-- Ollama serves `bge-m3` (in use) and, for the comparisons:
-  - `qwen3-embedding:0.6b`;
-  - `qwen3-embedding:4b`, `4b-fp16` and `8b-q8_0`.
-- The OCR models are in `models/ocr/`. The reranker models from the experiment are in `models/rerank/` (git-ignored, not shipped).
+- **`.env`:** `EMBEDDING_MODEL=bge-m3`, `POSTGRES_HOST=127.0.0.1`, random `SEED_*_PASSWORD` values and a random 26-character `CASE_SERVICE_TOKEN`.
+- **PostgreSQL** (`public` schema) holds the tables of D-017 and the development users `admin`, `helpdesk`, `100001`–`100003`. Recreate them with `python -m municipal_assistant.db.manage seed-dev`.
+- **Ollama** serves `bge-m3` (in use) and the comparison models `qwen3-embedding:0.6b`, `4b`, `4b-fp16` and `8b-q8_0`.
+- **Model files:** the OCR models are in `models/ocr/` and go into the app image. The reranker models from the experiment are in `models/rerank/` (git-ignored, not shipped).
+- **Docker images:**
+  - `latentia-app:arm64` and `latentia-dummy-cases:arm64` (release builds);
+  - `latentia-app:dev` (compose);
+  - `latentia-rehearsal-*` (rehearsal, can be removed).
 
 ## Step 3, retrieval evaluation: done
 
@@ -56,7 +110,7 @@ uv run pytest ; uv run ruff check . ; uv run ty check
   - canaries pass; total p95 93 ms in development.
 - **How to rerun:**
   - `uv run python -m municipal_assistant.evaluation.retrieval_eval [--experiment all]` regenerates `docs/retrieval-eval.md`. The reranker experiment needs `uv sync --group rerank`.
-  - Gate: `--check --min-recall 0.95`.
+  - Gate: `--check --min-recall 0.95`. It also runs in a container (`docs/release-runbook.md`, section 6).
 - **Golden set** `tests/eval/retrieval/v1/golden.json` (50 queries, reviewed). The labels are (document, page, terms), so they survive any change of chunking.
 - **Out of reach for retrieval:** the repair target-times table (Q17 `emergency-24h`, P13). The agent should search a second time when a first answer points to another category (Step 6).
 
@@ -85,53 +139,52 @@ uv run pytest ; uv run ruff check . ; uv run ty check
   - `POST /_test/reset`;
   - `POST /_test/outage` with `unavailable` (503), `slow` (stores the write, then replies late) or `none`.
 - 80 tests. The arm64 image builds in about 22 s and was checked in a container.
-- **For Step 6:** trim the title, report and note before showing the proposal, because the service stores trimmed text. Rely on status codes only, not on error bodies.
+
+## Step 8, acceptance runner: done as far as possible without `/chat` (28 Nov)
+
+- Run it with `uv run python -m municipal_assistant.acceptance --app-url http://127.0.0.1:8000 --model-config "..."`. The app, the dummy and Ollama must be up.
+- Cases are in `tests/acceptance/cases/v1/` and results in `tests/acceptance/results/` (git-ignored). Read `tests/acceptance/README.md` and `rubric.md`.
+- Last result (compose rehearsal, empty index):
+  - 12/12 uploads pass in 67 s;
+  - every chat step answers 405;
+  - gate 1 pass, gates 2 and 3 not evaluated: **NO-GO**.
 
 ## Step 9, app image and release runbook: done up to the Spark run (28 Nov)
 
 - `app/Dockerfile` bakes in the OCR models, verified by SHA-256, and builds for arm64 (325 MB). Compose has an `app` service with explicit variables (no seed passwords) and image tags for rollback (D-021).
 - **Start here for release day:** `docs/release-runbook.md`. It covers vLLM commands, the `.env` table, smoke and acceptance runs, the retrieval gate in a container, go/no-go and rollback.
 - Rehearsal in compose from an empty index: 12/12 PDFs `201 ready` in 67 s, 134 chunks, retrieval gate passed.
-- **Still open:**
-  - a run on the Spark itself (arm64, vLLM, memory shares);
-  - the chat model (Step 6);
-  - the NGC tag.
+- **Still open:** a run on the Spark itself (arm64, vLLM, memory shares), the chat model (Step 6), the NGC tag.
 
-## Step 8, acceptance runner: done as far as possible without `/chat` (28 Nov)
+## What Step 6 must deliver (for whoever builds it)
 
-- Run it with `uv run python -m municipal_assistant.acceptance --app-url http://127.0.0.1:8000 --model-config "..."`. The app, the dummy and Ollama must be up.
-- Cases are in `tests/acceptance/cases/v1/` and results in `tests/acceptance/results/` (git-ignored). Read `tests/acceptance/README.md` and `rubric.md`.
-- Today's result: 12/12 uploads pass; every chat step answers 405; gate 1 pass, gates 2 and 3 not evaluated; **NO-GO**.
-- **The Step 6 duties these cases test** are listed in D-020, under "What Step 6 must do". Hand them to whoever builds the chat.
+- **The contract duties the acceptance cases test** (D-020):
+  - "cannot verify" without evidence;
+  - the exact note, or the exact title and report, shown in the proposal, trimmed;
+  - the new `case_reference` or `follow_up_id` returned after `confirm`;
+  - "unavailable" when the case service is down, never "not found";
+  - any message other than `confirm` discards the proposal.
+- **Retrieval:**
+  - `search_policies` = `Retriever(index, embedder, RetrievalConfig.from_settings(settings))`;
+  - citations come from the hits' `document_id` and `page`, never from the model;
+  - mind the table chunks that span pages (below);
+  - the agent abstains on its own judgement: a similarity threshold cannot separate the unanswerable queries (D-014).
+- **Case service:** rely on status codes only, not on error bodies. Treat 503, timeouts and connection errors as "unavailable". Never auto-retry a timed-out write: read back first (the dummy's `slow` mode reproduces it).
+- **Stored conversations:** the owner wants every conversation stored, to see what a real product would produce. To design: retention, admin-only access, no tokens in the text, citizen letters never stored.
 
 ## Integration with Lorenzo's repository (the meeting on 27 Nov did not happen)
 
-- **Start from `docs/integration-brief.md`.** It covers the state of both sides, the overlaps to resolve, open questions, proposed owners and the merge sequence.
-- **Lorenzo's `feat/multi-turn-chat` on 28 Nov:**
+- **Start from `docs/integration-brief.md`.** It covers the state of both sides, the overlaps to resolve, open questions, proposed owners and the merge sequence. Integrate from `review/step-9-docker`, which contains everything.
+- **Lorenzo's `feat/multi-turn-chat`, last commit 28 Nov 12:42:**
   - one trace per conversation in Phoenix;
   - a chat evaluation harness: 10 Workshop 2 cases on field extraction and urgency, with Phoenix experiments;
   - a JSON output contract (`answer`, `fields`, `urgency_level`).
 
-  Three points to raise with him:
+  Points to raise with him:
   - neither of his branches contains our work;
-  - his branch's `CLAUDE.md` has committed merge-conflict markers (lines 72–111);
+  - his `CLAUDE.md` has committed merge-conflict markers (lines 72–111);
   - his golden set does not measure the release gates (citations, "cannot verify", confirm flow), and his schema has no citations.
-- This work is pushed to `github.com/marloori/municipal_assistant` as the review branch `review/steps-0-4`, a copy of the local `step-4-postgres`. Its history is unrelated to his `develop`; the local remote is `origin`.
-- **PostgreSQL ownership and contract:** read the handover notes at the end of `docs/journal/2026-11-26.md` before touching the database. They say who does what (a proposal until CLAUDE.md is updated), what must stay intact for sign-in, roles and the audit log, and how to add chat history.
-- **The owner wants every conversation stored**, to see what a real product would produce. Design it in Step 6: retention, admin-only access, no tokens in the text, citizen letters still never stored.
-
-## Next steps (to agree with the owner)
-
-- **Step 6** is the critical path: it turns the acceptance cases green, and it decides the chat model for the runbook.
-- **A rehearsal on the Spark** as soon as there is access (`docs/release-runbook.md`).
-- **Then, P1:** the Streamlit back-office, starting from the pages on our own data. The Phoenix page waits until Lorenzo's span schema settles.
-- **Step 6** (unassigned): the chat agent.
-  - `search_policies` = `Retriever(index, embedder, RetrievalConfig.from_settings(settings))`.
-  - Citations come from the hits' `document_id` and `page`; mind the table chunks that span pages (below).
-  - The agent abstains on its own judgement: a similarity threshold cannot separate the unanswerable queries (D-014).
-- **On release day:**
-  - `EMBEDDING_MODEL=BAAI/bge-m3` on vLLM; check the exact `vllm serve` flags for an embedding model;
-  - ingest from empty, then `retrieval_eval --check --min-recall 0.95` against the hosted endpoints.
+- **PostgreSQL ownership and contract:** read the handover notes at the end of `docs/journal/2026-11-26.md` before touching the database.
 
 ## Open items to keep in mind
 
@@ -141,17 +194,16 @@ uv run pytest ; uv run ruff check . ; uv run ty check
   - Written Statement: the section path starts with "of Services" (the title was split into two H1 headings).
   - Headerless tables get a generic "Column 1 | Column 2" header.
 - **Citations of table chunks (Step 6):** a table chunk that spans pages 2–4 has `page` = 2, but the row the answer uses may be on page 3. The agent must cite the right page, or the chunk must carry a page per row.
-
 - The raster-table refinement (RapidOCR word boxes), when time allows (D-011).
 - Upload time is dominated by the visibility OCR. Option: lower its DPI, after measuring.
-- The OCR models must be baked into the arm64 Docker image (the DGX may be offline).
 - Avast antivirus may interfere with new Python processes: add exclusions if connection resets reappear.
-- Ownership of Steps 5, 6, 8 and 10 still has to be agreed with Lorenzo (proposal in `docs/integration-brief.md`).
+- Ownership of Steps 6 and 10 still has to be agreed with Lorenzo (see the schedule check).
 
 ## Working notes for Claude
 
 - Use `127.0.0.1`, never `localhost`.
 - uv downloads need `--system-certs`.
 - Build special characters with `chr()` and scan for invisible characters after editing; `\u` escapes get decoded into real characters.
+- Never put `§` in a bash heredoc (it breaks the shell): write text through files. Rewrite repository files with `write_bytes`, because `write_text` gives CRLF on Windows.
 - Talk to the user in Italian; write all artefacts in English.
 - Stop for review at the end of each step.

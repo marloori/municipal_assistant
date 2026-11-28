@@ -1,7 +1,7 @@
 # Latentia RAG for dummies
 
 The whole project in plain words: what each piece does, what we decided, what is done `[x]` and what is still to do `[ ]`.
-Status on 26 Nov 2026. Release: **Friday 4 December 2026**.
+Status on 28 Nov 2026. Release: **Friday 4 December 2026**.
 
 ---
 
@@ -98,13 +98,18 @@ This is the heart of RAG: for a question, which chunks do we give to the AI?
 
 The town's real case system is only available on release day, so we need a fake one to develop against.
 
-- [ ] A small separate service with the same doors as the real one: list cases, read a case, open a case, add a note.
-- [ ] Protected by a secret token; can be told to "break" (answer "unavailable") to test that case.
-- [ ] Ready-made cases: an inspection with no finished repair, a case with a note, one case per status (reported, repair pending, completed).
+- [x] A small separate service with the same doors as the real one: list cases, read a case, open a case, add a note.
+- [x] Protected by a secret token; can be told to "break" (answer "unavailable") to test that case.
+- [x] It can also be told to be **slow**: it saves the write but answers late. This is the "timed-out write" the chat must check before retrying.
+- [x] Ready-made cases: an inspection with no finished repair, a case with a note, one case per status (reported, repair pending, completed).
+- [x] Case numbers change at every reset, so nobody can cheat by writing a case number into the code.
+- [x] Its own Docker image; 80 tests.
 
 ## 10. The chat agent — Step 6 (the big missing piece)
 
-Lorenzo has started this on his branch `feat/multi-turn-chat`: multi-turn history with a token budget, prompts, Phoenix tracing. It will be merged with this work.
+Lorenzo has started this on his branch `feat/multi-turn-chat`: multi-turn history with a token budget, prompts, Phoenix tracing and a test set in Phoenix. It will be merged with this work.
+
+This is now **the critical path**: the exam (section 12) passes only when this exists. Proposed split, to agree: Lorenzo builds the conversation and `POST /chat`; the tools (policy search with citations, the case system, the confirm rule) come from our side.
 
 - [ ] `POST /chat` takes a message and returns the **answer** plus the **citations** (document, page).
 - [ ] The conversation is tied to a **cookie**; clearing it starts a new chat.
@@ -129,15 +134,31 @@ Lorenzo has started this on his branch `feat/multi-turn-chat`: multi-turn histor
 
 ## 12. The exam the graders run — Step 8
 
-- [ ] One command runs **6–8 test cases** over HTTP against any app address: native upload, scanned upload, a question it must refuse, a repair check with citation and confirmed note, a new case, a cancel, the case system down.
-- [ ] Writes are checked **in the case system itself**, never by trusting the chat answer.
-- [ ] Saves results, timings and one example as evidence.
+- [x] One command runs **8 test cases** over HTTP against any app address:
+  - native upload;
+  - scanned upload;
+  - a question it must refuse;
+  - a repair check with a citation and a confirmed note;
+  - a new case;
+  - a cancel;
+  - the case system down;
+  - an unrelated message that must throw a proposal away.
+
+  The smoke check is a 9th case, run alone on an empty library.
+- [x] Writes are checked **in the case system itself**, never by trusting the chat answer. Before and after every message, the exam reads every case and its notes, so a write slipped in before `confirm` is caught.
+- [x] It scores each answer pass / partial / fail (are the right facts there? are the right pages cited?) and judges the three release gates. A gate that could not be tested is "not evaluated", which counts as a no-go.
+- [x] It saves the results, the timings (upload and chat separately) and the evidence of each case.
+- [x] Proven against a fake app: a correct app gets GO, and each kind of cheating fails exactly the gate meant to catch it.
+- [ ] Turns green once the chat agent exists (today every chat question answers "not there": NO-GO, as expected).
 
 ## 13. Packaging and release plan — Step 9
 
-- [ ] Docker images for the release machine (**DGX Spark**, ARM processor), with the OCR models inside (it may be offline).
-- [ ] On the Spark, the AI models run on **vLLM** (`BAAI/bge-m3` for embeddings, plus the chat model).
-- [ ] A **runbook**: the exact commands for release day, the checks, and how to roll back.
+- [x] Docker images for the release machine (**DGX Spark**, ARM processor), with the OCR models inside (it may be offline). The app image weighs 325 MB.
+- [x] The whole system in containers (`compose.yaml`): app, databases, fake case system. Secrets come from the environment, never from the image.
+- [x] **Dress rehearsal** with an empty library: all 12 PDFs uploaded and searchable in **67 seconds** inside the container; the retrieval exam still scores 96.9 %.
+- [x] A **runbook** (`docs/release-runbook.md`): the exact commands for release day, the checks, the go/no-go and how to roll back.
+- [ ] On the Spark, the AI models run on **vLLM** (`BAAI/bge-m3` for embeddings, plus the chat model). Written in the runbook, not yet tried on the Spark itself.
+- [ ] Choose the chat model (open weights, able to use tools).
 
 ## 14. Admin dashboard — Step 9b (optional)
 
@@ -162,10 +183,10 @@ Lorenzo has started this on his branch `feat/multi-turn-chat`: multi-turn histor
 
 ## Teamwork
 
-- [x] Everything committed locally, one branch per step (`step-4-postgres` holds it all).
-- [x] Pushed to Lorenzo's GitHub repo as the review branch `review/steps-0-4`, so he can read it.
-- [ ] Merge it into `develop`: a `feat/` branch from `develop`, then a pull request. The two histories share no commit, so this needs one integration pass (config, test layout, compose, CLAUDE.md).
-- [ ] Agree who owns Steps 5, 6, 8 and 10; Lorenzo takes PostgreSQL from now on, starting with chat history.
+- [x] Everything committed, one branch per step; each branch is pushed to Lorenzo's GitHub repo as `review/...`. `review/step-9-docker` holds it all.
+- [x] A one-page brief for Lorenzo and his Claude: `docs/integration-brief.md`.
+- [ ] Merge it into `develop`: a `feat/` branch from `develop`, then a pull request. The two histories share no commit, so this needs one integration pass (config, test layout, compose, CLAUDE.md). The meeting of 27 Nov did not happen: to do on Sun 29.
+- [ ] Agree who owns Step 6 (split proposed) and Step 10; Lorenzo takes PostgreSQL from now on, starting with chat history.
 
 ---
 
