@@ -19,9 +19,16 @@ app/                    # the Python package (uv project, src layout)
   pyproject.toml, uv.lock
   src/municipal_assistant/
     main.py             # FastAPI app: /health, /documents, /chat
+    config.py           # the single settings module (pydantic-settings, reads env/.env)
+    tracing.py          # Phoenix/OpenTelemetry setup, enabled only by --trace
+    cli.py              # terminal chat: `municipal-assistant [--trace] [-m MSG] [--stats]`
+    assistant_output.py # output contract (answer, fields, urgency): validator + strict JSON schema
+    prompts/            # prompt templates as .txt files + loader (version = content hash) + changelog.md
+    evaluation/         # golden set (dataset.json), scorers, local + Phoenix-backed evaluation
+    llm/                # OpenRouter Responses client (typed errors) + tiktoken counting
     ingestion/          # PDF text extraction, OCR fallback, chunking
     retrieval/          # Qdrant search
-    chat/               # sessions, session cookie, confirm/cancel flow
+    chat/               # sessions, history, context budget, chat service, confirm/cancel flow
     cases_client/       # HTTP client for the case service (Bearer token)
     db/                 # Postgres models
     pytest.ini, app/ruff.toml   # test/lint config, run from app/
@@ -62,6 +69,23 @@ uv run --project app municipal-assistant -m "Ciao" -m "E poi?" --stats
 uv run --project app phoenix serve
 uv run --project app municipal-assistant --trace
 
+<<<<<<< Updated upstream
+<<<<<<< HEAD
+# tests
+uv run --project app pytest tests/unit
+uv run --project app pytest tests/smoke -m integration   # live, paid OpenRouter calls; needs OPENAI_API_KEY
+uv run --project app pytest tests/acceptance   # needs the stack up; TODO: base URL / env var used by the tests
+uv run --project app pytest tests              # everything except `integration` (excluded by pytest.ini)
+
+# lint / format / type-check (as in the course companion code)
+uv run --project app ruff check .
+uv run --project app ruff format --check .
+uv run --project app ty check app/src tests
+```
+
+If `tests/` is later moved into `app/`, update the paths above in the same PR.
+
+=======
 # tests, lint, type-check: run from app/ (pytest.ini and ruff.toml live there)
 cd app
 uv run pytest tests/unit
@@ -72,9 +96,26 @@ uv run ruff check . && uv run ruff format --check .
 uv run ty check src tests
 ```
 
+>>>>>>> develop
+=======
+# tests, lint, type-check: run from app/ (pytest.ini and ruff.toml live there)
+cd app
+uv run pytest tests/unit
+uv run pytest tests/smoke -m integration   # live, paid OpenRouter calls; needs OPENAI_API_KEY
+uv run pytest tests/acceptance             # needs the stack up; TODO: base URL / env var used by the tests
+uv run pytest                              # everything except `integration` (excluded by pytest.ini)
+uv run ruff check . && uv run ruff format --check .
+uv run ty check src tests
+```
+
+>>>>>>> Stashed changes
 ## Conventions
 
-- **Python**: TODO pin version (match `requires-python` in `app/pyproject.toml`). Full type hints on all public functions; prefer Pydantic models for request/response bodies and settings.
+- **Python**: 3.12 (`app/.python-version`; `requires-python = ">=3.12"`). Full type hints on all public functions; prefer Pydantic models for request/response bodies and settings.
+- **LLM calls**: go through `llm.client.LLMClient` (OpenRouter Responses API via the OpenAI SDK, created once). Always pass an explicit `max_output_tokens`; the chat output buffer and `MAX_OUTPUT_TOKENS` are the same value. `openai>=3` is built on `httpx2`, so test transports use `httpx2`.
+- **Output contract**: every chat reply is the `assistant_output.py` JSON object (strict schema at the API, validated in code); only `answer` is shown to the citizen or stored in history. Change the schema and `validate_assistant_output` together.
+- **Evaluation**: `evaluation/dataset.json` is a fixed snapshot. Never edit a case to make a run pass; a real change gets a new `version` and an `upload` (Phoenix versions it). Log prompt changes in `prompts/changelog.md`.
+- **Context budget** (L7): instructions and the user request are never truncated; history drops whole oldest turns, or is summarised past `SUMMARY_TRIGGER_RATIO`; evidence chunks drop whole from the least relevant end.
 - **FastAPI**: async endpoints; use async clients for I/O (Postgres, Qdrant, the case service). Do not block the event loop with sync calls (run CPU-heavy work such as OCR in a thread/process pool).
 - **Configuration**: everything comes from environment variables, read in one settings module. When you add a variable, add it to `.env.example` with a placeholder and a short comment in the same change.
 - **Secrets**: never hard-code tokens, passwords or API keys, never commit `.env`, never print secrets in logs. The case-service Bearer token is an env var.

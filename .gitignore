@@ -1,1 +1,20 @@
 context/
+
+# secrets
+.env
+.env.*
+!.env.example
+
+# python / uv
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# local tool state
+.idea/
+.vscode/
+
+# local evaluation output
+evaluation-results/

@@ -1,17 +1,39 @@
 [project]
 name = "municipal-assistant"
 version = "0.1.0"
-description = "Add your description here"
+description = "RAG chatbot over municipal documents (course project)."
 readme = "README.md"
 authors = [
     { email = "" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "arize-phoenix-otel>=0.17.3",
+    "httpx>=0.28.1",
+    "openai>=3.60.0",
+    "openinference-instrumentation-openai>=0.1.77",
+    "openinference-semantic-conventions>=0.1.47",
+    "opentelemetry-api>=1.45.2",
+    "opentelemetry-exporter-otlp-proto-http>=1.45.2",
+    "opentelemetry-sdk>=1.45.2",
+    "pydantic-settings>=2.16.3",
+    "tiktoken>=0.14.0",
+]
 
 [project.scripts]
-municipal-assistant = "municipal_assistant:main"
+municipal-assistant = "municipal_assistant.cli:main"
+municipal-assistant-eval = "municipal_assistant.evaluation.local_cli:main"
+municipal-assistant-phoenix-eval = "municipal_assistant.evaluation.phoenix_cli:main"
 
 [build-system]
 requires = ["uv_build>=0.12.15,<0.13.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "arize-phoenix>=22.1.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.6",
+    "ty>=0.0.111",
+]
