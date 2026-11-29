@@ -30,6 +30,7 @@ from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedR
 
 from municipal_assistant.api import admin, auth
 from municipal_assistant.api import cases as cases_api
+from municipal_assistant.api import chat as chat_api
 from municipal_assistant.api import notice as notice_api
 from municipal_assistant.api.auth import (
     AuthConfig,
@@ -135,6 +136,7 @@ def create_app(
     app.include_router(admin.router)
     app.include_router(notice_api.router)
     app.include_router(cases_api.router)
+    app.include_router(chat_api.router)
 
     def get_services(request: Request) -> Services:
         return request.app.state.services

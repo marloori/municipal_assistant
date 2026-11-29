@@ -1,0 +1,136 @@
+"""`POST /chat` (contract) and `POST /api/chat/reset` (docs/ui-api.md; D-029).
+
+`POST /chat` takes `{"message": "..."}` and returns `{reply, citations}`, plus the UI
+fields `proposal`, `write_result` and `case_reference`. It is unauthenticated, as the
+Delivery Pack requires: the tests call it without signing in. A signed-in user's role
+selects the tools (a resident gets only the policy search, D-028); an anonymous caller
+gets the staff tools, the documented gap of the contract API (technical documentation §5).
+
+One turn, in order:
+1. The `chat_id` cookie selects the chat; a missing, unknown or expired one starts a
+   new chat with a new server-made id (`ChatSessions`).
+2. The confirm flow runs first (D-026): `confirm` or `cancel` is answered by code, and
+   any other message discards a pending proposal.
+3. Otherwise the agent answers (D-028). A proposal it makes is stored for the chat,
+   shown word for word, and executed only by a later `confirm`.
+4. The turn is audited (never its text): `chat` with the agent's outcome, or
+   `chat_confirm` with the confirm flow's outcome and the saved record's id.
+"""
+
+import logging
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from municipal_assistant.agent.confirm import DISCARDED, Handled
+from municipal_assistant.agent.proposals import proposal_payload
+from municipal_assistant.api.auth import optional_user, record_event
+from municipal_assistant.api.sessions import CHAT_COOKIE
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+
+MESSAGE_MAX = 4000
+
+
+class ChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message: Annotated[str, Field(min_length=1, max_length=MESSAGE_MAX)]
+
+
+class CitationOut(BaseModel):
+    document_id: str
+    page: int
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    citations: list[CitationOut]
+    proposal: dict[str, str] | None = None
+    write_result: dict[str, str] | None = None
+    case_reference: str | None = None
+
+
+@router.post("/chat", response_model=ChatResponse)
+def chat(request: Request, body: ChatRequest, response: Response) -> ChatResponse:
+    """One chat turn (sync: FastAPI runs it in a worker thread, like the model call)."""
+    services = request.app.state.services
+    if services.agent is None:
+        raise HTTPException(503, "The assistant is not configured.")
+    user = optional_user(request)
+    model_config = services.model_config or None
+    chat_id, is_new = services.chat_sessions.resolve(request.cookies.get(CHAT_COOKIE))
+    if is_new:
+        response.set_cookie(
+            CHAT_COOKIE,
+            chat_id,
+            path="/",
+            httponly=True,
+            samesite="lax",
+            secure=request.app.state.auth.cookie_secure,
+        )
+
+    step = services.confirm_flow().handle(chat_id, body.message)
+    if isinstance(step, Handled):
+        result = ChatResponse(
+            reply=step.reply,
+            citations=[],
+            proposal=proposal_payload(step.pending) if step.pending else None,
+            write_result=step.write_result.payload() if step.write_result else None,
+            case_reference=step.case_reference,
+        )
+        target = step.write_result.id if step.write_result else step.case_reference
+        record_event(
+            request,
+            "chat_confirm",
+            step.outcome,
+            user=user,
+            target=target,
+            model_config=model_config,
+        )
+    else:
+        if step.discarded is not None:
+            record_event(request, "chat_confirm", "discarded", user=user, model_config=model_config)
+        history = services.chat_sessions.history(chat_id)
+        answer = services.agent.run(body.message, history, user.role if user else None)
+        reply = f"{DISCARDED} {answer.reply}" if step.discarded is not None else answer.reply
+        if answer.proposal is not None:
+            services.proposals.put(chat_id, answer.proposal)
+        result = ChatResponse(
+            reply=reply,
+            citations=[CitationOut.model_validate(c) for c in answer.contract_citations()],
+            proposal=proposal_payload(answer.proposal) if answer.proposal else None,
+            case_reference=answer.case_reference,
+        )
+        record_event(
+            request,
+            "chat",
+            answer.outcome,
+            user=user,
+            target=answer.case_reference,
+            model_config=model_config,
+        )
+    services.chat_sessions.append(chat_id, body.message, result.reply)
+    return result
+
+
+@router.post("/api/chat/reset", status_code=204)
+def reset_chat(request: Request) -> Response:
+    """Forget the chat and its pending proposal, and clear the cookie (anyone; idempotent)."""
+    services = request.app.state.services
+    chat_id = request.cookies.get(CHAT_COOKIE)
+    if chat_id:
+        services.chat_sessions.clear(chat_id)
+        services.proposals.clear(chat_id)
+    response = Response(status_code=204)
+    response.delete_cookie(
+        CHAT_COOKIE,
+        path="/",
+        httponly=True,
+        samesite="lax",
+        secure=request.app.state.auth.cookie_secure,
+    )
+    return response

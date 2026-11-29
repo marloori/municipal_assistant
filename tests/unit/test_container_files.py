@@ -79,6 +79,10 @@ def test_release_settings_reach_the_app_container() -> None:
         "CASE_SERVICE_TIMEOUT_S",
         "SESSION_SECRET",
         "INGEST_MAX_S",
+        "LLM_MODEL",
+        "CHAT_EXTRA_BODY",
+        "CHAT_DEADLINE_S",
+        "CHAT_MODEL_TIMEOUT_S",
     }
     assert expected <= names, f"missing in compose.yaml: {sorted(expected - names)}"
     seed = {name for name in names if name.startswith("SEED_")}

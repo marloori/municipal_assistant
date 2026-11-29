@@ -174,6 +174,17 @@ class Settings(BaseSettings):
     case_service_token: SecretStr = SecretStr("")
     case_service_timeout_s: float = Field(default=10.0, gt=0)
 
+    # Chat agent (Step 6, D-028, D-029). The model is LLM_BASE_URL / LLM_MODEL above, called
+    # through Chat Completions. The whole turn has a deadline: the acceptance runner waits
+    # 180 s and the web page 120 s, so the server always answers first.
+    chat_deadline_s: float = Field(default=100.0, gt=0)
+    chat_model_timeout_s: float = Field(default=60.0, gt=0)
+    chat_max_iterations: int = Field(default=6, ge=1, le=20)
+    # Extra JSON fields of each model request, to switch reasoning ("thinking") off. Ollama:
+    # {"reasoning_effort": "none"}; vLLM with Qwen: {"chat_template_kwargs":
+    # {"enable_thinking": false}} (to verify on the Spark); empty: send nothing.
+    chat_extra_body: str = '{"reasoning_effort": "none"}'
+
     # Web frontend served by the API (same origin, no CORS).
     frontend_dir: Path = Path("frontend/src")
 

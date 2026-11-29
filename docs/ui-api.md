@@ -34,7 +34,7 @@ This document is the contract between [frontend/src/js/api.js](../frontend/src/j
 | `GET /api/notice` | anyone | — | 200 `{version, sha256, summary_url, full_url}`: the notice in force. The URLs point to the two Markdown files under `legal/`. 503 when the app has no notice. |
 | `POST /api/notice/acknowledge` | signed in (no notice needed) | `{version, sha256}`, no other field | 204, also when repeated (recorded once per user and version, audit action `notice_acknowledge`). 409 `notice_outdated` when the version or the hash is not the one in force: the page showed an old text and reloads it. 422 for an invalid body, 503 when the store is unavailable. |
 | `POST /chat` *(contract)* | anyone | `{message}` | See "The `/chat` response" below. |
-| `POST /api/chat/reset` | anyone | — | 204. Clears the `chat_id` cookie and the server-side chat state; the page cannot clear an HttpOnly cookie itself. |
+| `POST /api/chat/reset` | anyone | — | 204. Clears the `chat_id` cookie and the server-side chat state, including a pending proposal; the page cannot clear an HttpOnly cookie itself. Built in Step 6e (D-029). |
 | `POST /documents` *(contract)* | anyone | multipart `file` | 201 `{document_id, status: "ready"}` |
 | `GET /api/documents` | signed in | — | 200 `[{document_id, title, pages, ingested_at, uploaded_by}]` |
 | `GET /api/documents/{document_id}/pdf` | helpdesk, admin | — | 200 `application/pdf`. The page opens it at `#page=N`. |

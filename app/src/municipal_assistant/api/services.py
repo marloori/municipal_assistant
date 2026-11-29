@@ -11,6 +11,14 @@ from typing import Protocol
 from psycopg_pool import ConnectionPool
 from qdrant_client import QdrantClient
 
+from municipal_assistant.agent.chat_state import ChatSessions
+from municipal_assistant.agent.confirm import ConfirmFlow
+from municipal_assistant.agent.loop import Agent
+from municipal_assistant.agent.openai_model import build_chat_model
+from municipal_assistant.agent.policy_search import PolicySearch
+from municipal_assistant.agent.prompt import PROMPT_VERSION
+from municipal_assistant.agent.proposals import ProposalStore
+from municipal_assistant.agent.tools import Toolbox
 from municipal_assistant.cases.client import CaseClient
 from municipal_assistant.config import Settings
 from municipal_assistant.db.audit import AuditLog, AuditStore
@@ -21,7 +29,7 @@ from municipal_assistant.ingestion.embeddings import DenseEmbedder, OpenAICompat
 from municipal_assistant.ingestion.index import ChunkIndex, collection_name
 from municipal_assistant.ingestion.ocr import OcrEngine, RapidOcrEngine
 from municipal_assistant.ingestion.pdf_checks import UploadLimits
-from municipal_assistant.retrieval.search import RetrievalConfig
+from municipal_assistant.retrieval.search import RetrievalConfig, Retriever
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +64,16 @@ class Services:
     # The external case service (Step 6). None: not configured; case endpoints answer 503.
     # Not part of readiness: its outage is a state the chat reports ("unavailable"), D-025.
     cases: CaseClient | None = None
+    # Chat (Step 6, D-029): the agent, the pending write proposals and the chat state.
+    # None: no chat configured; /chat answers 503.
+    agent: Agent | None = None
+    proposals: ProposalStore = field(default_factory=ProposalStore)
+    chat_sessions: ChatSessions = field(default_factory=ChatSessions)
+
+    def confirm_flow(self) -> ConfirmFlow:
+        """The deterministic confirm flow over this app's proposals and case service (D-026)."""
+        return ConfirmFlow(self.proposals, self.cases)
+
     # Models and settings in effect, written into audit records.
     model_config: dict = field(default_factory=dict)
 
@@ -125,6 +143,15 @@ def build_services(settings: Settings) -> Services:
         )
     else:
         logger.warning("CASE_SERVICE_TOKEN is not set: case lookups and writes are unavailable.")
+    retrieval = RetrievalConfig.from_settings(settings)
+    search = PolicySearch(Retriever(index, embedder, retrieval), index.exists, k=retrieval.k)
+    agent = Agent(
+        build_chat_model(settings),
+        Toolbox(search, cases),
+        max_iterations=settings.chat_max_iterations,
+        deadline_s=settings.chat_deadline_s,
+        model_timeout_s=settings.chat_model_timeout_s,
+    )
     return Services(
         ocr=RapidOcrEngine(settings.ocr_model_dir),
         embedder=embedder,
@@ -139,6 +166,7 @@ def build_services(settings: Settings) -> Services:
         database=PoolCheck(pool),
         pool=pool,
         cases=cases,
+        agent=agent,
         model_config=model_config(settings),
     )
 
@@ -150,5 +178,6 @@ def model_config(settings: Settings) -> dict:
         "llm_model": settings.llm_model,
         "chunk_max_tokens": settings.chunk_max_tokens,
         "ingest_max_s": settings.ingest_max_s,
+        "chat_prompt": PROMPT_VERSION,
         "retrieval": asdict(RetrievalConfig.from_settings(settings)),
     }

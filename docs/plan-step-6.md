@@ -30,7 +30,7 @@ New packages, so that Lorenzo's `chat/` and `llm/` stay untouched while he clean
 | **6b** ✅ (D-026) | Proposals and the confirm flow | Unit tests: `confirm` executes the exact stored proposal once; `cancel` and any other message discard it; `confirm` with nothing pending; read-back after an unknown outcome (found and not found, for cases and notes); a second `confirm` finds nothing |
 | **6c** ✅ (D-027) | `search_policies` and citations | Citations only from retrieved chunks, `page` an integer; `cannot_verify` empties the citations; an empty index gives "cannot verify" |
 | **6d** ✅ (D-028) | The tool loop with a fake model | Scripted tool calls; iteration cap; deadline; `length` gives "stopped"; text tool calls fail; arguments validated; tools by role |
-| **6e** | `POST /chat`, the cookie, reset | Contract shape; `HttpOnly` cookie; a cleared cookie starts a new chat; `confirm` and `cancel` as plain text; the UI fields of `docs/ui-api.md` |
+| **6e** ✅ (D-029) | `POST /chat`, the cookie, reset | Contract shape; `HttpOnly` cookie; a cleared cookie starts a new chat; `confirm` and `cancel` as plain text; the UI fields of `docs/ui-api.md` |
 | **7b** | UI on the real backend without the chat | Sign-in, notice and documents work with `DEFAULT_USE_MOCK = false` |
 | 6f | The real model | Wire into `ChatService` after Lorenzo's answers; Qwen3.6 on Ollama; smoke check; acceptance run |
 
@@ -54,7 +54,11 @@ New packages, so that Lorenzo's `chat/` and `llm/` stay untouched while he clean
   - A timeout after sending, a dropped connection, a 5xx other than 503, or a 201 whose body cannot be read means "outcome unknown": read back before saying anything (§2.3, rule 4).
 - **Case references** are discovered through `GET /cases`, never hardcoded. They are percent-encoded in the URL path, so a reference cannot change the path.
 
-## Resume here: 6e (`POST /chat`)
+## Done: 6e (`POST /chat`); the notes below were the plan for it
+
+**Resume at 6f:** run `/chat` with a real model (Qwen3.6 on Ollama), then the smoke check and the acceptance cases. Decide the answer format with Lorenzo (his extraction fields). Plug in his `ChatService` (history, budget, tracing) where it helps. Then 7b, the UI on the real backend.
+
+### The plan for 6e
 
 Built and committed: 6a–6d (`cases/`, `agent/`). What 6e must wire, with what is already decided:
 

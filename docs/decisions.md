@@ -1191,3 +1191,59 @@ D-022 added two findings: the model must not show a tool call written as text, a
   - **AT-07 and secrets:** unavailable said, and not called missing; no `Bearer` and no `Authorization` in anything sent to the model;
   - the tools: strict arguments, roles, records as data, proposals recorded and not written.
 - A mutation check, each fault in its own process: six faults made 2, 3, 3, 1, 1 and 6 tests fail. The faults were: `length` accepted, tool calls as text not detected, the role ignored, no "unavailable" guard, no deadline, and the proposal not recorded.
+
+## D-029 — `POST /chat`: cookie, chat state, turn order, audit, model adapter (2026-11-29, Step 6e)
+
+**Context:**
+- The contract (technical documentation §2.1): `POST /chat` takes `{"message"}` and returns `{reply, citations}`; it is unauthenticated; the chat context lives in a cookie, so that clearing it starts a new chat; `confirm` and `cancel` arrive as plain text.
+- `docs/ui-api.md` adds `proposal`, `write_result` and `case_reference`, and `POST /api/chat/reset`.
+- Lorenzo agreed on 29 Nov to Chat Completions and to the bridge to his async code living only in the endpoint.
+
+**Decision:**
+- **`api/chat.py`, `POST /chat`:**
+  - **The body** is strict: only `message`, 1–4000 characters; anything else gives 422. The endpoint is sync, so FastAPI runs it in a worker thread, like the uploads.
+  - **One turn, in order:**
+    1. **The chat:** the `chat_id` cookie selects it.
+    2. **The confirm flow** (D-026) runs first. `confirm` or `cancel` is answered by code, with `write_result` set on a save.
+    3. **Otherwise, the agent** (D-028). If a proposal was discarded, the reply starts with "The previous proposal was discarded and nothing was saved." A proposal the agent makes is stored for the chat, and shown in `proposal`.
+    4. **The history** gets the message and the reply.
+  - **The role** comes from the session (`optional_user`): a resident gets only the search, while anonymous callers and staff get all the tools.
+  - **No agent configured:** 503.
+- **`agent/chat_state.py`, `ChatSessions`:**
+  - the cookie holds a random id made by the server (`secrets.token_urlsafe(24)`). An unknown or expired value gets a new chat, so a client cannot choose a chat's id (no session fixation);
+  - the cookie is HttpOnly, SameSite=Lax, Secure when `SESSION_COOKIE_SECURE` is set, with path `/`;
+  - the history holds only texts (user and assistant), the newest 12 messages, never tool results;
+  - a chat expires after 2 hours without use, and at most 5,000 are kept, the oldest dropped first.
+- **`POST /api/chat/reset`** (anyone, idempotent) forgets the chat and its pending proposal, and deletes the cookie.
+- **Audit** (never the message or the reply):
+  - `chat`, with the agent's outcome and the case consulted;
+  - `chat_confirm`, with the confirm flow's outcome and the saved record's id as target, or `discarded`.
+
+  Each record carries the model configuration, now with the prompt version.
+- **`agent/openai_model.py`:**
+  - **`OpenAIChatModel`:** one Chat Completions call with the `openai` client. It sends `tools` with `tool_choice: "auto"` in the tools phase, and `response_format` in the answer phase.
+  - **Retries:** a dropped connection, 429 or 5xx is retried once, after 1 s. A timeout is not retried, to spare the deadline, and the SDK's own retries are off.
+  - **Errors** become `ModelError`: `timeout`, `unavailable`, or `invalid` (another 4xx).
+  - **`build_chat_model`** returns `UnavailableModel` when `LLM_MODEL` is unset or `change-me`, so the chat answers "temporarily unavailable" instead of failing at start-up.
+- **Settings**, all passed by compose:
+  - `CHAT_DEADLINE_S` (100) and `CHAT_MODEL_TIMEOUT_S` (60);
+  - `CHAT_MAX_ITERATIONS` (6);
+  - `CHAT_EXTRA_BODY`, the reasoning switch as a JSON object. The default is Ollama's `{"reasoning_effort": "none"}`; vLLM with Qwen needs `{"chat_template_kwargs": {"enable_thinking": false}}`, **to verify** on the Spark.
+- **Not done here:** Lorenzo's `ChatService` (history summaries, token budget, Phoenix tracing) is not wired yet. It goes into 6f, with the answer format he asked for.
+
+**Verification:**
+- 34 new tests (743 in all):
+  - **the chat state (7):** server-made ids, a made-up id never adopted, expiry, bounds, history, copies;
+  - **the adapter (10), against an `httpx2` mock transport:** tool calls and the finish reason; tools, format and the reasoning switch in the request; one retry, then unavailable; a 400 not retried; a timeout not retried; the unconfigured model; the switch validated;
+  - **the endpoint (17), with a scripted model and the real dummy app reached through the real `CaseClient`,** so that every write is checked in the case service:
+    - the contract shape and the cookie flags; invalid bodies; no agent; a made-up cookie;
+    - AT-05 (a new case written once on `confirm`, its reference in the reply and in the audit);
+    - AT-04 (a note written once, its `follow_up_id` in the reply);
+    - AT-06 (cancel, then nothing to confirm);
+    - AT-08 (another message discards, with the notice and the audit);
+    - a new chat or a reset losing the proposal;
+    - a resident offered only the search; an anonymous caller offered the five tools;
+    - the second turn seeing the first;
+    - the audit holding outcomes but no message text.
+- A mutation check, each fault in its own process: five faults made 6, 4, 2, 1 and 8 tests fail. The faults were: the confirm flow skipped, the proposal not stored, a client-chosen chat id adopted, no discarded notice, and no cookie.
+- **Not yet verified:** a real model behind `/chat`. That is 6f, with Qwen3.6 on Ollama, the smoke check and the acceptance run.

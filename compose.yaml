@@ -83,6 +83,11 @@ services:
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
       # Empty = the app's default (180 s per upload, D-024); the runbook says when to raise it.
       INGEST_MAX_S: ${INGEST_MAX_S:-}
+      # Chat agent (D-029). Empty = the app's defaults; CHAT_EXTRA_BODY switches reasoning off
+      # (Ollama by default; vLLM needs its own value, see docs/release-runbook.md).
+      CHAT_DEADLINE_S: ${CHAT_DEADLINE_S:-}
+      CHAT_MODEL_TIMEOUT_S: ${CHAT_MODEL_TIMEOUT_S:-}
+      CHAT_EXTRA_BODY: ${CHAT_EXTRA_BODY:-}
     extra_hosts:
       # Built into Docker Desktop; needed on Linux (the DGX Spark) to reach vLLM on the host.
       - "host.docker.internal:host-gateway"

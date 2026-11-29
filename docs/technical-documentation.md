@@ -285,6 +285,14 @@ Code: `app/src/municipal_assistant/retrieval/search.py`, shared by the evaluatio
     - a failing model endpoint.
   - **The case service:** when it was unavailable in the turn and the reply does not say so, code adds "unavailable; this does not mean the case is missing".
   - **No write path:** the agent has none. A write happens only in the confirm flow (6b).
+- **6e, `POST /chat`** (`api/chat.py`, `agent/chat_state.py`, `agent/openai_model.py`, D-029):
+  - **The contract:** `{message}` in, `{reply, citations}` out, plus the UI fields `proposal`, `write_result` and `case_reference`. The body is strict (only `message`, 1–4000 characters).
+  - **The `chat_id` cookie** is HttpOnly and SameSite=Lax. Ids are made by the server only, so an unknown or expired id starts a new chat. The chat state is in memory: the history (texts only, the newest 12 messages), 2 hours of idle time, at most 5,000 chats.
+  - **One turn, in order:** the confirm flow first; otherwise the agent, with "The previous proposal was discarded" added when a proposal was dropped. A new proposal is stored for the chat.
+  - **The role comes from the session:** a resident gets the search only; an anonymous caller gets the staff tools.
+  - **`POST /api/chat/reset`** forgets the chat and its proposal, and clears the cookie.
+  - **Audit, never the text:** `chat`, with the agent's outcome; `chat_confirm`, with the confirm flow's outcome and the saved record's id (or `discarded`).
+  - **The model:** `OpenAIChatModel`, through Chat Completions with the `openai` client. Transient failures are retried once and timeouts are not; the SDK's retries are off; `CHAT_EXTRA_BODY` switches reasoning off. With no `LLM_MODEL`, the chat answers that it is temporarily unavailable.
 
 **Existing parts** (Lorenzo, merged into `develop` on 29 Nov; documented in `app/README.md`):
 - a chat service with history and a token budget;
@@ -465,5 +473,6 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 | D-026 | Write proposals and the deterministic confirm flow, with read-back |
 | D-027 | `search_policies`, answer statuses and citations built by code |
 | D-028 | The tool loop: two phases, tools by role, strict arguments, stops |
+| D-029 | `POST /chat`: the cookie, the chat state, the turn order, the audit, the model adapter |
 
 *Sections to complete as the work progresses: 3.3 and 8 (after Step 6), 11 (after the chat wiring), 12 (acceptance results), 13 (run on the Spark), plus a final section with the go/no-go record of 4 December.*
