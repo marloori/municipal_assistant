@@ -46,6 +46,15 @@
     <div id="help-content" class="dialog-body manual"></div>
   </dialog>
 
+  <!-- The full information notice (D-023), reopened from the AI disclosure line at any time. -->
+  <dialog id="notice-dialog" class="dialog" aria-labelledby="notice-dialog-title">
+    <div class="dialog-header">
+      <h2 id="notice-dialog-title" class="panel-title">Information notice and legal references</h2>
+      <button type="button" id="notice-dialog-close" class="button button-ghost button-small">Close</button>
+    </div>
+    <div id="notice-dialog-content" class="dialog-body manual"></div>
+  </dialog>
+
   <!-- Assistant view: every role. Panels marked data-roles are shown only to those roles. -->
   <main id="view-assistant" class="workspace">
     <section class="panel chat-panel" aria-labelledby="chat-title">
@@ -68,12 +77,16 @@
         </div>
       </section>
 
+      <!-- AI disclosure, always visible while the chat is in use (AI Act Art. 50, D-023). -->
+      <p class="ai-disclosure" role="note">
+        <span id="ai-disclosure-text"><strong>AI system.</strong> Answers are drafted by a language model from the indexed policies and the case records, and can be wrong. Check the cited pages before you rely on an answer.</span>
+        <button type="button" id="notice-button" class="link-button" aria-haspopup="dialog">Information notice</button>
+      </p>
       <form id="chat-form" class="chat-form">
         <label for="chat-input" class="visually-hidden">Message</label>
         <textarea id="chat-input" rows="2" maxlength="4000" required placeholder="Describe the enquiry. Enter to send, Shift+Enter for a new line."></textarea>
         <button type="submit" id="send-button" class="button button-primary">Send</button>
       </form>
-      <p id="chat-disclaimer" class="chat-disclaimer">Answers come from the indexed policy documents and the case records. Check the sources before you rely on an answer.</p>
     </section>
 
     <aside class="side" aria-label="Context">

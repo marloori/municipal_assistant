@@ -5,8 +5,10 @@ Run (development):
 
 Contract endpoints are unauthenticated, as the Delivery Pack requires (CLAUDE.md
 section 2.1); they read the session only to record who acted. The UI endpoints
-check roles on the server (api/auth.py, api/admin.py). Every response carries
-an X-Request-ID, which is also the request id of its audit records.
+check roles on the server (api/auth.py, api/admin.py), and require the
+information notice to be acknowledged first (api/notice.py, D-023). Every
+response carries an X-Request-ID, which is also the request id of its audit
+records.
 """
 
 import logging
@@ -27,6 +29,7 @@ from pydantic import BaseModel
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
 from municipal_assistant.api import admin, auth
+from municipal_assistant.api import notice as notice_api
 from municipal_assistant.api.auth import (
     AuthConfig,
     optional_user,
@@ -34,6 +37,7 @@ from municipal_assistant.api.auth import (
     require_roles,
     require_user,
 )
+from municipal_assistant.api.notice import Notice, load_notice
 from municipal_assistant.api.services import Services, build_services
 from municipal_assistant.api.sessions import LoginThrottle, SessionSigner
 from municipal_assistant.config import Settings, get_settings
@@ -73,12 +77,22 @@ class DocumentSummary(BaseModel):
     uploaded_by: str
 
 
-def create_app(services: Services | None = None, settings: Settings | None = None) -> FastAPI:
+def create_app(
+    services: Services | None = None,
+    settings: Settings | None = None,
+    notice: Notice | None = None,
+) -> FastAPI:
     """Build the app; tests pass ready-made services, production builds them at start-up.
+
+    Args:
+        notice: The information notice in force. By default it is read from
+            the frontend folder (`load_notice`); tests may pass their own.
 
     Raises:
         ValueError: SESSION_SECRET is missing or shorter than 32 characters
             (fail closed: no app with forgeable sessions).
+        FileNotFoundError: the frontend folder exists but a notice file is
+            missing (fail closed: no UI without its notice).
     """
     settings = settings or get_settings()
     auth_config = AuthConfig(
@@ -99,6 +113,7 @@ def create_app(services: Services | None = None, settings: Settings | None = Non
     app = FastAPI(title="Latentia front-desk assistant", lifespan=lifespan)
     app.state.services = services
     app.state.auth = auth_config
+    app.state.notice = notice if notice is not None else load_notice(Path(settings.frontend_dir))
 
     @app.middleware("http")
     async def request_context(
@@ -113,6 +128,7 @@ def create_app(services: Services | None = None, settings: Settings | None = Non
 
     app.include_router(auth.router)
     app.include_router(admin.router)
+    app.include_router(notice_api.router)
 
     def get_services(request: Request) -> Services:
         return request.app.state.services

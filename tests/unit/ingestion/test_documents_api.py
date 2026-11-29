@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from municipal_assistant.api.app import create_app
 from municipal_assistant.api.services import Services
 from municipal_assistant.config import Settings
-from municipal_assistant.db.memory import InMemoryAuditLog, InMemoryUserStore
+from municipal_assistant.db.memory import InMemoryAuditLog, InMemoryNoticeStore, InMemoryUserStore
 from municipal_assistant.ingestion.index import ChunkIndex
 from municipal_assistant.ingestion.pdf_checks import UploadLimits
 from pydantic import SecretStr
@@ -49,6 +49,7 @@ def make_client(
         limits=UploadLimits(max_bytes=max_bytes),
         users=users,
         audit=InMemoryAuditLog(),
+        notices=InMemoryNoticeStore(users),
     )
     settings = Settings(
         _env_file=None, frontend_dir=Path("frontend/src"), session_secret=SecretStr("s" * 40)
@@ -56,9 +57,14 @@ def make_client(
     return TestClient(create_app(services=services, settings=settings))
 
 
-def sign_in(client: TestClient, username: str = "helpdesk") -> TestClient:
+def sign_in(client: TestClient, username: str = "helpdesk", acknowledge: bool = True) -> TestClient:
+    """Sign in and, by default, acknowledge the real notice served from frontend/src."""
     response = client.post("/api/auth/login", json={"username": username, "password": PASSWORD})
     assert response.status_code == 200
+    if acknowledge:
+        notice = client.get("/api/notice").json()
+        body = {"version": notice["version"], "sha256": notice["sha256"]}
+        assert client.post("/api/notice/acknowledge", json=body).status_code == 204
     return client
 
 
@@ -178,3 +184,11 @@ def test_uploads_are_audited_with_their_actor(tmp_path):
         ("helpdesk", "duplicate", document_id),
         ("api", "ready", document_id),
     ]
+
+
+def test_contract_endpoints_never_ask_for_the_notice(tmp_path):
+    """The acceptance tests call /health and /documents without the UI's notice (D-023)."""
+    client = sign_in(make_client(tmp_path), acknowledge=False)
+    assert client.get("/api/documents").json() == {"detail": "notice_required"}
+    assert client.get("/health").status_code == 200
+    assert upload(client, policy_pdf()).status_code == 201

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 
 import { ApiError } from "../src/js/errors.js";
-import { createMockApi, createMockState, mockChatTurn } from "../src/js/mock.js";
+import { MOCK_NOTICE, createMockApi, createMockState, mockChatTurn } from "../src/js/mock.js";
 
 const FIXED_ID = "00000000-0000-4000-8000-000000000001";
 const deps = { newId: () => FIXED_ID, now: () => new Date("2026-11-26T09:00:00Z") };
@@ -110,12 +110,19 @@ describe("answers", () => {
   });
 });
 
-describe("mock API sessions and roles", () => {
-  function memoryStorage() {
-    const values = new Map();
-    return { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, String(value)) };
-  }
+function memoryStorage() {
+  const values = new Map();
+  return { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, String(value)) };
+}
 
+/** Sign in and acknowledge the notice, as the notice page does. */
+async function signIn(api, username, password) {
+  const user = await api.login(username, password);
+  await api.acknowledgeNotice(MOCK_NOTICE.version, MOCK_NOTICE.sha256);
+  return user;
+}
+
+describe("mock API sessions and roles", () => {
   it("rejects a wrong password with 401 and the generic message", async () => {
     const api = createMockApi(memoryStorage(), { latencyMs: 0, deps });
     await assert.rejects(api.login("helpdesk", "wrong"), (error) => {
@@ -128,19 +135,23 @@ describe("mock API sessions and roles", () => {
 
   it("returns the stored role after sign-in", async () => {
     const api = createMockApi(memoryStorage(), { latencyMs: 0, deps });
-    await api.login("helpdesk", "helpdesk");
-    assert.deepEqual(await api.me(), { username: "helpdesk", role: "helpdesk" });
+    await signIn(api, "helpdesk", "helpdesk");
+    assert.deepEqual(await api.me(), {
+      username: "helpdesk",
+      role: "helpdesk",
+      notice: { version: "v1", acknowledged: true },
+    });
   });
 
   it("refuses admin endpoints to help-desk staff with 403", async () => {
     const api = createMockApi(memoryStorage(), { latencyMs: 0, deps });
-    await api.login("helpdesk", "helpdesk");
-    await assert.rejects(api.listUsers(), (error) => error.status === 403);
+    await signIn(api, "helpdesk", "helpdesk");
+    await assert.rejects(api.listUsers(), (error) => error.status === 403 && error.message !== "notice_required");
   });
 
   it("reports the simulated outage as 503, not 404", async () => {
     const api = createMockApi(memoryStorage(), { latencyMs: 0, deps });
-    await api.login("helpdesk", "helpdesk");
+    await signIn(api, "helpdesk", "helpdesk");
     await assert.rejects(api.getCase("HOU-0503"), (error) => error.status === 503);
     await assert.rejects(api.getCase("HOU-9999"), (error) => error.status === 404);
   });
@@ -153,12 +164,70 @@ describe("mock API sessions and roles", () => {
 
   it("lets an admin create a user who can then sign in", async () => {
     const api = createMockApi(memoryStorage(), { latencyMs: 0, deps });
-    await api.login("admin", "admin");
+    await signIn(api, "admin", "admin");
     await api.createUser({ username: "100002", password: "resident2", role: "citizen" });
     await assert.rejects(api.createUser({ username: "100002", password: "resident2", role: "citizen" }), (error) => {
       return error.status === 409;
     });
     await api.logout();
     assert.equal((await api.login("100002", "resident2")).role, "citizen");
+  });
+});
+
+describe("mock API information notice", () => {
+  const isNoticeRequired = (error) => error.status === 403 && error.message === "notice_required";
+
+  it("reports the notice as not acknowledged at the first sign-in", async () => {
+    const api = createMockApi(memoryStorage(), { latencyMs: 0, deps });
+    const user = await api.login("helpdesk", "helpdesk");
+    assert.deepEqual(user.notice, { version: "v1", acknowledged: false });
+    assert.deepEqual(await api.getNotice(), { ...MOCK_NOTICE });
+  });
+
+  it("closes the UI-only endpoints until the notice is acknowledged", async () => {
+    const api = createMockApi(memoryStorage(), { latencyMs: 0, deps });
+    await api.login("admin", "admin");
+    await assert.rejects(api.listDocuments(), isNoticeRequired);
+    await assert.rejects(api.listUsers(), isNoticeRequired);
+    await assert.rejects(api.getCase("HOU-1042"), isNoticeRequired);
+    await api.acknowledgeNotice(MOCK_NOTICE.version, MOCK_NOTICE.sha256);
+    assert.equal((await api.listDocuments()).length, 12);
+    assert.equal((await api.me()).notice.acknowledged, true);
+  });
+
+  it("keeps the contract endpoints open without the acknowledgement", async () => {
+    const api = createMockApi(memoryStorage(), { latencyMs: 0, deps });
+    await api.login("helpdesk", "helpdesk");
+    const reply = await api.sendChat("Who is responsible for the water supply?");
+    assert.ok(reply.citations.length > 0);
+    const upload = await api.uploadPolicy({ name: "New policy.pdf" });
+    assert.equal(upload.status, "ready");
+  });
+
+  it("refuses an outdated notice with 409 and records nothing", async () => {
+    const api = createMockApi(memoryStorage(), { latencyMs: 0, deps });
+    await api.login("helpdesk", "helpdesk");
+    await assert.rejects(api.acknowledgeNotice("v0", MOCK_NOTICE.sha256), (error) => error.status === 409);
+    await assert.rejects(api.acknowledgeNotice("v1", "f".repeat(64)), (error) => error.message === "notice_outdated");
+    assert.equal((await api.me()).notice.acknowledged, false);
+  });
+
+  it("asks for a session, and remembers the acknowledgement per user", async () => {
+    const api = createMockApi(memoryStorage(), { latencyMs: 0, deps });
+    await assert.rejects(api.acknowledgeNotice(MOCK_NOTICE.version, MOCK_NOTICE.sha256), (e) => e.status === 401);
+    await signIn(api, "helpdesk", "helpdesk");
+    await api.logout();
+    assert.equal((await api.login("helpdesk", "helpdesk")).notice.acknowledged, true);
+    await api.logout();
+    assert.equal((await api.login("admin", "admin")).notice.acknowledged, false);
+  });
+
+  it("upgrades a mock state saved before the notice existed", async () => {
+    const storage = memoryStorage();
+    const { noticeAcks, ...oldState } = createMockState();
+    storage.setItem("latentia.mock.v1", JSON.stringify(oldState));
+    const api = createMockApi(storage, { latencyMs: 0, deps });
+    assert.equal((await api.login("helpdesk", "helpdesk")).notice.acknowledged, false);
+    assert.deepEqual(noticeAcks, {});
   });
 });

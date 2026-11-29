@@ -7,15 +7,19 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from municipal_assistant.api.app import create_app
+from municipal_assistant.api.notice import Notice
 from municipal_assistant.api.services import Services
 from municipal_assistant.config import Settings
-from municipal_assistant.db.memory import InMemoryAuditLog, InMemoryUserStore
+from municipal_assistant.db.memory import InMemoryAuditLog, InMemoryNoticeStore, InMemoryUserStore
 from municipal_assistant.ingestion.index import ChunkIndex
 from pydantic import SecretStr
 from qdrant_client import QdrantClient
 
 PASSWORD = "correct horse"
 NOT_RECOGNISED = "Username or password not recognised."
+# The notice is tested in test_notice_api.py; here every seeded user has already acknowledged it.
+TEST_NOTICE = Notice("v1", "a" * 64, "legal/ai-notice-v1.md", "legal/ai-notice-v1-full.md")
+ACKNOWLEDGED = {"version": "v1", "acknowledged": True}
 
 
 class FakeEmbedder:
@@ -48,8 +52,17 @@ def stores() -> tuple[InMemoryUserStore, InMemoryAuditLog]:
     return users, InMemoryAuditLog()
 
 
+def acknowledged_by_everyone(users: InMemoryUserStore) -> InMemoryNoticeStore:
+    """A notice store in which every existing user has acknowledged TEST_NOTICE."""
+    notices = InMemoryNoticeStore(users)
+    for user in users.list_users():
+        notices.acknowledge(user.username, TEST_NOTICE.version, TEST_NOTICE.sha256)
+    return notices
+
+
 def make_client(tmp_path, stores, **service_changes) -> TestClient:
     users, audit = stores
+    service_changes.setdefault("notices", acknowledged_by_everyone(users))
     services = Services(
         ocr=None,
         embedder=FakeEmbedder(),
@@ -59,7 +72,7 @@ def make_client(tmp_path, stores, **service_changes) -> TestClient:
         audit=audit,
         **service_changes,
     )
-    return TestClient(create_app(services=services, settings=settings()))
+    return TestClient(create_app(services=services, settings=settings(), notice=TEST_NOTICE))
 
 
 @pytest.fixture
@@ -74,12 +87,13 @@ def login(client: TestClient, username: str, password: str = PASSWORD):
 def test_login_sets_a_strict_http_only_cookie_and_me_returns_the_user(client):
     response = login(client, "  HelpDesk ")
     assert response.status_code == 200
-    assert response.json() == {"username": "helpdesk", "role": "helpdesk"}
+    expected = {"username": "helpdesk", "role": "helpdesk", "notice": ACKNOWLEDGED}
+    assert response.json() == expected
     [cookie] = [c for c in response.headers.get_list("set-cookie") if c.startswith("session=")]
     for attribute in ("HttpOnly", "SameSite=strict", "Path=/", "Max-Age=28800"):
         assert attribute.lower() in cookie.lower(), attribute
     assert "secure" not in cookie.lower()  # plain HTTP in development (session_cookie_secure)
-    assert client.get("/api/auth/me").json() == {"username": "helpdesk", "role": "helpdesk"}
+    assert client.get("/api/auth/me").json() == expected
 
 
 def test_every_failed_login_gets_the_same_answer(client, stores):

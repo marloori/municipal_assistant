@@ -1,6 +1,7 @@
 -- Latentia municipal assistant: PostgreSQL schema (Step 4, D-017).
 --
--- PostgreSQL holds only users, roles and the audit log (CLAUDE.md section 3).
+-- PostgreSQL holds only users, roles, the audit log (CLAUDE.md section 3) and
+-- the acknowledgements of the information notice (D-023).
 -- Case records live in the case service; document content lives in Qdrant.
 --
 -- The file is idempotent and never names a schema, so it can be applied to the
@@ -56,3 +57,35 @@ CREATE OR REPLACE TRIGGER audit_log_no_update_or_delete
 CREATE OR REPLACE TRIGGER audit_log_no_truncate
     BEFORE TRUNCATE ON audit_log
     FOR EACH STATEMENT EXECUTE FUNCTION audit_log_is_append_only();
+
+-- Acknowledgements of the AI and data-protection notice (D-023). One row per
+-- user and notice version: it proves which text (its SHA-256) the user read,
+-- and when. No IP address or user agent (data minimisation, GDPR Art. 5(1)(c));
+-- the audit log links the event to its request id. Users are deactivated,
+-- never deleted, so the foreign key has no ON DELETE action.
+CREATE TABLE IF NOT EXISTS notice_acknowledgements (
+    id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id         bigint NOT NULL REFERENCES users (id),
+    notice_version  text NOT NULL CHECK (notice_version ~ '^v[1-9][0-9]{0,3}$'),
+    notice_sha256   text NOT NULL CHECK (notice_sha256 ~ '^[0-9a-f]{64}$'),
+    acknowledged_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (user_id, notice_version)
+);
+
+-- Append-only, like the audit log. A separate function names the right table
+-- in its message. Deleting rows after the retention period will need a
+-- maintenance procedure run by the table owner (to define with the retention).
+CREATE OR REPLACE FUNCTION notice_acknowledgements_is_append_only() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'notice_acknowledgements is append-only: % is not allowed', TG_OP;
+END;
+$$;
+
+CREATE OR REPLACE TRIGGER notice_acknowledgements_no_update_or_delete
+    BEFORE UPDATE OR DELETE ON notice_acknowledgements
+    FOR EACH ROW EXECUTE FUNCTION notice_acknowledgements_is_append_only();
+
+CREATE OR REPLACE TRIGGER notice_acknowledgements_no_truncate
+    BEFORE TRUNCATE ON notice_acknowledgements
+    FOR EACH STATEMENT EXECUTE FUNCTION notice_acknowledgements_is_append_only();

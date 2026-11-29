@@ -33,3 +33,25 @@ export function el(tag, attributes = {}, ...children) {
 export function clear(node) {
   node.replaceChildren();
 }
+
+/**
+ * Open a native <dialog> as a modal and give focus back to its opener on close.
+ *
+ * The browser keeps focus inside the dialog and closes it with Esc. Focus is
+ * returned explicitly as well, because not every browser restores it
+ * (accessibility: keyboard users must not lose their place).
+ *
+ * @param {HTMLDialogElement} dialog
+ */
+export function openDialog(dialog) {
+  if (dialog.open) return;
+  const opener = document.activeElement;
+  dialog.addEventListener(
+    "close",
+    () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    },
+    { once: true },
+  );
+  dialog.showModal();
+}

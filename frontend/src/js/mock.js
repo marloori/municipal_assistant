@@ -9,6 +9,9 @@
  *
  * The demo accounts exist only here. Real accounts live in PostgreSQL with
  * argon2 hashes and are seeded from .env.
+ *
+ * Like the backend, it asks every user to acknowledge the information notice
+ * before the UI-only endpoints answer (D-023); the contract endpoints never ask.
  */
 import { ApiError } from "./errors.js";
 
@@ -23,6 +26,14 @@ const SEED_TIME = "2026-11-25T09:00:00Z";
 const STORAGE_KEY = "latentia.mock.v1";
 const MAX_REPORT = 2000;
 const MAX_AUDIT_ENTRIES = 500;
+
+// The real texts; the hash is a placeholder, because the mock only echoes it back.
+export const MOCK_NOTICE = Object.freeze({
+  version: "v1",
+  sha256: "0".repeat(64),
+  summary_url: "legal/ai-notice-v1.md",
+  full_url: "legal/ai-notice-v1-full.md",
+});
 
 // The 12 corpus PDFs, so citations show real titles: [document_id, title, pages].
 const SEED_DOCUMENTS = [
@@ -130,6 +141,8 @@ export function createMockState() {
     chat: { pending: null, lastCaseReference: null },
     nextCaseNumber: 1045,
     session: null,
+    // username -> notice version acknowledged
+    noticeAcks: {},
   };
 }
 
@@ -294,7 +307,8 @@ export function mockChatTurn(state, rawMessage, role, deps = defaultDeps) {
 function loadState(storage) {
   try {
     const raw = storage?.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    // States saved before the notice existed have no acknowledgements yet.
+    if (raw) return { noticeAcks: {}, ...JSON.parse(raw) };
   } catch (error) {
     console.warn("Mock backend: stored state unreadable, starting fresh.", error);
   }
@@ -325,8 +339,19 @@ export function createMockApi(storage, { latencyMs = 350, deps = defaultDeps } =
   const persist = () => saveState(storage, state);
   const pause = (factor = 1) => new Promise((resolve) => setTimeout(resolve, latencyMs * factor));
 
-  function requireSession(...roles) {
+  function requireSession() {
     if (!state.session) throw new ApiError(401, "Not signed in.");
+  }
+
+  function noticeState() {
+    const acknowledged = state.noticeAcks[state.session.username] === MOCK_NOTICE.version;
+    return { version: MOCK_NOTICE.version, acknowledged };
+  }
+
+  // The UI-only endpoints, in the backend's order: 401, then notice_required, then the role.
+  function requireUser(...roles) {
+    requireSession();
+    if (!noticeState().acknowledged) throw new ApiError(403, "notice_required");
     if (roles.length > 0 && !roles.includes(state.session.role)) throw new ApiError(403, "Not allowed for your role.");
   }
 
@@ -356,7 +381,7 @@ export function createMockApi(storage, { latencyMs = 350, deps = defaultDeps } =
       state.chat = { pending: null, lastCaseReference: null };
       audit("login", user.username);
       persist();
-      return { ...state.session };
+      return { ...state.session, notice: noticeState() };
     },
 
     async logout() {
@@ -371,7 +396,27 @@ export function createMockApi(storage, { latencyMs = 350, deps = defaultDeps } =
     async me() {
       await pause(0.3);
       requireSession();
-      return { ...state.session };
+      return { ...state.session, notice: noticeState() };
+    },
+
+    async getNotice() {
+      await pause(0.3);
+      return { ...MOCK_NOTICE };
+    },
+
+    async acknowledgeNotice(version, sha256) {
+      await pause(0.5);
+      requireSession();
+      if (version !== MOCK_NOTICE.version || sha256 !== MOCK_NOTICE.sha256) {
+        audit("notice_acknowledge", String(version), "denied:outdated");
+        persist();
+        throw new ApiError(409, "notice_outdated");
+      }
+      const repeated = noticeState().acknowledged;
+      state.noticeAcks[state.session.username] = version;
+      audit("notice_acknowledge", version, repeated ? "duplicate" : "ok");
+      persist();
+      return null;
     },
 
     async sendChat(message) {
@@ -393,7 +438,7 @@ export function createMockApi(storage, { latencyMs = 350, deps = defaultDeps } =
 
     async listDocuments() {
       await pause(0.5);
-      requireSession();
+      requireUser();
       return structuredClone(state.documents);
     },
 
@@ -419,7 +464,7 @@ export function createMockApi(storage, { latencyMs = 350, deps = defaultDeps } =
 
     async getCase(reference) {
       await pause(0.8);
-      requireSession("helpdesk", "admin");
+      requireUser("helpdesk", "admin");
       if (OUTAGE_REFERENCE.test(reference)) {
         throw new ApiError(503, "The case service is unavailable. This does not mean the case is missing.");
       }
@@ -430,7 +475,7 @@ export function createMockApi(storage, { latencyMs = 350, deps = defaultDeps } =
 
     async explainLetter(file) {
       await pause(3);
-      requireSession("citizen");
+      requireUser("citizen");
       if (!file?.name?.toLowerCase().endsWith(".pdf")) throw new ApiError(422, "Only PDF files are accepted.");
       audit("explain_letter", "in-memory document");
       persist();
@@ -441,13 +486,13 @@ export function createMockApi(storage, { latencyMs = 350, deps = defaultDeps } =
 
     async listUsers() {
       await pause(0.5);
-      requireSession("admin");
+      requireUser("admin");
       return structuredClone(state.users);
     },
 
     async createUser({ username, password, role }) {
       await pause();
-      requireSession("admin");
+      requireUser("admin");
       const name = String(username ?? "").trim();
       if (!/^[A-Za-z0-9._-]{3,64}$/.test(name)) {
         throw new ApiError(422, "Username: 3 to 64 letters, digits, dots, dashes or underscores.");
@@ -467,7 +512,7 @@ export function createMockApi(storage, { latencyMs = 350, deps = defaultDeps } =
 
     async listAudit() {
       await pause(0.5);
-      requireSession("admin");
+      requireUser("admin");
       return structuredClone(state.audit.slice(0, 100));
     },
   };

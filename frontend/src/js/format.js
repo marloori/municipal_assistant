@@ -167,3 +167,27 @@ export function validatePdfFile(file, maxBytes) {
   if (file.size > maxBytes) return `The file is larger than ${Math.round(maxBytes / (1024 * 1024))} MB.`;
   return null;
 }
+
+// ---------- AI disclosure (AI Act Art. 50, D-023) ----------
+
+/** The label on every assistant message: it is machine-drafted and must be checked. */
+export const AI_MESSAGE_LABEL = "AI-generated · check the cited pages";
+
+/**
+ * The permanent line above the message box: the user is talking to an AI system.
+ *
+ * @param {string} role - "citizen", "helpdesk" or "admin".
+ * @returns {{lead: string, text: string}} `lead` is shown in bold.
+ */
+export function aiDisclosure(role) {
+  if (role === "citizen") {
+    return {
+      lead: "AI system.",
+      text: "Answers are drafted by a language model from the published policies and can be wrong. Check the cited pages; for your own case, contact the front desk.",
+    };
+  }
+  return {
+    lead: "AI system.",
+    text: "Answers are drafted by a language model from the indexed policies and the case records, and can be wrong. Check the cited pages before you rely on an answer.",
+  };
+}

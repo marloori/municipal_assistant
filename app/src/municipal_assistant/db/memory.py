@@ -1,9 +1,9 @@
-"""In-memory user and audit stores with the same contract as the PostgreSQL ones.
+"""In-memory user, audit and notice stores with the same contract as the PostgreSQL ones.
 
 They back the API unit tests, which must not need the Docker stack, and are
 shared by test packages in different folders, which is why they live here
 rather than in a test helper. The running application always uses PostgreSQL
-(`db/users.py`, `db/audit.py`); the behaviour these classes imitate is
+(`db/users.py`, `db/audit.py`, `db/notices.py`); the behaviour these classes imitate is
 verified against PostgreSQL by tests/integration/test_postgres_store.py.
 """
 
@@ -14,6 +14,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 
 from municipal_assistant.db.audit import MAX_FIELD_LENGTH, MAX_LIMIT, AuditEntry
+from municipal_assistant.db.notices import UnknownUser, validate_notice
 from municipal_assistant.db.users import (
     AuthResult,
     User,
@@ -120,3 +121,36 @@ class InMemoryAuditLog:
     def recent(self, limit: int = 100) -> list[AuditEntry]:
         limit = min(max(limit, 1), MAX_LIMIT)
         return list(reversed(self.entries))[:limit]
+
+
+class InMemoryNoticeStore:
+    """Acknowledgements keyed by (username, version); the first one is kept.
+
+    Args:
+        users: The user store, to refuse acknowledgements for unknown users as
+            the PostgreSQL foreign key does. None accepts any username.
+    """
+
+    def __init__(self, users: InMemoryUserStore | None = None) -> None:
+        self._users = users
+        self.rows: dict[tuple[str, str], tuple[str, datetime]] = {}
+        self._lock = threading.Lock()
+        self.fail_with: Exception | None = None
+
+    def has_acknowledged(self, username: str, version: str) -> bool:
+        if self.fail_with is not None:
+            raise self.fail_with
+        return (normalise_username(username), version) in self.rows
+
+    def acknowledge(self, username: str, version: str, sha256: str) -> bool:
+        if self.fail_with is not None:
+            raise self.fail_with
+        validate_notice(version, sha256)
+        name = normalise_username(username)
+        if self._users is not None and self._users.get(name) is None:
+            raise UnknownUser(name)
+        with self._lock:
+            if (name, version) in self.rows:
+                return False
+            self.rows[(name, version)] = (sha256, datetime.now(UTC))
+        return True

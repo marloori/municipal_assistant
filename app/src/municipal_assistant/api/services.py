@@ -14,6 +14,7 @@ from qdrant_client import QdrantClient
 from municipal_assistant.config import Settings
 from municipal_assistant.db.audit import AuditLog, AuditStore
 from municipal_assistant.db.connection import PoolCheck, create_pool
+from municipal_assistant.db.notices import NoticeRepository, NoticeStore
 from municipal_assistant.db.users import UserRepository, UserStore
 from municipal_assistant.ingestion.embeddings import DenseEmbedder, OpenAICompatibleEmbedder
 from municipal_assistant.ingestion.index import ChunkIndex, collection_name
@@ -44,6 +45,9 @@ class Services:
     # answers 503, protected endpoints 401, and the contract endpoints still work.
     users: UserStore | None = None
     audit: AuditStore | None = None
+    # Acknowledgements of the information notice (D-023). None: the UI-only
+    # endpoints answer 503; the contract endpoints do not need it.
+    notices: NoticeStore | None = None
     database: Checkable | None = None
     pool: ConnectionPool | None = None
     # Models and settings in effect, written into audit records.
@@ -114,6 +118,7 @@ def build_services(settings: Settings) -> Services:
         overlap_share=settings.chunk_overlap_share,
         users=UserRepository(pool),
         audit=AuditLog(pool),
+        notices=NoticeRepository(pool),
         database=PoolCheck(pool),
         pool=pool,
         model_config=model_config(settings),

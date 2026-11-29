@@ -2,6 +2,12 @@
 
 This service answers questions about council services using the council's published policy documents.
 
+## An AI system
+
+The answers are drafted by an artificial-intelligence system (a language model). They can be wrong: check the cited pages, and ask the front desk before you rely on an answer for something that matters to you. The assistant decides nothing about you.
+
+The **Information notice** link above the message box explains how your data are used. You can always use the front desk or the phone line instead.
+
 ## Asking a question
 
 1. Type your question in the chat and press Enter.

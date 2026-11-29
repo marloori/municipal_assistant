@@ -718,3 +718,50 @@ These are orders of magnitude, not measurements. Real speed is lower: attention,
 - **Fallback, decided now and not on the day:** a smaller dense instruct model with a vLLM tool parser, chosen from the vLLM recipes and tested on the same cases.
 
 **Decision needed:** both owners agree on the model on Mon 30 Nov at the latest, and the runbook is updated with the exact command.
+
+## D-023 — AI notice and acknowledgement in the web UI (2026-11-29)
+
+**Context:**
+- AI Act Art. 50(1) and 50(5): people who interact with an AI system are told so, clearly and at the first interaction at the latest, in an accessible form. It applies from 2 Aug 2026 (Art. 113). The Digital Omnibus on AI, Regulation (EU) 2026/1744 (in force since 27 Jul 2026), did not move it: it delays Annex III high-risk duties to 2 Dec 2027, and gives Art. 50(2) marking a grace period.
+- GDPR Art. 12–13: the information must be concise, transparent and in plain language.
+- Plan: `docs/plan-ai-notice.md`. Its section 2 was confirmed by the owner on 29 Nov, with the changes listed below.
+- Jurisdiction: EU and Italian law (Latentia is fictional; decided with the owner).
+- Article numbers checked against `context/AI_act.pdf` (OJ L, 12.7.2024, Italian text): Art. 4, 6(3)–(4), 27, 50(1) and 50(5), 113, Annex III point 5(a).
+
+**Decision:**
+
+| Topic | Choice |
+| --- | --- |
+| Nature | An **acknowledgement**, not a consent: the basis is the public task (GDPR Art. 6(1)(e); Recital 43). The box reads "I have read and understood the information notice". |
+| When | At the first sign-in, and again for every new version. There is no self-registration. |
+| Who | Everyone gets only "I have read it". The residents' "Decline" (log out, show the desk and phone) is **deferred to P1**, with the citizen features (owner, 29 Nov). |
+| Texts | Two Markdown files per version in `frontend/src/legal/`: the short notice (screen) and the full notice with the legal references (dialog). They reuse the guide renderer (D-006), which now also renders `https` links. Each file says it is a draft for the legal office. |
+| Version | An integer label, `v1`, `v2`... (owner). `NOTICE_VERSION` in `api/notice.py`. The files of a published version never change; a unit test pins their SHA-256. |
+| Hash | SHA-256 of summary, NUL byte, full text, with LF line endings. It is stored with each acknowledgement, so the text a user saw can be proven. |
+| Storage | `notice_acknowledgements` in PostgreSQL: user, version, hash, time. Unique per user and version, append-only (triggers). No IP address or user agent (GDPR Art. 5(1)(c)). Audit action `notice_acknowledge` (`ok`, `duplicate`, `denied:outdated`). |
+| Gate | `require_user`, the default dependency of every UI-only endpoint, now also requires the acknowledgement: 403 `notice_required` until then. `require_signed_in` skips the check and is used only by `/api/auth/me` and `/api/notice/acknowledge`. A behavioural test calls every `/api/*` route in the OpenAPI schema, so a new UI endpoint is gated by default. |
+| Fail closed | No notice (no frontend folder) or no store: the UI-only endpoints answer 503. A frontend folder without the notice files stops the app at start-up. |
+| Contract | `/health`, `POST /documents` and `POST /chat` never ask for it: the tests call them without signing in (CLAUDE.md §2.1). Tested. |
+| During use | A permanent line above the message box ("AI system. Answers are drafted by a language model ... can be wrong. Check the cited pages") with a link that reopens the full notice, and an "AI-generated · check the cited pages" label on every assistant message (Art. 50(1); against automation bias, RAI 1 and RAI 3). |
+| Retention | Example periods in the draft, marked "proposal" (owner): audit log 12 months; acknowledgements for the life of the account plus 12 months; accounts deleted after 12 months without use. |
+| Accessibility | Native `<dialog>`: focus moves in, Esc and a close button close it, focus returns to the opener (Directive (EU) 2016/2102; Italian Law 4/2004). |
+
+**Rejected alternatives:**
+- A consent checkbox: wrong legal basis for a public authority, and it would suggest that the service works without it.
+- The notice as an HTML file in the dialog: it would need `innerHTML` or an iframe. Markdown with the text-only renderer keeps the XSS rule of D-005.
+- Remembering the acknowledgement in a cookie or `localStorage`: it would prove nothing, and a cookie that is not strictly necessary would need consent (ePrivacy Art. 5(3)).
+- Opt-in gating (a new `require_notice` added endpoint by endpoint): one forgotten endpoint would bypass it.
+
+**Verification (29 Nov):**
+- 26 new Python tests (455 in total): 22 for the notice API, 1 for the contract endpoints on the documents API, 2 PostgreSQL integration tests, and 1 test that the app image contains the notice texts;
+- 20 new frontend tests (68 in total): links in the renderer, the mock's notice, the notice helpers, the AI labels;
+- the browser check `frontend/tests/browser/notice-flow.browser.mjs`: 22/22 checks on the mock and 19/19 on the real backend. On the real backend, exactly one row was stored with the served hash, with one audit event, and an admin without the acknowledgement got 403 `notice_required` while `/health` answered 200.
+
+**Open, for the legal office:**
+- the final text;
+- the controller and Data Protection Officer contacts;
+- the retention periods;
+- whether the assistant falls outside Annex III point 5(a) (Art. 6(3) assessment, documented under Art. 6(4));
+- Law 300/1970 Art. 4 for the staff audit log.
+
+**For Lorenzo:** one new table, and one `include_router` line in `api/app.py`. The Streamlit back-office (Step 9b) signs in as an admin, so it must acknowledge the notice once per version or handle `notice_required`.

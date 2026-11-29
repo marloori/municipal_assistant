@@ -1,4 +1,4 @@
-// Tests for the user-guide Markdown parser. Run: node --test frontend/tests/
+// Tests for the Markdown parser of the user guides and the notice. Run: node --test frontend/tests/
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
@@ -25,6 +25,27 @@ describe("parseInline", () => {
 
   it("keeps HTML as literal text (it is never interpreted)", () => {
     assert.deepEqual(parseInline("<img src=x onerror=alert(1)>"), [text("<img src=x onerror=alert(1)>")]);
+  });
+
+  it("recognises https links", () => {
+    assert.deepEqual(parseInline("See [EUR-Lex](https://eur-lex.europa.eu/eli/reg/2024/1689/oj)."), [
+      text("See "),
+      { type: "link", text: "EUR-Lex", href: "https://eur-lex.europa.eu/eli/reg/2024/1689/oj" },
+      text("."),
+    ]);
+  });
+
+  it("keeps any other link target as plain text", () => {
+    for (const target of ["javascript:alert(1)", "data:text/html,x", "http://example.org", "/api/admin/users", "JAVASCRIPT:x"]) {
+      const source = `[click](${target})`;
+      const tokens = parseInline(source);
+      assert.ok(tokens.every((token) => token.type === "text"), target);
+      assert.equal(tokens.map((token) => token.text).join(""), source);
+    }
+  });
+
+  it("does not mistake legal references for links", () => {
+    assert.deepEqual(parseInline("GDPR Art. 6(1)(e) and Art. 50(5)"), [text("GDPR Art. 6(1)(e) and Art. 50(5)")]);
   });
 });
 
@@ -79,6 +100,19 @@ describe("parseMarkdown", () => {
       const headings = parseMarkdown(source).filter((block) => block.type === "heading");
       assert.equal(headings[0].level, 1, `${name}: first heading must be the title`);
       assert.ok(headings.length >= 3, `${name}: expected several sections`);
+    }
+  });
+
+  it("parses the notice texts, whose links all point to https sites", () => {
+    for (const name of ["ai-notice-v1", "ai-notice-v1-full"]) {
+      const source = readFileSync(new URL(`../src/legal/${name}.md`, import.meta.url), "utf8");
+      const blocks = parseMarkdown(source);
+      assert.equal(blocks[0].type, "heading", `${name}: starts with its title`);
+      const inlines = blocks.flatMap((block) => (block.type === "list" ? block.items.flat() : block.inlines));
+      const written = (source.match(/\]\(/g) ?? []).length;
+      const links = inlines.filter((token) => token.type === "link");
+      assert.equal(links.length, written, `${name}: every [text](url) must render as a link`);
+      assert.ok(links.every((link) => link.href.startsWith("https://")));
     }
   });
 });

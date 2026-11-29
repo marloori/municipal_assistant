@@ -1,5 +1,6 @@
 /**
- * Sign-in page: sends the credentials, then opens the assistant page.
+ * Sign-in page: sends the credentials, then opens the assistant page, or the
+ * information notice first if the user has not acknowledged it (D-023).
  *
  * The role comes from the backend's stored account, never from this page.
  */
@@ -8,6 +9,7 @@ import { USE_MOCK } from "./config.js";
 import { el } from "./dom.js";
 import { roleLabel } from "./format.js";
 import { MOCK_USERS } from "./mock.js";
+import { pageAfterSignIn } from "./notice-flow.js";
 
 const form = document.getElementById("login-form");
 const usernameInput = document.getElementById("username");
@@ -17,7 +19,7 @@ const submitButton = document.getElementById("login-button");
 const mockHint = document.getElementById("mock-hint");
 
 // Keep ?mock=... when moving to the next page.
-const appUrl = () => `app.html${window.location.search}`;
+const nextUrl = (user) => `${pageAfterSignIn(user)}${window.location.search}`;
 
 function showError(text) {
   errorBox.textContent = text;
@@ -39,8 +41,7 @@ function renderMockHint() {
 
 async function redirectIfSignedIn() {
   try {
-    await api.me();
-    window.location.replace(appUrl());
+    window.location.replace(nextUrl(await api.me()));
   } catch (error) {
     if (!(error instanceof ApiError && error.status === 401)) {
       showError(`The service is not reachable: ${error.message}`);
@@ -59,8 +60,7 @@ form.addEventListener("submit", async (event) => {
   showError("");
   submitButton.disabled = true;
   try {
-    await api.login(username, password);
-    window.location.replace(appUrl());
+    window.location.replace(nextUrl(await api.login(username, password)));
   } catch (error) {
     // One message for unknown user and wrong password, so the page does not reveal which accounts exist.
     const unauthorised = error instanceof ApiError && error.status === 401;

@@ -6,10 +6,14 @@
  *
  * No request is ever retried automatically: a retried "confirm" could save a
  * record twice (CLAUDE.md §2.3).
+ *
+ * A "notice_required" answer (a new information notice was published while the
+ * user was signed in) sends the user to the notice page (notice-flow.js).
  */
 import { CHAT_TIMEOUT_MS, DEFAULT_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, USE_MOCK } from "./config.js";
 import { ApiError } from "./errors.js";
 import { createMockApi } from "./mock.js";
+import { guardNotice } from "./notice-flow.js";
 
 /**
  * Send one same-origin request and decode the JSON answer.
@@ -63,6 +67,9 @@ function createHttpApi() {
     login: (username, password) => request("/api/auth/login", { method: "POST", json: { username, password } }),
     logout: () => request("/api/auth/logout", { method: "POST" }),
     me: () => request("/api/auth/me"),
+    getNotice: () => request("/api/notice"),
+    acknowledgeNotice: (version, sha256) =>
+      request("/api/notice/acknowledge", { method: "POST", json: { version, sha256 } }),
     sendChat: (message) => request("/chat", { method: "POST", json: { message }, timeoutMs: CHAT_TIMEOUT_MS }),
     resetChat: () => request("/api/chat/reset", { method: "POST" }),
     listDocuments: () => request("/api/documents"),
@@ -85,5 +92,11 @@ function sessionStorageOrNull() {
   }
 }
 
-export const api = USE_MOCK ? createMockApi(sessionStorageOrNull()) : createHttpApi();
+function goToNotice() {
+  if (!window.location.pathname.endsWith("/notice.html")) {
+    window.location.replace(`notice.html${window.location.search}`);
+  }
+}
+
+export const api = guardNotice(USE_MOCK ? createMockApi(sessionStorageOrNull()) : createHttpApi(), goToNotice);
 export { ApiError };

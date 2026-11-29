@@ -397,7 +397,35 @@ textarea { min-height: 44px; max-height: 200px; resize: vertical; }
   padding: 12px 16px;
   border-top: 1px solid var(--border);
 }
-.chat-disclaimer { padding: 0 16px 12px; color: var(--text-muted); font-size: 0.78rem; }
+/* AI disclosure above the message box (AI Act Art. 50, D-023): always visible, never dismissable. */
+.ai-disclosure {
+  margin: 0;
+  padding: 8px 16px 0;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+.ai-disclosure strong { color: var(--text); }
+.ai-disclosure + .chat-form { padding-top: 8px; border-top: 0; }
+.ai-label {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.7rem;
+}
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.link-button:hover { color: var(--primary-hover); }
 
 /* ---------- Sources ---------- */
 
@@ -520,6 +548,14 @@ textarea { min-height: 44px; max-height: 200px; resize: vertical; }
 .login-card h1 { font-size: 1.3rem; }
 .login-card .muted { margin: 4px 0 16px; font-size: 0.9rem; }
 .login-footer { color: var(--text-muted); font-size: 0.78rem; text-align: center; }
+
+/* ---------- Information notice page (D-023) ---------- */
+
+.notice-shell { width: min(680px, 100% - 32px); margin-top: 6vh; }
+.notice-summary { margin: 12px 0 8px; }
+.checkbox { display: flex; align-items: flex-start; gap: 10px; font-weight: 600; cursor: pointer; }
+.checkbox input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; }
+.manual a { color: var(--primary); }
 
 /* ---------- Narrow screens ---------- */
 

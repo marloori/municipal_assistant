@@ -1,4 +1,4 @@
-"""Users and audit log against the compose PostgreSQL, in a throw-away schema.
+"""Users, audit log and notice acknowledgements against the compose PostgreSQL, in a throw-away schema.
 
 Needs `docker compose up -d postgres` and the POSTGRES_* values in .env; the
 tests are skipped when the server cannot be reached. Each run creates its own
@@ -16,6 +16,7 @@ from argon2 import PasswordHasher
 from municipal_assistant.config import Settings
 from municipal_assistant.db.audit import MAX_FIELD_LENGTH, AuditLog
 from municipal_assistant.db.connection import apply_schema, check, create_pool, load_schema_sql
+from municipal_assistant.db.notices import InvalidNotice, NoticeRepository, UnknownUser
 from municipal_assistant.db.users import InvalidUser, UserExists, UserRepository
 from psycopg import sql
 from psycopg_pool import ConnectionPool
@@ -176,3 +177,48 @@ def test_the_audit_log_is_append_only(pool):
         with pytest.raises(psycopg.errors.RaiseException, match="append-only"):
             with pool.connection() as connection:
                 connection.execute(statement)
+
+
+def test_notice_acknowledgements_are_unique_idempotent_and_append_only(pool, users):
+    notices = NoticeRepository(pool)
+    name = unique("ack")
+    users.create(name, "correct horse", "helpdesk")
+    assert notices.has_acknowledged(name, "v1") is False
+    assert notices.acknowledge(name.upper(), "v1", "a" * 64) is True
+    assert notices.acknowledge(name, "v1", "b" * 64) is False  # the first row is kept
+    assert notices.has_acknowledged(name, "v1") and not notices.has_acknowledged(name, "v2")
+    with pool.connection() as connection:
+        rows = connection.execute(
+            "SELECT a.notice_version, a.notice_sha256, a.acknowledged_at "
+            "FROM notice_acknowledgements a JOIN users u ON u.id = a.user_id WHERE u.username = %s",
+            (name,),
+        ).fetchall()
+    assert [(version, sha) for version, sha, _ in rows] == [("v1", "a" * 64)]
+    assert rows[0][2].tzinfo is not None
+    for statement in (
+        "UPDATE notice_acknowledgements SET notice_sha256 = repeat('c', 64)",
+        "DELETE FROM notice_acknowledgements",
+        "TRUNCATE notice_acknowledgements",
+    ):
+        with pytest.raises(psycopg.errors.RaiseException, match="append-only"):
+            with pool.connection() as connection:
+                connection.execute(statement)
+
+
+def test_notice_acknowledgements_refuse_bad_values_and_unknown_users(pool, users):
+    notices = NoticeRepository(pool)
+    name = unique("ack")
+    users.create(name, "correct horse", "citizen")
+    with pytest.raises(UnknownUser):
+        notices.acknowledge(unique("nobody"), "v1", "a" * 64)
+    with pytest.raises(InvalidNotice):
+        notices.acknowledge(name, "version-1", "a" * 64)
+    # The database enforces the same rules when the module's checks are bypassed.
+    for version, sha in (("v0", "a" * 64), ("v1", "A" * 64), ("v1", "a" * 63)):
+        with pytest.raises(psycopg.errors.CheckViolation):
+            with pool.connection() as connection:
+                connection.execute(
+                    "INSERT INTO notice_acknowledgements (user_id, notice_version, notice_sha256) "
+                    "SELECT id, %s, %s FROM users WHERE username = %s",
+                    (version, sha, name),
+                )

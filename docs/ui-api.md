@@ -8,13 +8,14 @@ This document is the contract between [frontend/src/js/api.js](../frontend/src/j
 
 - **Same origin.** The backend serves the frontend files, so there is no CORS.
 - **Data format.** JSON in and out. Uploads are the exception: multipart, with the field `file`.
-- **Errors.** An HTTP status plus `{"detail": "<message safe to show to the user>"}`, which is the FastAPI default.
+- **Errors.** An HTTP status plus `{"detail": "<message safe to show to the user>"}`, which is the FastAPI default. Two exceptions carry a code for the page to act on, not a sentence: `notice_required` and `notice_outdated` (below).
 - **Roles.** The roles are `citizen`, `helpdesk` and `admin`. The backend checks the role on every request; hiding panels in the page is cosmetic only.
 - **CSRF.** The session cookie is `SameSite=Strict`, and state-changing endpoints accept only JSON or multipart bodies.
 - **Secrets.** Nothing secret reaches the browser. The case-service token stays in the backend.
 - **Request id.** Every response carries `X-Request-ID`. The same id is written into the audit records of that request.
 - **Sessions.** The cookie holds only the username and an expiry, signed. The role and the active flag are read from the database on every request, so a deactivation takes effect at once. A database outage gives 503, never a misleading 401.
 - **Readiness.** `GET /health` returns 200 only when the vector index, the embedding model (one word embedded) and PostgreSQL all answer; otherwise 503 with `problems`.
+- **Information notice (D-023).** Every user acknowledges the notice in force before using the UI. Until then, every UI-only endpoint marked "signed in" or with a role below answers **403 `{"detail": "notice_required"}`**, and the page shows `notice.html`. Exempt: `/api/auth/*`, `/api/notice` and `/api/notice/acknowledge`. The contract endpoints (`/health`, `/documents`, `/chat`) never ask for it. In the backend, `require_user` and `require_roles` enforce it; `require_signed_in` is the variant without the check, for the exempt endpoints only. A new UI endpoint is therefore gated by default, and a test fails if one is not.
 
 **Cookies.** The backend sets two cookies, both HttpOnly:
 
@@ -27,9 +28,11 @@ This document is the contract between [frontend/src/js/api.js](../frontend/src/j
 
 | Method and path | Roles | Request | Response |
 | --- | --- | --- | --- |
-| `POST /api/auth/login` | anyone | `{username, password}` | 200 `{username, role}`, sets the `session` cookie and deletes `chat_id` (a new sign-in starts a new chat). 401 with the same message for an unknown user, a wrong password or a deactivated user. 429 with `Retry-After` after 5 failures for one username in 15 minutes. 503 when the user store is unavailable. |
+| `POST /api/auth/login` | anyone | `{username, password}` | 200 `{username, role, notice: {version, acknowledged}}`, sets the `session` cookie and deletes `chat_id` (a new sign-in starts a new chat). 401 with the same message for an unknown user, a wrong password or a deactivated user. 429 with `Retry-After` after 5 failures for one username in 15 minutes. 503 when the user store is unavailable. |
 | `POST /api/auth/logout` | anyone (idempotent) | — | 204. Clears the `session` and `chat_id` cookies. |
-| `GET /api/auth/me` | signed in | — | 200 `{username, role}`, or 401. |
+| `GET /api/auth/me` | signed in (no notice needed) | — | 200 `{username, role, notice: {version, acknowledged}}`, or 401. `notice` is `null` only when the app has no notice to show. |
+| `GET /api/notice` | anyone | — | 200 `{version, sha256, summary_url, full_url}`: the notice in force. The URLs point to the two Markdown files under `legal/`. 503 when the app has no notice. |
+| `POST /api/notice/acknowledge` | signed in (no notice needed) | `{version, sha256}`, no other field | 204, also when repeated (recorded once per user and version, audit action `notice_acknowledge`). 409 `notice_outdated` when the version or the hash is not the one in force: the page showed an old text and reloads it. 422 for an invalid body, 503 when the store is unavailable. |
 | `POST /chat` *(contract)* | anyone | `{message}` | See "The `/chat` response" below. |
 | `POST /api/chat/reset` | anyone | — | 204. Clears the `chat_id` cookie and the server-side chat state; the page cannot clear an HttpOnly cookie itself. |
 | `POST /documents` *(contract)* | anyone | multipart `file` | 201 `{document_id, status: "ready"}` |

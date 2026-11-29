@@ -1,6 +1,17 @@
 # Plan: AI notice and acknowledgement in the web UI (handoff, 29 Nov 2026)
 
-**Status:** planned, not started. Written at the end of a long session so that a fresh session can pick it up. Read this file first, then the files listed in section 9.
+**Status:** **done on 29 Nov 2026**, on branch `ai-notice` (from `step-9-docker`, because `develop` does not contain our work yet). What was built and why is in **D-023** (`docs/decisions.md`); this file stays as the plan.
+
+Changes from the plan, decided with the owner on 29 Nov:
+- **Decision 7:** no "Decline" button for now; everyone gets only "I have read it". The residents' Decline moves to P1 with the citizen features.
+- **Version format:** an integer label, `v1` (not `2026-11-29.1`).
+- **Retention:** example periods in the draft, marked "proposal".
+- **Texts:** two Markdown files per version (`frontend/src/legal/ai-notice-v1.md` and `-full.md`) instead of `ai-notice-v1.html`, rendered as text-only DOM; the SHA-256 covers both.
+- **Gate:** `require_user` itself now requires the acknowledgement, and `require_signed_in` is the exempt variant, so a new UI endpoint is gated by default (instead of a separate `require_notice` dependency).
+- **Audit action:** `notice_acknowledge`, following the existing naming, instead of `notice.acknowledged`.
+- `GET /api/notice` returns `summary_url` and `full_url` instead of one `url`.
+
+Written at the end of a long session so that a fresh session can pick it up.
 
 **Owner:** frontend and databases owner. **Lorenzo's code:** not touched, apart from one router line in `api/app.py` (section 7).
 

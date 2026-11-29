@@ -21,6 +21,15 @@ An inspection is not a completed repair. Trust the case status, not the fact tha
 
 Use **Policy documents**, then **Upload and index** (PDF only). Scanned documents can take a minute.
 
+## Working with an AI system
+
+The assistant is an AI system: a language model drafts every answer, and it can be wrong even when it sounds sure. You remain responsible for what you tell the resident and for every decision.
+
+- Open the cited page before you rely on an answer, especially for dates, amounts and responsibilities.
+- Treat "cannot verify" as a real answer, not as a fault to work around.
+- Never let the assistant decide for a resident: it informs, you decide.
+- The **Information notice** link above the message box shows the full notice at any time. Residents who prefer not to deal with the assistant can always be served at the desk or by phone.
+
 ## Good practice
 
 - Press **New chat** before the next resident, so their screen starts empty.

@@ -3,11 +3,17 @@
  *
  * Showing or hiding panels by role is cosmetic. The backend checks the role on
  * every request; hiding a panel only keeps the screen relevant to the user.
+ *
+ * Users who have not acknowledged the information notice are sent to
+ * notice.html first (D-023). While the chat is in use, a permanent line and a
+ * label on every assistant message say that answers come from an AI system.
  */
 import { ApiError, api } from "./api.js";
 import { DEMO_ROLE, MAX_UPLOAD_BYTES, USE_MOCK } from "./config.js";
-import { clear, el } from "./dom.js";
+import { clear, el, openDialog } from "./dom.js";
 import {
+  AI_MESSAGE_LABEL,
+  aiDisclosure,
   caseErrorText,
   chatFailureText,
   citationLabel,
@@ -25,6 +31,7 @@ import {
 } from "./format.js";
 import { renderMarkdown } from "./markdown.js";
 import { MOCK_USERS } from "./mock.js";
+import { pageAfterSignIn, showNoticeText } from "./notice-flow.js";
 
 const byId = (id) => document.getElementById(id);
 
@@ -50,7 +57,11 @@ const ui = {
   chatLog: byId("chat-log"),
   chatForm: byId("chat-form"),
   chatInput: byId("chat-input"),
-  chatDisclaimer: byId("chat-disclaimer"),
+  aiDisclosureText: byId("ai-disclosure-text"),
+  noticeButton: byId("notice-button"),
+  noticeDialog: byId("notice-dialog"),
+  noticeClose: byId("notice-dialog-close"),
+  noticeContent: byId("notice-dialog-content"),
   sendButton: byId("send-button"),
   newChatButton: byId("new-chat-button"),
   proposalCard: byId("proposal-card"),
@@ -105,6 +116,11 @@ async function main() {
     appendNotice("error", `The assistant is not available: ${error.message}`);
     return;
   }
+  // The server refuses the UI endpoints until then; this only shows the right page at once.
+  if (pageAfterSignIn(state.user) !== "app.html") {
+    window.location.replace(`notice.html${window.location.search}`);
+    return;
+  }
 
   renderUser();
   applyRole(state.user.role);
@@ -138,10 +154,10 @@ function applyRole(role) {
     node.hidden = !node.dataset.roles.split(/\s+/).includes(role);
   }
   ui.viewSwitch.hidden = role !== "admin";
+  const disclosure = aiDisclosure(role);
+  ui.aiDisclosureText.replaceChildren(el("strong", {}, disclosure.lead), ` ${disclosure.text}`);
   if (role === "citizen") {
     ui.chatInput.placeholder = "Ask about a council service. Enter to send, Shift+Enter for a new line.";
-    ui.chatDisclaimer.textContent =
-      "Answers come from the published policy documents. For your own case, please contact the front desk.";
   }
 }
 
@@ -170,10 +186,14 @@ function bindEvents() {
   ui.logoutButton.addEventListener("click", logout);
   ui.helpButton.addEventListener("click", openHelp);
   ui.helpClose.addEventListener("click", () => ui.helpDialog.close());
+  ui.noticeButton.addEventListener("click", openNotice);
+  ui.noticeClose.addEventListener("click", () => ui.noticeDialog.close());
   // A click on the backdrop targets the dialog itself (its content fills the box): close.
-  ui.helpDialog.addEventListener("click", (event) => {
-    if (event.target === ui.helpDialog) ui.helpDialog.close();
-  });
+  for (const dialog of [ui.helpDialog, ui.noticeDialog]) {
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+  }
 
   ui.caseForm.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -245,10 +265,17 @@ function setBusy(busy) {
 }
 
 function appendMessage(author, text, citations = []) {
+  const isAssistant = author === "assistant";
   const item = el(
     "li",
     { className: `message message-${author}` },
-    el("p", { className: "message-meta" }, `${author === "user" ? "You" : "Assistant"} · ${formatTime(new Date())}`),
+    el(
+      "p",
+      { className: "message-meta" },
+      `${isAssistant ? "Assistant" : "You"} · ${formatTime(new Date())}`,
+      // Every model answer is marked as such (AI Act Art. 50; counters automation bias).
+      isAssistant ? el("span", { className: "ai-label" }, AI_MESSAGE_LABEL) : null,
+    ),
     el("p", { className: "message-text" }, text),
   );
   if (citations.length > 0) {
@@ -517,7 +544,7 @@ async function explainLetter() {
  * It is a static file, not backend data, hence a plain fetch outside api.js.
  */
 async function openHelp() {
-  ui.helpDialog.showModal();
+  openDialog(ui.helpDialog);
   clear(ui.helpContent);
   ui.helpContent.append(el("p", { className: "muted" }, "Loading the guide..."));
   // Unknown roles get the resident guide, which reveals the least.
@@ -531,6 +558,20 @@ async function openHelp() {
   } catch (error) {
     clear(ui.helpContent);
     ui.helpContent.append(el("p", { className: "notice notice-error" }, `The guide could not be loaded: ${error.message}`));
+  }
+}
+
+// ---------- Information notice ----------
+
+/** Reopen the full notice in force (the one the user acknowledged, or a newer one). */
+async function openNotice() {
+  openDialog(ui.noticeDialog);
+  try {
+    const notice = await api.getNotice();
+    await showNoticeText(ui.noticeContent, notice.full_url);
+  } catch (error) {
+    clear(ui.noticeContent);
+    ui.noticeContent.append(el("p", { className: "notice notice-error" }, `The notice could not be loaded: ${error.message}`));
   }
 }
 

@@ -1,8 +1,8 @@
 # Project status and where to resume
 
-**Updated: 2026-11-28 evening (Saturday). Release: Friday 4 December 2026.**
+**Updated: 2026-11-29 afternoon (Sunday). Release: Friday 4 December 2026.**
 
-This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-022).
+This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-023).
 
 ## Where we are
 
@@ -16,13 +16,13 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
 | 4 PostgreSQL: users, roles, audit log, login, admin endpoints | done: store (D-017) and UI API with sessions, roles, admin and audit (D-018) |
 | 5 Dummy case service | done: `dummy_cases/`, contract tests, arm64 image (D-019) |
 | 6 Chat agent and `POST /chat` | **not built.** Lorenzo has the chat core on `feat/multi-turn-chat`; split to agree. **Critical path.** |
-| 7 Frontend | UI done against a mock; login and documents can be wired now, the chat after Step 6 |
+| 7 Frontend | UI done against a mock; **AI notice and acknowledgement done** (29 Nov, D-023), on the real backend too; login and documents can be wired now, the chat after Step 6 |
 | 8 Acceptance runner | runner done (D-020): 8 cases + smoke check; NO-GO until `/chat` exists |
 | 9 Docker arm64 and runbook | app image, compose service, runbook and rehearsal done (D-021); Spark run pending |
 | 9b Streamlit back-office | P1; deferred |
 | 10 Presentation and go/no-go | not started (Thu 3 Dec); `docs/rag-for-dummies.md` is the base |
 
-Tests: 429 passing (`uv run pytest`); frontend 48/48 (`node --test frontend/tests/`).
+Tests: 455 passing (`uv run pytest`); frontend 68/68 (`node --test frontend/tests/`); browser check of the notice 22/22 on the mock, 19/19 on the real backend.
 
 **Branches** (local, each built on the previous one, all pushed to Lorenzo's repository as `review/...`):
 
@@ -33,6 +33,7 @@ Tests: 429 passing (`uv run pytest`); frontend 48/48 (`node --test frontend/test
 | `step-5-dummy-cases` | `review/step-5-dummy-cases` | + Step 5 |
 | `step-8-acceptance` | `review/step-8-acceptance` | + Step 8 |
 | `step-9-docker` | `review/step-9-docker` | + Step 9: **everything, read this one** |
+| `ai-notice` | (not pushed yet) | + AI notice and acknowledgement (D-023), on top of `step-9-docker`; not committed yet |
 
 ## Schedule check (28 Nov evening)
 
@@ -69,7 +70,7 @@ Tests: 429 passing (`uv run pytest`); frontend 48/48 (`node --test frontend/test
 - **New on 29 Nov:**
   - `docs/release-criteria.md` v1, written before evaluating the chat: hard H1–H10, soft S1–S5, fail-closed rules, decision record, and what can be checked now;
   - chat-model proposal D-022, `Qwen/Qwen3.6-35B-A3B`;
-  - **next FD task:** AI-notice acknowledgement in the web UI (AI Act Art. 50, GDPR), planned in `docs/plan-ai-notice.md`, not started;
+  - **AI notice and acknowledgement in the web UI** (AI Act Art. 50, GDPR): done on branch `ai-notice`, D-023. Plan: `docs/plan-ai-notice.md`;
   - course lectures 22–26 and RAI 1–4 mapped to the project (CLAUDE.md, section 7).
 - **Decisions needed:**
   - the Step 6 split (Sun);
@@ -86,6 +87,8 @@ uv run python -m dummy_cases   # dummy case service on 127.0.0.1:8001, or: docke
 uv run uvicorn --factory municipal_assistant.api.app:create_app --host 127.0.0.1 --port 8000
 uv run python -m municipal_assistant.acceptance --app-url http://127.0.0.1:8000
 uv run pytest ; uv run ruff check . ; uv run ty check
+node --test frontend/tests/
+node frontend/tests/browser/notice-flow.browser.mjs   # notice flow in headless Edge, mock (README in frontend/)
 ```
 
 Ollama must be running for embeddings: `ollama serve`. It was stopped at the end of 28 Nov.
@@ -96,7 +99,8 @@ Ollama must be running for embeddings: `ollama serve`. It was stopped at the end
   - The old `chunks__qwen3-embedding-0-6b` is no longer used and can be deleted.
   - The `eval__*` collections are evaluation copies, rebuilt automatically.
 - **`.env`:** `EMBEDDING_MODEL=bge-m3`, `POSTGRES_HOST=127.0.0.1`, random `SEED_*_PASSWORD` values and a random 26-character `CASE_SERVICE_TOKEN`.
-- **PostgreSQL** (`public` schema) holds the tables of D-017 and the development users `admin`, `helpdesk`, `100001`–`100003`. Recreate them with `python -m municipal_assistant.db.manage seed-dev`.
+- **PostgreSQL** (`public` schema) holds the tables of D-017, `notice_acknowledgements` (D-023, added on 29 Nov with `apply-schema`) and the development users `admin`, `helpdesk`, `100001`–`100003`. Recreate them with `python -m municipal_assistant.db.manage seed-dev`.
+  - `helpdesk` acknowledged notice v1 during the browser check on 29 Nov; the other users have not. The table is append-only, so a second real-backend browser check needs another account that has not acknowledged yet (for example `admin`).
 - **Ollama** serves `bge-m3` (in use) and the comparison models `qwen3-embedding:0.6b`, `4b`, `4b-fp16` and `8b-q8_0`.
 - **Model files:** the OCR models are in `models/ocr/` and go into the app image. The reranker models from the experiment are in `models/rerank/` (git-ignored, not shipped).
 - **Docker images:**
@@ -180,15 +184,15 @@ Ollama must be running for embeddings: `ollama serve`. It was stopped at the end
 ## Integration with Lorenzo's repository (the meeting on 27 Nov did not happen)
 
 - **Start from `docs/integration-brief.md`.** It covers the state of both sides, the overlaps to resolve, open questions, proposed owners and the merge sequence. Integrate from `review/step-9-docker`, which contains everything.
-- **Lorenzo's `feat/multi-turn-chat`, last commit 28 Nov 12:42:**
-  - one trace per conversation in Phoenix;
-  - a chat evaluation harness: 10 Workshop 2 cases on field extraction and urgency, with Phoenix experiments;
-  - a JSON output contract (`answer`, `fields`, `urgency_level`).
+- **Lorenzo's `develop`, as of 29 Nov 12:19** (`bd121fa`):
+  - **PR #1**: merged `feat/multi-turn-chat` into `develop`. It brings no new code since 28 Nov 12:42: one trace per conversation in Phoenix; a chat evaluation harness (10 Workshop 2 cases on field extraction and urgency, with Phoenix experiments); a JSON output contract (`answer`, `fields`, `urgency_level`).
+  - **PR #2**: `CLAUDE.md` is no longer tracked ("each owner keeps a local copy"); it is now in `.gitignore`. This removes his file with the conflict markers. When we integrate, our `CLAUDE.md` must leave the index too (`git rm --cached CLAUDE.md`), and the shared rules must live in a tracked file (README or `docs/`).
+  - **None of our `review/...` branches is merged.** `develop` and our branches still have no common ancestor (step 3 of the integration-brief sequence: `--allow-unrelated-histories`).
 
   Points to raise with him:
-  - neither of his branches contains our work;
-  - his `CLAUDE.md` has committed merge-conflict markers (lines 72–111);
-  - his golden set does not measure the release gates (citations, "cannot verify", confirm flow), and his schema has no citations.
+  - the integration itself (step 3 of `docs/integration-brief.md`, section 6);
+  - his golden set does not measure the release gates (citations, "cannot verify", confirm flow), and his schema has no citations;
+  - **from D-023:** one new table (`notice_acknowledgements`) and one router line in `api/app.py`; every UI-only endpoint now answers 403 `notice_required` until the user acknowledges the notice, so the Streamlit back-office must handle it.
 - **PostgreSQL ownership and contract:** read the handover notes at the end of `docs/journal/2026-11-26.md` before touching the database.
 
 ## Open items to keep in mind

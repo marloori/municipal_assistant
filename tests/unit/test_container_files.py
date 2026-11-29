@@ -1,6 +1,7 @@
 """Guards on the container build files: secrets and bulky inputs never reach an image."""
 
 import re
+from fnmatch import fnmatch
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -42,3 +43,16 @@ def test_dockerfiles_run_as_a_non_root_user_with_a_healthcheck() -> None:
         users = re.findall(r"^USER\s+(\S+)", text, flags=re.MULTILINE)
         assert users and users[-1] != "root", dockerfile
         assert "HEALTHCHECK" in text, dockerfile
+
+
+def test_the_app_image_gets_the_notice_texts() -> None:
+    """Without the notice files the app refuses to start (D-023), so the image must contain them."""
+    dockerfile = (REPO / "app" / "Dockerfile").read_text(encoding="utf-8")
+    assert "COPY frontend/src frontend/src" in dockerfile
+    notice_files = sorted((REPO / "frontend" / "src" / "legal").glob("ai-notice-v*.md"))
+    assert len(notice_files) >= 2
+    for path in notice_files:
+        relative = path.relative_to(REPO).as_posix()
+        for pattern in dockerignore_lines():
+            excluded = fnmatch(relative, pattern) or relative.startswith(pattern.rstrip("/") + "/")
+            assert not excluded, (relative, pattern)

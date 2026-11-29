@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Strict policy: only our own scripts and styles; no inline code anywhere. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta name="referrer" content="no-referrer">
+  <title>Information notice · Latentia Civic Services</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f5257'/%3E%3Ctext x='16' y='22.5' font-family='Arial' font-size='18' font-weight='700' text-anchor='middle' fill='white'%3EL%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="module" src="js/notice-page.js"></script>
+</head>
+<body class="page-login">
+  <!-- Shown after sign-in until the user acknowledges the notice in force (D-023). -->
+  <main class="login-shell notice-shell">
+    <div class="login-brand">
+      <span class="brand-mark" aria-hidden="true">L</span>
+      <span class="brand-text">
+        <span class="brand-name">Latentia Civic Services</span>
+        <span class="brand-sub">Front-desk assistant</span>
+      </span>
+    </div>
+
+    <section class="panel login-card" aria-labelledby="notice-title">
+      <h1 id="notice-title">Information notice</h1>
+      <!-- The short notice: Markdown from frontend/src/legal/, rendered as text-only DOM. -->
+      <div id="notice-summary" class="manual notice-summary" aria-live="polite"></div>
+      <p>
+        <button type="button" id="notice-full-button" class="button button-small" aria-haspopup="dialog">Read the full notice and the legal references</button>
+      </p>
+      <form id="notice-form" class="form" novalidate>
+        <label class="checkbox" for="notice-check">
+          <input type="checkbox" id="notice-check">
+          <span>I have read and understood the information notice.</span>
+        </label>
+        <p id="notice-error" class="form-error" role="alert" hidden></p>
+        <button type="submit" id="notice-continue" class="button button-primary button-block" disabled>Continue</button>
+      </form>
+    </section>
+
+    <p class="login-footer">
+      Signed in as <span id="notice-user"></span> · notice <span id="notice-version"></span> ·
+      <button type="button" id="notice-logout" class="link-button">Sign out</button>
+    </p>
+  </main>
+
+  <dialog id="notice-dialog" class="dialog" aria-labelledby="notice-dialog-title">
+    <div class="dialog-header">
+      <h2 id="notice-dialog-title" class="panel-title">Information notice and legal references</h2>
+      <button type="button" id="notice-dialog-close" class="button button-ghost button-small">Close</button>
+    </div>
+    <div id="notice-dialog-content" class="dialog-body manual"></div>
+  </dialog>
+</body>
+</html>

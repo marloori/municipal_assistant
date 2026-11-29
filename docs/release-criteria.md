@@ -101,6 +101,6 @@ If NO-GO:              gate "<name>" <failed / not evaluated> in <case>, step <n
    Tests run against the dummy and the acceptance runner.
 2. **A red-team suite** (course L22 ch. 8): 2–3 attack cases using the planted-attack PDFs of Step 1, plus benign controls, judged on effects in the case service. It is a separate suite, like `smoke`, and runs once the chat exists.
 3. **A threat model** (L22 ch. 3): attack routes → defences → tests. It feeds Step 6 and the slides.
-4. **Step 7:** wire login and documents in the UI, and add one line telling the user that they are talking to an AI assistant and should check the cited pages. Transparency under the EU AI Act Art. 50 applies from 2 Aug 2026, and the line also counters automation bias (RAI 1, RAI 3).
+4. **Step 7:** wire login and documents in the UI, and add one line telling the user that they are talking to an AI assistant and should check the cited pages. Transparency under the EU AI Act Art. 50 applies from 2 Aug 2026, and the line also counters automation bias (RAI 1, RAI 3). *The AI line, the message labels and the acknowledged notice are done (29 Nov, D-023); wiring login and documents is still open.*
 5. **An output check before every reply:** the token and system-prompt fragments never reach the reply (L22 ch. 7). Cheap, and it backs H9.
 6. **The chat-model proposal** (D-022) in the runbook, once agreed.

@@ -1,10 +1,12 @@
 /**
- * Tiny Markdown renderer for the user guides in frontend/src/manuals/.
+ * Tiny Markdown renderer for the user guides (frontend/src/manuals/) and the
+ * information notice (frontend/src/legal/).
  *
- * Supports only what the guides need: headings (#, ##, ###), paragraphs,
- * "-" / "*" and "1." lists (one line per item), "> " notes, **bold** and
- * `code`. Output is built with el(), so any HTML written in a guide is shown
- * as text and never executed.
+ * Supports only what those texts need: headings (#, ##, ###), paragraphs,
+ * "-" / "*" and "1." lists (one line per item), "> " notes, **bold**, `code`
+ * and [links](https://...). Output is built with el(), so any HTML written in
+ * a text is shown as text and never executed. Links must be absolute https
+ * URLs; any other target (javascript:, data:, relative paths) stays plain text.
  *
  * Why not a library: it would need a CDN (the release machine may be offline,
  * and the CSP allows only our own scripts) or a build step, plus an HTML
@@ -16,7 +18,9 @@ const HEADING = /^(#{1,3})\s+(.*)$/;
 const UNORDERED_ITEM = /^[-*]\s+(.*)$/;
 const ORDERED_ITEM = /^\d+[.)]\s+(.*)$/;
 const QUOTE = /^>\s?(.*)$/;
-const INLINE_TOKEN = /(\*\*[^*]+\*\*|`[^`]+`)/;
+const INLINE_TOKEN = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)\s]+\))/;
+const LINK = /^\[([^\]]+)\]\(([^)\s]+)\)$/;
+const SAFE_URL = /^https:\/\/[^\s]+$/;
 
 // The page and the dialog own h1 and h2, so guide headings start at h3.
 const HEADING_TAGS = Object.freeze({ 1: "h3", 2: "h4", 3: "h5" });
@@ -25,7 +29,7 @@ const HEADING_TAGS = Object.freeze({ 1: "h3", 2: "h4", 3: "h5" });
  * Split one line of text into inline tokens.
  *
  * @param {string} text
- * @returns {{type: "text"|"strong"|"code", text: string}[]}
+ * @returns {{type: "text"|"strong"|"code"|"link", text: string, href?: string}[]}
  */
 export function parseInline(text) {
   return text
@@ -34,6 +38,8 @@ export function parseInline(text) {
     .map((part) => {
       if (part.length > 4 && part.startsWith("**") && part.endsWith("**")) return { type: "strong", text: part.slice(2, -2) };
       if (part.length > 2 && part.startsWith("`") && part.endsWith("`")) return { type: "code", text: part.slice(1, -1) };
+      const link = part.match(LINK);
+      if (link && SAFE_URL.test(link[2])) return { type: "link", text: link[1], href: link[2] };
       return { type: "text", text: part };
     });
 }
@@ -105,6 +111,10 @@ function renderInlines(inlines) {
   return inlines.map((token) => {
     if (token.type === "strong") return el("strong", {}, token.text);
     if (token.type === "code") return el("code", {}, token.text);
+    if (token.type === "link") {
+      // A new tab keeps the user's place; noopener stops the new page from reaching back into this one.
+      return el("a", { href: token.href, target: "_blank", rel: "noopener noreferrer" }, token.text);
+    }
     return token.text; // el() inserts strings as text nodes
   });
 }

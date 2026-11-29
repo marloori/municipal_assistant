@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  AI_MESSAGE_LABEL,
+  aiDisclosure,
   caseErrorText,
   chatFailureText,
   citationLabel,
@@ -153,5 +155,26 @@ describe("upload validation", () => {
     assert.match(validatePdfFile({ name: "notes.docx", type: "", size: 10 }, max), /Only PDF/);
     assert.match(validatePdfFile({ name: "a.pdf", type: "application/pdf", size: 0 }, max), /empty/);
     assert.match(validatePdfFile({ name: "a.pdf", type: "application/pdf", size: 2048 }, max), /larger/);
+  });
+});
+
+describe("AI disclosure", () => {
+  it("tells every role that answers come from an AI system and must be checked", () => {
+    for (const role of ["citizen", "helpdesk", "admin", "unknown"]) {
+      const { lead, text } = aiDisclosure(role);
+      assert.equal(lead, "AI system.");
+      assert.match(text, /language model/);
+      assert.match(text, /can be wrong/);
+      assert.match(text, /cited pages/);
+    }
+  });
+
+  it("points residents to the front desk for their own case", () => {
+    assert.match(aiDisclosure("citizen").text, /front desk/);
+    assert.doesNotMatch(aiDisclosure("helpdesk").text, /front desk/);
+  });
+
+  it("labels assistant messages as AI-generated", () => {
+    assert.match(AI_MESSAGE_LABEL, /^AI-generated/);
   });
 });
