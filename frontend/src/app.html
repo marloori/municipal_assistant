@@ -83,7 +83,7 @@
         <span id="ai-disclosure-text"><strong>AI system.</strong> Answers are drafted by a language model from the indexed policies and the case records, and can be wrong. Check the cited pages before you rely on an answer.</span>
         <button type="button" id="notice-button" class="link-button" aria-haspopup="dialog">Information notice</button>
       </p>
-      <form id="chat-form" class="chat-form">
+      <form method="post" id="chat-form" class="chat-form">
         <label for="chat-input" class="visually-hidden">Message</label>
         <textarea id="chat-input" rows="2" maxlength="4000" required placeholder="Describe the enquiry. Enter to send, Shift+Enter for a new line."></textarea>
         <button type="submit" id="send-button" class="button button-primary">Send</button>
@@ -102,7 +102,7 @@
       <section class="panel" aria-labelledby="case-title" data-roles="helpdesk admin" hidden>
         <div class="panel-header"><h2 id="case-title" class="panel-title">Case</h2></div>
         <div class="panel-body">
-          <form id="case-form" class="inline-form">
+          <form method="post" id="case-form" class="inline-form">
             <label for="case-input" class="visually-hidden">Case reference</label>
             <input id="case-input" maxlength="64" placeholder="Case reference" autocomplete="off" spellcheck="false">
             <button type="submit" class="button button-small">Look up</button>
@@ -115,7 +115,7 @@
       <section class="panel" aria-labelledby="documents-title" data-roles="helpdesk admin" hidden>
         <div class="panel-header"><h2 id="documents-title" class="panel-title">Policy documents</h2></div>
         <div class="panel-body">
-          <form id="upload-form" class="form">
+          <form method="post" id="upload-form" class="form">
             <div class="field">
               <label for="upload-input">Add a policy PDF to the index</label>
               <input id="upload-input" type="file" accept="application/pdf,.pdf">
@@ -134,7 +134,7 @@
         <div class="panel-header"><h2 id="letter-title" class="panel-title">Explain my letter</h2></div>
         <div class="panel-body">
           <p class="notice notice-info">Your letter is read in memory to answer you. It is never stored.</p>
-          <form id="letter-form" class="form">
+          <form method="post" id="letter-form" class="form">
             <div class="field">
               <label for="letter-input">Letter (PDF)</label>
               <input id="letter-input" type="file" accept="application/pdf,.pdf">
@@ -152,7 +152,7 @@
     <section class="panel" aria-labelledby="users-title">
       <div class="panel-header"><h1 id="users-title" class="panel-title">Users</h1></div>
       <div class="panel-body">
-        <form id="user-form" class="user-form">
+        <form method="post" id="user-form" class="user-form">
           <div class="field">
             <label for="new-username">Username or resident ID</label>
             <input id="new-username" name="username" maxlength="64" autocomplete="off" required>

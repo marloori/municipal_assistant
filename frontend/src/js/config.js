@@ -6,8 +6,9 @@
 
 const params = new URLSearchParams(window.location.search);
 
-// Mock backend until the real API exists (Step 6). Per-page override: ?mock=0 or ?mock=1.
-const DEFAULT_USE_MOCK = true;
+// The real backend by default since Step 7b (D-033). The in-browser mock stays for UI work
+// without a backend: open a page with ?mock=1 (the badge "Mock backend" then shows).
+const DEFAULT_USE_MOCK = false;
 export const USE_MOCK = params.has("mock") ? params.get("mock") !== "0" : DEFAULT_USE_MOCK;
 
 // Mock only: ?demo=helpdesk|admin|citizen signs in directly, to review a role quickly.
