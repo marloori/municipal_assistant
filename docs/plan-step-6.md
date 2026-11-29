@@ -60,7 +60,8 @@ New packages, so that Lorenzo's `chat/` and `llm/` stay untouched while he clean
 - ~~the smoke suite's write gate should be "not applicable"~~: done;
 - ~~the app's own INFO logs are invisible under uvicorn~~: done (`ensure_app_log_handler`);
 - ~~**the context window**~~: done (D-031), on Lorenzo's `ContextBudget`. On this PC, `CONTEXT_WINDOW` must still be aligned with Ollama's 8,192 (owner's choice: `.env`, or raise Ollama's window);
-- then the items below: the answer format (measure first) and his `ChatService`. Decide the answer format with Lorenzo (his extraction fields). Plug in his `ChatService` (history, budget, tracing) where it helps. Then 7b, the UI on the real backend.
+- ~~the answer format~~: **measured (D-032).** The combined schema does not degrade the answers on the three models; it costs about 80 more output tokens and up to 0.9 s. To decide with Lorenzo: adopt it only together with a consumer of the fields;
+- then his `ChatService`. Decide the answer format with Lorenzo (his extraction fields). Plug in his `ChatService` (history, budget, tracing) where it helps. Then 7b, the UI on the real backend.
 
 ### The plan for 6e
 

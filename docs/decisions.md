@@ -1349,3 +1349,40 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 - A mutation check, each fault in its own process: four faults made 4, 4, 2 and 1 tests fail. The faults were: no history trimming, the room ignored by searches, tool results not counted, and no check before a call. The fourth was caught only after the last test above was added: before it, nothing showed why the check is needed.
 
 **Open, the owner's choice:** on this PC, `CONTEXT_WINDOW` (16000 by default) does not match Ollama's 8,192, so the budget allows prompts that Ollama would cut. Either set `CONTEXT_WINDOW=8192` and `RETRIEVED_CONTEXT_BUDGET=3500` in `.env`, or start Ollama with `OLLAMA_CONTEXT_LENGTH=16384`, which costs memory and maybe speed. For the Spark, Lorenzo's `vllm serve` commands set `--max-model-len`, and `CONTEXT_WINDOW` follows it (runbook).
+
+## D-032 — Lorenzo's combined answer format, measured (2026-11-29, Step 6f; decision pending)
+
+**Context:**
+- Lorenzo asked (29 Nov) to keep his output contract next to ours. His contract (`assistant_output.py`) is `answer`, `fields {person_name, reference_number, amount, date}`, `urgency_level` (`routine`, `time_sensitive` or `urgent`) and `urgency_rationale`; ours is `status`, `reply` and `cited_ids` (D-027).
+- The proposal was to measure the larger strict schema before adopting it (`docs/plan-step-6.md`).
+
+**Method:**
+- The script and the raw results are in `output/model-probe/` (`measure_answer_format.py`, git-ignored).
+- **Variant A** is the app's phase-2 schema. **Variant B** is A plus Lorenzo's fields, all required by the strict schema, with nullable `fields`, and one added paragraph in the final instruction.
+- The messages are built exactly as the app's phase 2: the system prompt, the question, a `search_policies` call with its rendered results, and the final instruction. The results are the real top-10 passages of 25 golden-set questions (19 answerable, 6 not).
+- The three local models on Ollama (Q4), 2 runs each: 300 calls, no error.
+- **Scoring:** an answerable question passes when the status is `answered` or `partial` and a cited passage holds its golden evidence. An unanswerable one passes when it is `cannot_verify`. The citation rules of D-027 apply.
+
+**Results:**
+
+| Model | Format | Valid JSON | Correct | Answerable | Unanswerable | p50 latency | Output tokens |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Qwen3.6-35B-A3B | A | 50/50 | 48/50 | 36/38 | 12/12 | 1.8 s | 115 |
+| Qwen3.6-35B-A3B | B | 50/50 | 48/50 | 36/38 | 12/12 | 2.0 s | 200 |
+| Gemma 4 26B-A4B | A | 50/50 | 50/50 | 38/38 | 12/12 | 2.0 s | 125 |
+| Gemma 4 26B-A4B | B | 50/50 | 50/50 | 38/38 | 12/12 | 2.8 s | 196 |
+| Ministral 3 14B | A | 48/50 | 46/50 | 36/38 | 10/12 | 2.2 s | 150 |
+| Ministral 3 14B | B | 50/50 | 48/50 | 38/38 | 10/12 | 3.1 s | 220 |
+
+**Findings:**
+- **The larger schema does not degrade the answers.** Qwen and Gemma scored the same with both formats, and Ministral scored slightly better with B (two answers cut at the token cap with A).
+- **The remaining failures are the known judgment cases:** Q02 (booking a bulky item) for Qwen, and U02 (April–September hours) for Ministral (D-022).
+- **The cost:** about 80 more output tokens per answer (+70 %), and 0.2–0.9 s more at the median on this PC. On the Spark, decode is bound by memory bandwidth, so the extra tokens cost time in proportion.
+- **Not measured:** how good the extracted fields are, since the golden set has no ground truth for them.
+
+**Points to weigh (with Lorenzo):**
+- **Who uses the fields?** Nothing does yet. The `/chat` contract needs only `reply` and `citations`; the UI and the audit have no place for them.
+- **`person_name` is personal data.** GDPR minimisation applies: keep it only for a stated use, and never in logs or traces. The AI notice v1 would also have to mention it if it is stored.
+- **`urgency_level` could help,** for example to flag an urgent repair to staff. It would need a UI place and a rule for what staff do with it.
+
+**Proposal (to agree):** adopt B only together with a consumer of the fields. Until then keep A, which is cheaper and fully measured. If B is adopted, the fields stay internal: never in the contract, logs or traces, and `person_name` only if a stated use needs it.
