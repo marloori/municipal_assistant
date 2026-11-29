@@ -46,7 +46,11 @@ from municipal_assistant.agent.model import (
     assistant_message,
     tool_message,
 )
-from municipal_assistant.agent.prompt import FINAL_INSTRUCTION, SYSTEM_PROMPT
+from municipal_assistant.agent.prompt import (
+    FINAL_INSTRUCTION,
+    FINAL_INSTRUCTION_NO_PASSAGES,
+    SYSTEM_PROMPT,
+)
 from municipal_assistant.agent.proposals import Proposal, proposal_text
 from municipal_assistant.agent.tools import STAFF_TOOLS, Toolbox, TurnState, tool_specs, tools_for
 
@@ -63,6 +67,7 @@ Outcome = Literal[
     "stopped:tool_call_as_text",
     "stopped:invalid_answer",
     "stopped:context",
+    "stopped:action_as_text",
     "error:model_unavailable",
 ]
 
@@ -72,6 +77,7 @@ _STOPPED_REPLIES: dict[str, str] = {
     "stopped:deadline": STOPPED + "It took too long. Please try again.",
     "stopped:iterations": STOPPED + "It needed too many steps. Please split the request.",
     "stopped:tool_call_as_text": STOPPED + "Please try again.",
+    "stopped:action_as_text": STOPPED + "Please ask again for the note or the case.",
     "stopped:invalid_answer": STOPPED + "Please try again.",
     "stopped:context": STOPPED
     + "The conversation is too long for the assistant. Start a new chat, or ask more briefly.",
@@ -87,6 +93,17 @@ _UNAVAILABLE_WORDS = re.compile(r"unavailable|not available|could not (?:check|r
 # A tool call the model wrote as text instead of calling the tool (D-022, Ministral on
 # Ollama: "propose_case[ARGS]{...}"). Plain prose that names a tool does not match.
 _TOOL_NAMES = "|".join(STAFF_TOOLS)
+# A proposal or a save written as text instead of a tool call: the model copied the form of
+# the replies code writes (Step 7b browser check, D-033). Nothing is stored behind such text.
+_TEXT_ACTION = re.compile(
+    r"check it before saving|reply confirm to save|\bsaved: (?:note|new case)\b", re.IGNORECASE
+)
+_ACTION_NUDGE = (
+    "You wrote a proposal or a save as text. Text saves nothing and staff cannot confirm it. "
+    "To prepare a note or a new case, call propose_follow_up or propose_case; otherwise answer "
+    "the question."
+)
+
 _TEXT_TOOL_CALL = re.compile(
     rf"\b(?:{_TOOL_NAMES})\s*(?:\[ARGS\]|\(|\{{)|<tool_call>|\[TOOL_CALLS\]"
     rf'|"name"\s*:\s*"(?:{_TOOL_NAMES})"'
@@ -160,6 +177,8 @@ class Agent:
             {"role": "user", "content": message},
         ]
 
+        nudged = False
+
         def fits(tools: list[dict[str, Any]] | None) -> bool:
             return self._budget is None or self._budget.fits(messages, tools)
 
@@ -195,6 +214,15 @@ class Agent:
             if not turn.tool_calls:
                 if turn.content and _TEXT_TOOL_CALL.search(turn.content):
                     return stop("stopped:tool_call_as_text")
+                if turn.content and state.proposal is None and _TEXT_ACTION.search(turn.content):
+                    # A proposal or a save written as text, with no tool call behind it (D-033).
+                    if nudged:
+                        return stop("stopped:action_as_text")
+                    nudged = True
+                    logger.info("A proposal or a save was written as text; asking for the tool")
+                    messages.append(assistant_message(turn))
+                    messages.append({"role": "user", "content": _ACTION_NUDGE})
+                    continue
                 break
             messages.append(assistant_message(turn))
             for call in turn.tool_calls:
@@ -215,7 +243,12 @@ class Agent:
         if remaining <= 0:
             return stop("stopped:deadline")
         messages.append(assistant_message(ModelTurn(content=turn.content or "")))
-        messages.append({"role": "user", "content": FINAL_INSTRUCTION})
+        # Without passages in this turn, say so: otherwise the model looked for them in the
+        # history and repeated an earlier policy answer (D-033). Both texts are fixed.
+        final_instruction = (
+            FINAL_INSTRUCTION if len(state.passages) else FINAL_INSTRUCTION_NO_PASSAGES
+        )
+        messages.append({"role": "user", "content": final_instruction})
         if not fits(None):
             return stop("stopped:context")
         try:

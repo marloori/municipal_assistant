@@ -14,7 +14,11 @@ from agent_fakes import (
 from municipal_assistant.agent.citations import NO_EVIDENCE_REPLY
 from municipal_assistant.agent.loop import CASE_UNAVAILABLE_NOTE, Agent
 from municipal_assistant.agent.policy_search import PolicySearch
-from municipal_assistant.agent.prompt import FINAL_INSTRUCTION, SYSTEM_PROMPT
+from municipal_assistant.agent.prompt import (
+    FINAL_INSTRUCTION,
+    FINAL_INSTRUCTION_NO_PASSAGES,
+    SYSTEM_PROMPT,
+)
 from municipal_assistant.agent.proposals import FollowUpProposal, proposal_text
 from municipal_assistant.agent.tools import STAFF_TOOLS, Toolbox
 from municipal_assistant.cases.client import CaseUnavailable
@@ -96,6 +100,22 @@ def test_a_case_status_rests_on_the_record_without_a_policy_citation(cases):
     )
     reply = agent(model, cases).run("Is case LAT-4000 finished?", [], role=None)
     assert (reply.outcome, reply.citations, reply.case_reference) == ("answered", [], "LAT-4000")
+
+
+def test_a_turn_without_passages_is_told_so_in_phase_2(cases):
+    """D-033: without passages the model repeated an earlier policy answer from the history."""
+    model = FakeModel(
+        uses(call("get_case", case_reference="LAT-4000")),
+        says("Checked."),
+        answers("answered", "Case LAT-4000 is not finished."),
+    )
+    agent(model, cases).run("Is case LAT-4000 finished?", [], role=None)
+    assert model.calls[-1]["messages"][-1] == {
+        "role": "user",
+        "content": FINAL_INSTRUCTION_NO_PASSAGES,
+    }
+    # A turn with passages keeps the normal instruction (the first test of this module).
+    assert FINAL_INSTRUCTION != FINAL_INSTRUCTION_NO_PASSAGES
 
 
 def test_a_case_check_and_a_policy_search_in_one_turn(cases):
@@ -291,3 +311,30 @@ def test_an_unavailable_case_service_is_the_whole_answer_when_nothing_else_suppo
     reply = agent(model, cases).run("What is the status of case LAT-4000?", [], role=None)
     assert reply.reply == CASE_UNAVAILABLE_NOTE
     assert "policy documents" not in reply.reply
+
+
+FAKE_PROPOSAL = (
+    "I can open this new repair case. Check it before saving.\n"
+    "Title: Extractor fan\nReport: It stopped.\nReply confirm to save exactly this, or cancel."
+)
+
+
+def test_a_proposal_written_as_text_gets_one_nudge_then_the_tool(cases):
+    """D-033: the model copied the form of a proposal instead of calling the tool."""
+    model = FakeModel(
+        says(FAKE_PROPOSAL),
+        uses(call("propose_case", title="Extractor fan", report="The extractor fan stopped.")),
+        says("Prepared."),
+    )
+    reply = agent(model, cases).run("Open a new case: the extractor fan stopped.", [], role=None)
+    assert reply.outcome == "proposal"
+    nudge = model.calls[1]["messages"][-1]
+    assert nudge["role"] == "user" and "call propose_follow_up or propose_case" in nudge["content"]
+    assert cases.writes == 0
+
+
+def test_a_second_text_proposal_stops_the_turn(cases):
+    model = FakeModel(says(FAKE_PROPOSAL), says("Saved: new case LAT-9999."))
+    reply = agent(model, cases).run("Open a new case.", [], role=None)
+    assert reply.outcome == "stopped:action_as_text"
+    assert reply.proposal is None and cases.writes == 0

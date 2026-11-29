@@ -91,6 +91,7 @@ def chat(request: Request, body: ChatRequest, response: Response) -> ChatRespons
             target=target,
             model_config=model_config,
         )
+        remembered = None  # answered by code: kept out of the history (D-033)
     else:
         if step.discarded is not None:
             record_event(request, "chat_confirm", "discarded", user=user, model_config=model_config)
@@ -113,7 +114,12 @@ def chat(request: Request, body: ChatRequest, response: Response) -> ChatRespons
             target=answer.case_reference,
             model_config=model_config,
         )
-    services.chat_sessions.append(chat_id, body.message, result.reply)
+        remembered = None if answer.proposal else reply
+    # Turns answered by code (a proposal, a confirm, a cancel) stay out of the history. Given
+    # their texts, or even neutral notes about them, the model copied their form and wrote a
+    # "proposal" without calling the tool (Step 7b browser check, D-033).
+    if remembered is not None:
+        services.chat_sessions.append(chat_id, body.message, remembered)
     return result
 
 

@@ -30,7 +30,11 @@ from typing import Any
 
 from municipal_assistant.agent.estimate import MESSAGE_OVERHEAD, estimate_messages, estimate_tokens
 from municipal_assistant.agent.model import Message
-from municipal_assistant.agent.prompt import FINAL_INSTRUCTION, SYSTEM_PROMPT
+from municipal_assistant.agent.prompt import (
+    FINAL_INSTRUCTION,
+    FINAL_INSTRUCTION_NO_PASSAGES,
+    SYSTEM_PROMPT,
+)
 from municipal_assistant.agent.tools import STAFF_TOOLS, tool_specs
 from municipal_assistant.chat.budget import ContextBudget, ContextOverflowError
 from municipal_assistant.config import Settings
@@ -43,7 +47,8 @@ def instruction_tokens() -> int:
     return (
         estimate_tokens(SYSTEM_PROMPT)
         + estimate_tokens(json.dumps(tool_specs(STAFF_TOOLS)))
-        + estimate_tokens(FINAL_INSTRUCTION)
+        # Phase 2 sends one of the two final instructions (D-033): count the longer.
+        + max(estimate_tokens(FINAL_INSTRUCTION), estimate_tokens(FINAL_INSTRUCTION_NO_PASSAGES))
         + 3 * MESSAGE_OVERHEAD
     )
 

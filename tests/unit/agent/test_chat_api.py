@@ -296,3 +296,29 @@ def test_the_audit_records_outcomes_never_the_text(tmp_path):
     entries = [e for e in world.audit.recent() if e.action == "chat"]
     assert [(e.outcome, e.actor) for e in entries] == [("cannot_verify", "api")]
     assert "Mario" not in str([vars(e) for e in world.audit.recent()])
+
+
+def test_turns_answered_by_code_stay_out_of_the_history(tmp_path):
+    """D-033: given proposal texts, or neutral notes about them, the model copied their form
+    and wrote a "proposal" as text instead of calling the tool."""
+    world = World(
+        tmp_path,
+        says("Hi."),
+        answers("cannot_verify", "I cannot verify that."),
+        NEW_CASE,
+        says("Prepared."),
+        says("Next."),
+        answers("cannot_verify", "I cannot verify that either."),
+    )
+    world.say("first question")
+    world.say("Please open a new repair case for the stairwell light.")
+    world.say("confirm")
+    world.say("And what about the garden gate?")
+    sent = world.model.calls[-2]["messages"]
+    texts = [m["content"] for m in sent if m["role"] in ("user", "assistant")]
+    assert "first question" in texts and "I cannot verify that." in texts  # ordinary turns stay
+    assert "Please open a new repair case for the stairwell light." not in texts
+    assert "confirm" not in texts
+    assert not any(
+        "Check it before saving" in (text or "") or "Saved:" in (text or "") for text in texts
+    )
