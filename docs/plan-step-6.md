@@ -34,11 +34,17 @@ New packages, so that Lorenzo's `chat/` and `llm/` stay untouched while he clean
 | **7b** | UI on the real backend without the chat | Sign-in, notice and documents work with `DEFAULT_USE_MOCK = false` |
 | 6f | The real model | Wire into `ChatService` after Lorenzo's answers; Qwen3.6 on Ollama; smoke check; acceptance run |
 
-## Waiting for Lorenzo (does not block 6a–6e)
+## Lorenzo's answers (29 Nov, evening)
 
-- Replacing his output contract (`person_name`, `amount`, `urgency`) with "status, reply, cited ids".
-- Chat Completions instead of the Responses API for tool calls.
-- The async `ChatService` is reached from the sync app only in the endpoint (D-017 note, 28 Nov).
+- **Hands off:** he leaves `chat/`, `llm/`, `config.py` and `api/app.py` alone until the Step 6 code is merged.
+- **Chat Completions** instead of the Responses API for tool calls: agreed.
+- **The async `ChatService`,** reached from the sync app only in the endpoint: agreed.
+- **The answer format, to decide at the start of 6e.** He asks to keep his output fields next to ours: `person_name`, `reference_number`, `amount`, `date`, `urgency_level`, together with `status`, `reply` and `cited_ids`. Points to weigh first:
+  - the `/chat` contract needs only `reply` and `citations`, so the extra fields would be internal (UI, audit);
+  - a larger strict schema gives a model more ways to break it. Measure it on the three models with the D-022 probe before adopting it;
+  - `person_name` is personal data. GDPR minimisation applies, and the AI notice v1 describes what is processed. Keep it only if the UI or the audit uses it, and never in logs or traces;
+  - proposal: nullable fields of the phase-2 schema, not used by the contract, adopted after the measurement.
+- **vLLM and the Spark:** Lorenzo prepares the `vllm serve` commands for the three models of D-022 and the checklist for the first minutes on the Spark.
 
 ## Decisions taken here
 

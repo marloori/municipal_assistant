@@ -61,12 +61,12 @@ The first three were cherry-picked without conflicts from the old `ai-notice`. B
 - **ty: 12 diagnostics.**
   - 4 come from his `evaluation/phoenix_*.py` and `scorers.py`, which import `phoenix.client`, a package of his `dev` group, not of the app;
   - 8 are in our tests. Starlette 1.10 bases `TestClient` on `httpx2` when it is installed, and `openai` 3.60 (his upgrade from 2.54) installs `httpx2`, while our code declares `httpx.Client`. At runtime everything passes. The old environment (`openai` 2.54) was clean.
-- **For Lorenzo:**
-  - `app/tests/unit/test_config.py:80` asserts that `CLAUDE.md` exists at the root, so it fails on a clean clone now that the file is untracked;
-  - `config.py` still has two module docstrings glued together;
-  - `chat/service.py:66` cites `CLAUDE.md`;
-  - `app/uv.lock` is a second lock file in a uv workspace, where only the root `uv.lock` is used;
-  - the paid-test marker is `integration` in his tests and `live` in ours.
+- **For Lorenzo, with his answers of 29 Nov (evening):**
+  - **Tests and lock files** (`app/tests` not collected from the root, `test_config.py:80` requiring `CLAUDE.md`, the second `app/uv.lock`): his proposal is to **move `app/tests` into the root `tests/`**. That also removes `app/pytest.ini`; the `CLAUDE.md` assertion and `app/uv.lock` still have to go. Who does it: to agree.
+  - **Markers:** keep **`live`**; `integration` in his tests becomes `live`.
+  - **`phoenix.client`** stays in the `dev` group: it serves only the developers' monitoring, not an installation of the app. Proposal: add `phoenix.**` to `allowed-unresolved-imports` in the root `pyproject.toml`, as for `fastembed` and `truststore`. That clears the 4 ty diagnostics, provided those modules stay out of the app's import path.
+  - **The two ruff conventions:** not clear to him yet. To explain (the journal of 29 Nov has a short explanation) and agree before anyone reformats.
+  - **The `config.py` docstrings and import order, and `httpx`/`httpx2`:** fixed by us in Step 6, with his OK. `chat/service.py:66` (cites `CLAUDE.md`) goes with them.
 - **References to `CLAUDE.md`** in our code, comments and docs now point to `docs/technical-documentation.md` (same section numbers). Not yet committed. Journals, decisions, plans and the versioned golden set are left as they were.
 
 ## Schedule check (28 Nov evening)
@@ -109,12 +109,15 @@ The first three were cherry-picked without conflicts from the old `ai-notice`. B
   - **first drafts:** `docs/technical-documentation.md` (reviewers and maintainers) and `docs/user-manual.md` (staff, administrators, residents);
   - journal `docs/journal/2026-11-29.md`, with the end of day still to write;
   - course lectures 22–26 and RAI 1–4 mapped to the project (CLAUDE.md, section 7).
-- **Decisions needed:**
-  - the Step 6 split (Sun);
-  - the integration method and time (Sun);
-  - the chat model (Mon at the latest);
-  - who prepares the slides;
-  - a fallback chat model, in case the chosen one does not run on the Spark.
+- **Agreed with Lorenzo on 29 Nov (evening):**
+  - **the Step 6 split:** the frontend and databases owner does the FastAPI–chat integration, and Lorenzo leaves `chat/`, `llm/`, `config.py` and `api/app.py` alone until Step 6 is merged;
+  - **Chat Completions** for tool calls;
+  - **the chat model** (D-022) is not contested: Lorenzo prepares the `vllm serve` commands for the three models and the checklist for the first minutes on the Spark.
+- **Decisions still needed:**
+  - **the answer format:** Lorenzo asks to keep his extraction fields next to `status`, `reply` and `cited_ids` (`docs/plan-step-6.md`, to decide at the start of 6e);
+  - **one ruff convention;**
+  - **who moves `app/tests`** into `tests/`;
+  - **who prepares the slides.**
 - **The Spark is FusionLab's machine.** How to use it and its settings are known only on Friday 4 Dec, in the morning, so no rehearsal on it is possible before then. Until Friday the chat model is tested locally (Ollama, quantised) and on OpenRouter (the same model, D-022); both test the model's behaviour, not the vLLM settings. The frontend and databases owner runs every model test: Lorenzo's GPU has 4 GB. About 50–60 GB of the Spark's 128 GB of unified memory are expected to be free for us.
 
 ## How to resume (commands, from `D:\fusionlab`)

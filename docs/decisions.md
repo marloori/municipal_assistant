@@ -681,7 +681,7 @@ The step's original "done when" (full smoke check in compose) needs `/chat`.
 
 ## D-022 — Chat model for the release: proposal (2026-11-29, to agree with Lorenzo)
 
-**Status:** proposed, not yet agreed. It applies course L25, chapters 1–4.
+**Status:** proposed on 29 Nov and not contested by Lorenzo the same evening; he prepares the `vllm serve` commands for the main model and the two fallbacks below. It applies course L25, chapters 1–4.
 
 **Context:**
 - The chat model must be open weights and served by vLLM on the shared DGX Spark (CLAUDE.md §1, §3).
@@ -876,7 +876,10 @@ Limits:
 
 Development note: on this PC, Python's default certificate bundle (certifi) does not trust the certificate chain seen on HTTPS connections; `curl` and Windows do. The probe passed `ssl.create_default_context()`, which loads the Windows store, to `httpx`. The app would need the same (or `truststore`) to use OpenRouter from this PC; Ollama over plain HTTP is not affected.
 
-**Decision needed:** both owners agree on the model on Mon 30 Nov at the latest, and the runbook is updated with the exact command.
+**Decision (29 Nov, evening):**
+- the models: Qwen3.6-35B-A3B (FP8, thinking off), with Gemma 4 26B-A4B (FP8) and Ministral 3 14B as fallbacks, in that order;
+- Lorenzo writes the `vllm serve` commands and the checklist for the first minutes on the Spark into the runbook;
+- the tool calls use Chat Completions (agreed).
 
 ## D-023 — AI notice and acknowledgement in the web UI (2026-11-29)
 
