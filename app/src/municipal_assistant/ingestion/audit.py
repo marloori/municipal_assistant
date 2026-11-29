@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 import pymupdf
 
+from municipal_assistant.ingestion.deadline import Deadline
 from municipal_assistant.ingestion.findings import Action, Finding, Severity, safe_excerpt
 from municipal_assistant.ingestion.hidden_text import (
     HiddenTextThresholds,
@@ -321,8 +322,16 @@ def audit_pdf(
     limits: UploadLimits = DEFAULT_LIMITS,
     thresholds: HiddenTextThresholds = DEFAULT_THRESHOLDS,
     allowed_domains: frozenset[str] = DEFAULT_ALLOWED_DOMAINS,
+    deadline: Deadline | None = None,
 ) -> DocumentAudit:
-    """Audit one PDF given as bytes (never trusts or uses the file name as a path)."""
+    """Audit one PDF given as bytes (never trusts or uses the file name as a path).
+
+    Args:
+        deadline: Checked before each page, where OCR takes most of the time.
+
+    Raises:
+        DeadlineExceeded: the deadline passed before the last page was audited.
+    """
     started = time.perf_counter()
     digest = hashlib.sha256(data).hexdigest()
     try:
@@ -350,6 +359,8 @@ def audit_pdf(
         pages: list[PageAudit] = []
         written_urls: dict[str, int] = {}
         for page in document:
+            if deadline is not None:  # `pages` holds the pages done so far
+                deadline.check(f"page {len(pages) + 1} of {document.page_count}")
             page_audit, urls = audit_page(page, ocr, hidden_layers, thresholds)
             pages.append(page_audit)
             for url in urls:

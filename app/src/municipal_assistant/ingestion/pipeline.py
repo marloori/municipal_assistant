@@ -13,6 +13,7 @@ from pathlib import PurePath
 
 from municipal_assistant.ingestion.audit import DocumentAudit, audit_pdf
 from municipal_assistant.ingestion.chunking import chunk_document, chunk_quality
+from municipal_assistant.ingestion.deadline import Deadline, DeadlineExceeded
 from municipal_assistant.ingestion.embeddings import DenseEmbedder, sparse_document_vector
 from municipal_assistant.ingestion.extraction import DocumentContent, PageInput, build_content
 from municipal_assistant.ingestion.index import ChunkIndex, DocumentRecord
@@ -53,9 +54,15 @@ def display_name(file_name: str) -> str:
     return " ".join(stem.replace("_", " ").split()) or "Untitled document"
 
 
-def extract_pdf(data: bytes, file_name: str, ocr: OcrEngine | None) -> ExtractionResult:
-    """Audit a PDF and, unless rejected, extract its structured content."""
-    audit = audit_pdf(data, file_name, ocr)
+def extract_pdf(
+    data: bytes, file_name: str, ocr: OcrEngine | None, deadline: Deadline | None = None
+) -> ExtractionResult:
+    """Audit a PDF and, unless rejected, extract its structured content.
+
+    Raises:
+        DeadlineExceeded: the deadline passed during the audit.
+    """
+    audit = audit_pdf(data, file_name, ocr, deadline=deadline)
     if audit.status == "rejected":
         return ExtractionResult(audit, None)
     content = build_content(page_inputs(audit), audit.title_hint, display_name(file_name))
@@ -75,6 +82,7 @@ class IngestResult:
     seconds: dict[str, float] = field(default_factory=dict)  # extract, embed, index
     quality: dict | None = None
     audit: DocumentAudit | None = None
+    timed_out: bool = False  # rejected because processing exceeded the time limit
 
 
 def document_id_for(sha256: str) -> str:
@@ -92,15 +100,58 @@ def ingest_pdf(
     uploaded_by: str = "api",
     max_tokens: int = 350,
     overlap_share: float = 0.12,
+    deadline: Deadline | None = None,
 ) -> IngestResult:
-    """Audit, extract, chunk, embed and index one PDF; returns only once it is searchable."""
+    """Audit, extract, chunk, embed and index one PDF; returns only once it is searchable.
+
+    Args:
+        deadline: The time allowed for this upload. It is checked before each page,
+            before embedding and before indexing, so a document that runs out of
+            time is rejected (`timed_out`) with nothing written to the index.
+    """
     sha256 = hashlib.sha256(data).hexdigest()
     document_id = document_id_for(sha256)
     if index.document_exists(document_id):
         return IngestResult(document_id, "ready", "Already indexed.", duplicate=True)
+    try:
+        return _ingest_new(
+            data,
+            file_name,
+            document_id,
+            sha256,
+            ocr=ocr,
+            embedder=embedder,
+            index=index,
+            uploaded_by=uploaded_by,
+            max_tokens=max_tokens,
+            overlap_share=overlap_share,
+            deadline=deadline,
+        )
+    except DeadlineExceeded as exceeded:
+        message = (
+            f"Processing this document took longer than {exceeded.limit_s:g} seconds, "
+            "the limit for one upload. Nothing was indexed."
+        )
+        return IngestResult(document_id, "rejected", message, timed_out=True)
 
+
+def _ingest_new(
+    data: bytes,
+    file_name: str,
+    document_id: str,
+    sha256: str,
+    *,
+    ocr: OcrEngine | None,
+    embedder: DenseEmbedder,
+    index: ChunkIndex,
+    uploaded_by: str,
+    max_tokens: int,
+    overlap_share: float,
+    deadline: Deadline | None,
+) -> IngestResult:
+    """The work of `ingest_pdf` for a file that is not indexed yet."""
     started = time.perf_counter()
-    extraction = extract_pdf(data, file_name, ocr)
+    extraction = extract_pdf(data, file_name, ocr, deadline)
     extracted = time.perf_counter()
     if extraction.content is None:
         message = (
@@ -116,8 +167,12 @@ def ingest_pdf(
             document_id, "rejected", "No readable text was found.", audit=extraction.audit
         )
 
+    if deadline is not None:
+        deadline.check("embedding")
     dense = embedder.embed_documents([chunk.embed_text for chunk in chunks])
     embedded = time.perf_counter()
+    if deadline is not None:
+        deadline.check("indexing")  # the last check: nothing has been written yet
     sparse = [sparse_document_vector(chunk.embed_text) for chunk in chunks]
     index.ensure_collection(len(dense[0]))
     record = DocumentRecord(

@@ -184,9 +184,9 @@ The references are the OWASP Top 10 for LLM and web applications, and MITRE ATLA
 | Hidden or injected document text | Documents are data. At ingestion the audit detects white-on-white text, tiny fonts, invisible render mode, text outside the page, and text-layer words missing from an OCR of the rendered page; it also scans for prompt-injection patterns. Flagged spans are quarantined, logged and never indexed (D-007) | built |
 | Prompt injection | Prompts mark retrieved text as untrusted data; each role gets the least-privileged tool set | Step 6 |
 | Excessive agency | Writes only through the confirm flow (§2.3) | Step 6 |
-| Uploads | `%PDF-` signature, at most 25 MB and 300 pages; the client file name is never used as a path; uploads are processed one at a time | built, except a time limit on processing one upload (open) |
+| Uploads | `%PDF-` signature, at most 25 MB and 300 pages; the client file name is never used as a path; uploads are processed one at a time; processing one upload is limited to `INGEST_MAX_S` (180 s by default), checked before each page, before embedding and before indexing, so a document over the limit is refused with 422 and nothing indexed | built (D-024) |
 | XSS | Model output and documents are rendered with `textContent` or text nodes, never `innerHTML`; strict CSP with no inline code | built |
-| Secrets | Only in `.env` (git-ignored); the case-service token was found in no log or result file during the rehearsal, and the acceptance runner records requests without headers; images contain no `.env` (tested) | built; a general redaction filter for logs is not in place |
+| Secrets | Only in `.env` (git-ignored); images contain no `.env` (tested); the acceptance runner records requests without headers. **Every log record of the process is redacted when it is created** (`log_redaction.py`, installed by `create_app` and by the acceptance runner): the values of all `SecretStr` settings, plus credential shapes (`Bearer`, `sk-…`, `password=…`, a password in a URL, cookie headers), tracebacks included. Spans exported by tracing are not logs: `TRACE_HIDE_PAYLOADS` covers them | built (D-024) |
 | Sessions | Signed HttpOnly, SameSite=Strict cookie; role re-read from PostgreSQL on every request; argon2id passwords; 5 failed sign-ins in 15 min give 429 (D-018) | built |
 | Unbounded consumption | Capped tool iterations, timeouts on every call, a deadline per chat request | Step 6 |
 
@@ -222,6 +222,7 @@ Code: `app/src/municipal_assistant/ingestion/`. Entry point `ingest_pdf` in `pip
 
 - **Document id:** `doc-` plus the first 16 hex digits of the file's SHA-256. The duplicate check runs first, so a repeated upload returns at once.
 - **The original PDF** is stored for the "open the cited page" links, at `storage/documents/<document_id>.pdf`.
+- **Time limit** (D-024): `INGEST_MAX_S`, 180 s by default, counted from the moment the upload holds the ingestion lock. It is cooperative: checked before each page of the audit, before embedding and before indexing. One slow page always finishes, so the limit can be exceeded by the time of that page. Over the limit, `POST /documents` answers 422 with a clear message, nothing is indexed or stored, and the audit log records `rejected:timeout`.
 
 **Measured:**
 
@@ -231,6 +232,7 @@ Code: `app/src/municipal_assistant/ingestion/`. Entry point `ingest_pdf` in `pip
 | Extraction against the Workshop 5 references | 19/20 evidence cases (14 exact, 5 tolerant, 1 fail) | D-011, `extraction-eval.md` |
 | Index | 12 documents, 134 chunks, no page missing, no duplicates | D-012 |
 | Ingestion from an empty index, over HTTP | 12/12 `201 ready` in 67 s (compose rehearsal); about 2 s per scanned page of OCR on CPU | D-021 |
+| The corpus under the time limit (development PC) | 12/12 ready, 134 chunks, none timed out; slowest document 29.8 s, 16.6 % of the 180 s limit | D-024 |
 
 ## 7. Retrieval (built)
 
@@ -357,7 +359,8 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 - **The contract API is unauthenticated** (§2.1); in production it would need a gateway.
 - **Citations of table chunks:** a table spanning pages 2–4 is cited as page 2, while the row used may be on page 3.
 - **Minor chunking weaknesses** were measured and left as they are (D-016).
-- **Upload time** is dominated by the OCR of the visibility check, and there is no time limit on processing one upload yet (the security baseline asks for one).
+- **Upload time** is dominated by the OCR of the visibility check. The time limit (D-024) is cooperative, so one very slow page can overrun it by that page's time. At about 2 s per scanned page, a scanned PDF of more than about 90 pages is refused, although the page limit is 300.
+- **Log redaction covers `logging` only** (D-024): text written with `print`, and spans exported by tracing, are not covered. Secrets shorter than 8 characters are matched only by their shape.
 - **Legal texts** are drafts (section 5.1).
 - **Stored conversations:** the owner wants every conversation kept, to learn from it (D-017, open). The notice v1 and the user manual say that the chat context lives only in memory. If conversations are stored, a notice v2 is needed, with the purpose, the retention, admin-only access, and no tokens or citizen letters in the stored text.
 
@@ -388,5 +391,6 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 | D-021 | App image, compose service and release runbook |
 | D-022 | Chat model for the release (proposal) |
 | D-023 | AI notice and acknowledgement in the web UI |
+| D-024 | Time limit on processing one upload; redaction of secrets in every log record |
 
 *Sections to complete as the work progresses: 3.3 and 8 (after Step 6), 11 (after the chat wiring), 12 (acceptance results), 13 (run on the Spark), plus a final section with the go/no-go record of 4 December.*

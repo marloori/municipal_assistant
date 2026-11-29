@@ -22,7 +22,7 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
 | 9b Streamlit back-office | P1; deferred |
 | 10 Presentation and go/no-go | not started (Thu 3 Dec); `docs/rag-for-dummies.md` is the base |
 
-Tests: 455 passing (`uv run pytest`); frontend 68/68 (`node --test frontend/tests/`); browser check of the notice 22/22 on the mock, 19/19 on the real backend.
+Tests: 494 passing on `feat/hardening` (`uv run pytest`), 455 on `feat/ai-notice`; Lorenzo's 82 from `app/` (`cd app; uv run pytest`); frontend 68/68 (`node --test frontend/tests/`); browser check of the notice 22/22 on the mock, 19/19 on the real backend.
 
 **Branches** (local, each built on the previous one, all pushed to Lorenzo's repository as `review/...`):
 
@@ -34,7 +34,8 @@ Tests: 455 passing (`uv run pytest`); frontend 68/68 (`node --test frontend/test
 | `step-8-acceptance` | `review/step-8-acceptance` | + Step 8 |
 | `step-9-docker` | `review/step-9-docker` | + Step 9: **everything, read this one** |
 | `ai-notice` | (not pushed) | + AI notice and acknowledgement (D-023) and `CLAUDE.md` untracked (`de120e2`), docs and model comparison (`fe9b17b`), on top of `step-9-docker`. Superseded by `feat/ai-notice` |
-| **`feat/ai-notice`** | (not pushed) | **Work here.** Built from `develop` `782f468`, which holds Steps 0–9 and Lorenzo's chat core, plus our three commits cherry-picked without conflicts: `7ca3206` (plan), `a996d40` (D-023), `33e13f1` (docs, D-022). No upstream is set, so a plain `git push` cannot reach `develop` |
+| **`feat/hardening`** | (not pushed) | **Work here.** Built on `feat/ai-notice`: the time limit on processing one upload, and the redaction of secrets in every log record (D-024). A separate branch, so that it can be reviewed as its own pull request after the AI notice |
+| `feat/ai-notice` | (not pushed) | Ready for review. Built from `develop` `782f468`, which holds Steps 0–9 and Lorenzo's chat core, plus our three commits cherry-picked without conflicts: `7ca3206` (plan), `a996d40` (D-023), `33e13f1` (docs, D-022). No upstream is set, so a plain `git push` cannot reach `develop` |
 
 **Integration check of `feat/ai-notice` (29 Nov, evening):**
 - Our tests: 455 passed. Frontend: 68/68.

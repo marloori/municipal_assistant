@@ -28,6 +28,7 @@ from municipal_assistant.acceptance.clients import (
 )
 from municipal_assistant.acceptance.report import RunResult, write_results
 from municipal_assistant.acceptance.runner import GateResult, Runner, judge_gates, verdict
+from municipal_assistant.log_redaction import install_log_redaction, secret_values
 
 DEFAULT_CASES = Path("tests/acceptance/cases/v1")
 DEFAULT_CORPUS = Path("data/corpus")
@@ -111,6 +112,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     settings = RunnerSettings()
+    install_log_redaction(secret_values(settings))  # the case token never reaches a log
     token = settings.case_service_token.get_secret_value()
     if not token:
         print("CASE_SERVICE_TOKEN is not set (environment or .env).", file=sys.stderr)

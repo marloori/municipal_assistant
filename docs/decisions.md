@@ -924,3 +924,45 @@ Development note: on this PC, Python's default certificate bundle (certifi) does
 - Law 300/1970 Art. 4 for the staff audit log.
 
 **For Lorenzo:** one new table, and one `include_router` line in `api/app.py`. The Streamlit back-office (Step 9b) signs in as an admin, so it must acknowledge the notice once per version or handle `notice_required`.
+
+## D-024 — Time limit on processing one upload; redaction of secrets in logs (2026-11-29)
+
+**Context:** the security baseline (technical documentation §5) asks for timeouts on uploads and for logs that never contain tokens or passwords. Both were open, and both were stated as gaps in the documentation. Both are ours: ingestion (Step 2) and the app start-up. Neither changes Lorenzo's code.
+
+**1. Time limit on processing one upload.**
+- `Deadline` (`ingestion/deadline.py`): a cooperative limit, because Python cannot stop a running thread. `ingest_pdf` checks it:
+  - before each page of the audit, where OCR takes most of the time;
+  - before embedding;
+  - before indexing, the last check, when nothing has been written yet.
+- **Over the limit:** `POST /documents` answers 422: "Processing this document took longer than N seconds, the limit for one upload. Nothing was indexed." Nothing is indexed or stored, and the audit log records `rejected:timeout`.
+- **Setting:** `INGEST_MAX_S`, 180 s by default (must be positive). It is counted once the upload holds the ingestion lock, so time spent waiting behind another upload is not processing.
+- **Clock:** `time.perf_counter`. `time.monotonic` ticks only every 15.6 ms on Windows (`GetTickCount64`); a test with a tiny limit showed it.
+- **Calibration:**
+  - the whole corpus through the real pipeline (RapidOCR, bge-m3 on Ollama, an in-memory Qdrant), development PC: 12/12 ready, 134 chunks, none timed out, 98.3 s in all. The slowest file, the Written Statement, took 29.8 s, 16.6 % of the limit;
+  - the acceptance runner waits 600 s per upload, so the server always answers first, with a clear reason.
+- **Limits:**
+  - one slow page always finishes, so the limit can be exceeded by that page's time. The rendering DPI and the OCR engine's `max_side_len` bound it;
+  - at about 2 s per scanned page, a scanned PDF of more than about 90 pages is refused, although the page limit is 300. That is accepted: the documents are policy leaflets of a few pages;
+  - the speed of the Spark's CPU is unknown, so the runbook says when to raise the value.
+
+**2. Redaction of secrets in every log record** (`log_redaction.py`).
+- **How:** `install_log_redaction` wraps the logging **record factory**, so each record is cleaned when it is created, before any handler sees it. A filter attached to handlers at start-up would miss logging's last-resort handler (where our modules' warnings go under uvicorn, since the root logger has no handler) and every handler added later.
+- **What:**
+  - the exact values of every `SecretStr` setting, at least 8 characters long, so that a placeholder such as "ollama" does not blank ordinary words. Values registered by earlier calls are kept;
+  - credential shapes, whatever their value: `Bearer`/`Basic` credentials (only when they look like credentials, so "basic information" stays), `sk-…` keys, `password=…` and `"token": "…"` pairs (quoted values up to the closing quote), a password in a URL, and `Cookie`/`Set-Cookie` values.
+- **Tracebacks** are formatted, redacted and stored in `exc_text`. `exc_info` is then cleared, so that no handler can read the raw exception.
+- **Arguments keep their shape** when only string arguments change: uvicorn's access formatter unpacks `args` as a 5-tuple. Otherwise the record is flattened into its redacted message.
+- **Installed by** `create_app` (first thing, before the services are built) and by the acceptance runner (the case token). It covers Lorenzo's chat modules too, since they log through the same process.
+- **Limits:**
+  - only `logging` is covered: `print` is not, and neither are OpenTelemetry spans, for which `TRACE_HIDE_PAYLOADS` exists;
+  - secrets shorter than 8 characters are matched only by their shape;
+  - the dummy case service is a separate package and does not install it (it never logs the token).
+
+**Verification:**
+- 39 new tests (494 in total):
+  - 10 for the deadline and the pipeline, including "nothing in the index after a timeout before indexing";
+  - 2 for the endpoint and the setting;
+  - 27 for the redaction: shapes, ordinary text left alone, values, tracebacks, argument shape, idempotent install, and the app installing it.
+- Lorenzo's tests: 82 passed. Frontend: 68/68.
+- The real server, with a request carrying fake secrets: uvicorn's access log shows `GET /health?api_key=[REDACTED]&password=[REDACTED]`. None of the three values reached the log, and there was no logging error.
+- ruff (root config) is clean on every changed file; ty reports no finding in the changed modules. The new endpoint test adds one finding of the known `httpx2` kind (`client.app.state`), like the existing tests.

@@ -42,7 +42,9 @@ from municipal_assistant.api.services import Services, build_services
 from municipal_assistant.api.sessions import LoginThrottle, SessionSigner
 from municipal_assistant.config import Settings, get_settings
 from municipal_assistant.db.users import User
+from municipal_assistant.ingestion.deadline import Deadline
 from municipal_assistant.ingestion.pipeline import ingest_pdf
+from municipal_assistant.log_redaction import install_log_redaction, secret_values
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +97,8 @@ def create_app(
             missing (fail closed: no UI without its notice).
     """
     settings = settings or get_settings()
+    # First, so that nothing logged while building the app can carry a secret (D-024).
+    install_log_redaction(secret_values(settings))
     auth_config = AuthConfig(
         signer=SessionSigner(
             settings.session_secret.get_secret_value(), settings.session_max_age_s
@@ -172,6 +176,8 @@ def create_app(
             )
         try:
             with services.ingest_lock:
+                # Counted from here: time spent waiting for the lock is not processing.
+                deadline = Deadline(services.ingest_max_s)
                 result = ingest_pdf(
                     data,
                     file.filename or "upload.pdf",  # display name only, never a path
@@ -181,6 +187,7 @@ def create_app(
                     uploaded_by=user.username if user else "api",
                     max_tokens=services.max_tokens,
                     overlap_share=services.overlap_share,
+                    deadline=deadline,
                 )
                 if result.status == "ready":
                     services.store_pdf(result.document_id, data)
@@ -191,7 +198,7 @@ def create_app(
                 503, "The indexing service is unavailable; the document was not indexed."
             ) from error
         if result.status != "ready":
-            audit("rejected", result.document_id)
+            audit("rejected:timeout" if result.timed_out else "rejected", result.document_id)
             raise HTTPException(422, result.message)
         audit("duplicate" if result.duplicate else "ready", result.document_id)
         return DocumentResponse(

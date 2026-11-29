@@ -38,6 +38,8 @@ class Services:
     limits: UploadLimits = field(default_factory=UploadLimits)
     max_tokens: int = 350
     overlap_share: float = 0.12
+    # Longest processing of one upload, counted once it holds the ingest lock (D-024).
+    ingest_max_s: float = 180.0
     # Uploads are processed one at a time: OCR is CPU-bound, and serialising keeps
     # two uploads of the same file from being indexed twice.
     ingest_lock: threading.Lock = field(default_factory=threading.Lock)
@@ -116,6 +118,7 @@ def build_services(settings: Settings) -> Services:
         storage_dir=settings.document_storage_dir,
         max_tokens=settings.chunk_max_tokens,
         overlap_share=settings.chunk_overlap_share,
+        ingest_max_s=settings.ingest_max_s,
         users=UserRepository(pool),
         audit=AuditLog(pool),
         notices=NoticeRepository(pool),
@@ -131,5 +134,6 @@ def model_config(settings: Settings) -> dict:
         "embedding_model": settings.embedding_model,
         "llm_model": settings.llm_model,
         "chunk_max_tokens": settings.chunk_max_tokens,
+        "ingest_max_s": settings.ingest_max_s,
         "retrieval": asdict(RetrievalConfig.from_settings(settings)),
     }

@@ -12,7 +12,7 @@ from municipal_assistant.config import Settings
 from municipal_assistant.db.memory import InMemoryAuditLog, InMemoryNoticeStore, InMemoryUserStore
 from municipal_assistant.ingestion.index import ChunkIndex
 from municipal_assistant.ingestion.pdf_checks import UploadLimits
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 from qdrant_client import QdrantClient
 
 PASSWORD = "correct horse"
@@ -36,7 +36,10 @@ class FakeEmbedder:
 
 
 def make_client(
-    tmp_path: Path, embedder: FakeEmbedder | None = None, max_bytes: int = 25 * 1024 * 1024
+    tmp_path: Path,
+    embedder: FakeEmbedder | None = None,
+    max_bytes: int = 25 * 1024 * 1024,
+    ingest_max_s: float = 180.0,
 ) -> TestClient:
     users = InMemoryUserStore()
     for username, role in (("helpdesk", "helpdesk"), ("100001", "citizen")):
@@ -47,6 +50,7 @@ def make_client(
         index=ChunkIndex(QdrantClient(":memory:"), "chunks__test"),
         storage_dir=tmp_path / "documents",
         limits=UploadLimits(max_bytes=max_bytes),
+        ingest_max_s=ingest_max_s,
         users=users,
         audit=InMemoryAuditLog(),
         notices=InMemoryNoticeStore(users),
@@ -184,6 +188,29 @@ def test_uploads_are_audited_with_their_actor(tmp_path):
         ("helpdesk", "duplicate", document_id),
         ("api", "ready", document_id),
     ]
+
+
+def test_an_upload_over_the_time_limit_is_422_audited_and_not_indexed(tmp_path):
+    # A limit far below the time one page takes: the first page check already fails.
+    client = make_client(tmp_path, ingest_max_s=1e-9)
+    services = client.app.state.services
+    response = upload(client, policy_pdf())
+    assert response.status_code == 422
+    assert "longer than" in response.json()["detail"]
+    assert "Nothing was indexed" in response.json()["detail"]
+    assert services.index.list_documents() == []
+    assert not any((tmp_path / "documents").glob("*"))  # the original PDF is not stored
+    outcomes = [e.outcome for e in services.audit.recent() if e.action == "upload_document"]
+    assert outcomes == ["rejected:timeout"]
+
+
+def test_the_time_limit_setting_defaults_to_180_s_and_must_be_positive(monkeypatch):
+    assert Settings(_env_file=None).ingest_max_s == 180.0
+    monkeypatch.setenv("INGEST_MAX_S", "42")
+    assert Settings(_env_file=None).ingest_max_s == 42.0
+    monkeypatch.setenv("INGEST_MAX_S", "0")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
 
 
 def test_contract_endpoints_never_ask_for_the_notice(tmp_path):

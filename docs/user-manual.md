@@ -96,7 +96,7 @@ If the confirmation gets no clear answer (for example the network drops), the sc
 ### 3.4 Adding a policy document
 
 1. In **Policy documents**, choose a PDF and press **Upload and index**.
-2. Wait for "Ready": scanned documents can take a minute.
+2. Wait for "Ready": scanned documents can take a minute. A document that would take longer than three minutes is refused, and nothing is added; this protects the service from files that would keep it busy. A very long scanned document may need to be split.
 3. The document is now searchable, and appears in **Indexed documents**.
 
 Uploading the same file again does nothing harmful: it is recognised and not added twice.
@@ -128,6 +128,7 @@ You can always use the front desk or the phone line instead of the assistant.
 | "The record may or may not have been saved" | The confirmation got no clear answer | Look at the Case panel before trying again |
 | "Saved: note ... on case ..." / "Saved: new case ..." | The save worked | Give the reference to the resident if useful |
 | "Too many failed sign-in attempts" | 5 wrong passwords in 15 minutes | Wait, or ask an administrator |
+| "Processing this document took longer than … seconds" | The document was too slow to read, usually a very long scan. Nothing was added | Split it into smaller files, or ask an administrator |
 | "The information notice is unavailable" | The notice cannot be shown, so the assistant stays closed | Tell the administrator |
 
 ## 7. Good practice

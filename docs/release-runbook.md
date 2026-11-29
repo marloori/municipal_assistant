@@ -92,6 +92,7 @@ Notes:
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | fresh values |
 | `SESSION_SECRET` | 32+ random characters: `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
 | `APP_BIND` | the Spark's LAN address if the tests run from a laptop; `127.0.0.1` if they run on the Spark |
+| `INGEST_MAX_S` | empty (180 s per upload, D-024). If the first uploads on the Spark are much slower than on the development PC (slowest corpus file there: 29.8 s), raise it before the acceptance run, and keep it under the runner's 600 s upload timeout |
 
 The laptop that runs the tests needs only `CASE_SERVICE_URL` and `CASE_SERVICE_TOKEN` in its own `.env`.
 

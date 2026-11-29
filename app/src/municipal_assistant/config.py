@@ -164,6 +164,9 @@ class Settings(BaseSettings):
     document_storage_dir: Path = Path("storage/documents")
     chunk_max_tokens: int = 350
     chunk_overlap_share: float = 0.12
+    # Longest processing of one upload (D-024). The slowest corpus file takes about 29 s,
+    # and the acceptance client waits 600 s, so the server always answers first.
+    ingest_max_s: float = Field(default=180.0, gt=0)
 
     # Web frontend served by the API (same origin, no CORS).
     frontend_dir: Path = Path("frontend/src")
