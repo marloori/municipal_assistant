@@ -11,6 +11,7 @@ from typing import Protocol
 from psycopg_pool import ConnectionPool
 from qdrant_client import QdrantClient
 
+from municipal_assistant.agent.budget import TurnBudget
 from municipal_assistant.agent.chat_state import ChatSessions
 from municipal_assistant.agent.confirm import ConfirmFlow
 from municipal_assistant.agent.loop import Agent
@@ -151,6 +152,7 @@ def build_services(settings: Settings) -> Services:
         max_iterations=settings.chat_max_iterations,
         deadline_s=settings.chat_deadline_s,
         model_timeout_s=settings.chat_model_timeout_s,
+        budget=TurnBudget.from_settings(settings),  # fails at start-up if it cannot fit (D-031)
     )
     return Services(
         ocr=RapidOcrEngine(settings.ocr_model_dir),

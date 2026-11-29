@@ -1306,3 +1306,46 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
   - To decide in 6f, with Lorenzo's `ContextBudget`: cap the prompt, or raise the context.
   - On vLLM, `--max-model-len` is set explicitly (D-022).
 - 4 new tests (752 in all).
+
+## D-031 — The context budget of a chat turn (2026-11-29, Step 6f)
+
+**Context:**
+- On this PC, Ollama runs Qwen3.6 with an 8,192-token window (`ollama ps`). The settings say `CONTEXT_WINDOW=16000` (Lorenzo's default).
+- A prompt longer than the window is not refused by Ollama: it is cut from the start, which is where the system prompt and its rules are. That is a safety problem, not only a quality one.
+- **Measured** with the new log line (prompt tokens of every model call): a heavy turn (a case, then a search of 10 passages) reached 3,776 prompt tokens. A long chat (12 history messages, two or three searches) would pass 10,000.
+- Lorenzo's `ContextBudget` (`chat/budget.py`, course L7 ch. 5) already models the zones, and raises instead of truncating mandatory content.
+
+**Decision:**
+- **`agent/budget.py`, `TurnBudget`**, on Lorenzo's `ContextBudget`, reused without changing his code:
+
+  | Zone | Size | Kept by |
+  | --- | --- | --- |
+  | output buffer | `MAX_OUTPUT_TOKENS` (1,500) | the input is the window minus it, minus `CONTEXT_MARGIN` (256) |
+  | instructions | the system prompt, the five tool specs and the final instruction, estimated at about 1,350 tokens | fixed |
+  | retrieved context | `RETRIEVED_CONTEXT_BUDGET` (6,000), shared by every tool result of the turn | the tools |
+  | the message | at most 4,000 characters | never cut: a message that cannot fit is refused (`stopped:context`) |
+  | history | what is left | the oldest user/assistant pairs are dropped first |
+
+- **Estimates, not a tokenizer** (`agent/estimate.py`):
+  - 3.0 characters per token, against 3.18 measured on Qwen3.6 through Ollama, chat-template tokens included. The estimate errs on the safe side;
+  - `tiktoken` is not used here, because it downloads its tables on first use and the Spark may be offline.
+- **Tool results:**
+  - `PolicySearch.run(..., max_tokens)` keeps the best-ranked hits that fit and labels **only those**, so that a passage the model never saw cannot be cited. The result says how many were left out; with no room left, the result says so and adds nothing;
+  - a case record is shortened to its newest 5 observations and notes when the room is short;
+  - the case list shows at most 50 cases.
+- **The last check:** before every model call, the whole prompt (messages, tool calls, tool specs) is estimated. If it does not fit, the turn stops as `stopped:context` with a fixed reply ("start a new chat, or ask more briefly"). It covers what no zone counts, such as the model's own tool-call arguments accumulating over iterations.
+- **Fail closed at start-up:** `TurnBudget.from_settings` raises a clear `ValueError` when the zones cannot fit the window, and the app does not start.
+  - With `CONTEXT_WINDOW=8192`, `RETRIEVED_CONTEXT_BUDGET` must be lowered, for example to 3,500.
+  - `CONTEXT_WINDOW` must be the server's real window: Ollama's context length (`OLLAMA_CONTEXT_LENGTH`) or vLLM's `--max-model-len`.
+- **The log of each model call** now shows its prompt and completion tokens.
+
+**Verification:**
+- 15 new tests (767 in all):
+  - the estimates; the zones; impossible settings refused at start-up;
+  - history kept whole when it fits, trimmed oldest first when not, and a message too long for the window refused before any model call;
+  - a search that keeps only the passages that fit, labelling only those; no room left; tool results using up the room; a long case record shortened;
+  - every model call of a three-search turn with 12 history messages fitting an 8,192 window;
+  - the last check stopping the accumulated tool-call arguments.
+- A mutation check, each fault in its own process: four faults made 4, 4, 2 and 1 tests fail. The faults were: no history trimming, the room ignored by searches, tool results not counted, and no check before a call. The fourth was caught only after the last test above was added: before it, nothing showed why the check is needed.
+
+**Open, the owner's choice:** on this PC, `CONTEXT_WINDOW` (16000 by default) does not match Ollama's 8,192, so the budget allows prompts that Ollama would cut. Either set `CONTEXT_WINDOW=8192` and `RETRIEVED_CONTEXT_BUDGET=3500` in `.env`, or start Ollama with `OLLAMA_CONTEXT_LENGTH=16384`, which costs memory and maybe speed. For the Spark, Lorenzo's `vllm serve` commands set `--max-model-len`, and `CONTEXT_WINDOW` follows it (runbook).

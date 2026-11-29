@@ -92,6 +92,7 @@ Notes:
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | fresh values |
 | `SESSION_SECRET` | 32+ random characters: `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
 | `APP_BIND` | the Spark's LAN address if the tests run from a laptop; `127.0.0.1` if they run on the Spark |
+| `CONTEXT_WINDOW` | the chat model's real window: the same number as vLLM's `--max-model-len` for it, or smaller (D-031). With 16000 or more the defaults fit; with less, lower `RETRIEVED_CONTEXT_BUDGET` too, or the app refuses to start |
 | `CHAT_EXTRA_BODY` | the switch that turns reasoning off on vLLM, as JSON in single quotes, e.g. `'{"chat_template_kwargs": {"enable_thinking": false}}'` for Qwen (to verify on the Spark; Lorenzo's `vllm serve` notes). Empty means Ollama's `{"reasoning_effort": "none"}` |
 | `INGEST_MAX_S` | empty (180 s per upload, D-024). If the first uploads on the Spark are much slower than on the development PC (slowest corpus file there: 29.8 s), raise it before the acceptance run, and keep it under the runner's 600 s upload timeout |
 

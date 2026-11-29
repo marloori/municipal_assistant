@@ -106,12 +106,15 @@ class OpenAIChatModel:
                         "unavailable", f"The model answered HTTP {error.status_code}."
                     ) from error
             else:
+                turn = _turn(response)
                 logger.info(
-                    "Model call: %.1f s, finish %s",
+                    "Model call: %.1f s, finish %s, %d prompt and %d completion tokens",
                     time.perf_counter() - started,
-                    response.choices[0].finish_reason if response.choices else "-",
+                    turn.finish_reason,
+                    turn.usage.get("prompt_tokens", 0),
+                    turn.usage.get("completion_tokens", 0),
                 )
-                return _turn(response)
+                return turn
             logger.warning("Model call failed (attempt %d); retrying once", attempt)
             self._sleep(self._retry_pause_s)
         raise ModelError("unavailable", "The model endpoint failed.")  # not reached

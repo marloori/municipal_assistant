@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from municipal_assistant.agent.citations import PassageSet
 from municipal_assistant.agent.confirm import CaseService
+from municipal_assistant.agent.estimate import estimate_tokens
 from municipal_assistant.agent.model import ToolCall
 from municipal_assistant.agent.policy_search import QUERY_MAX, InvalidQuery, PolicySearch
 from municipal_assistant.agent.proposals import (
@@ -58,6 +59,8 @@ RESIDENT_TOOLS = (SEARCH,)
 CASE_TOOLS = (LIST_CASES, GET_CASE)
 
 MAX_RECORD_ITEMS = 20  # observations and notes shown per case, newest kept
+SHORT_RECORD_ITEMS = 5  # when the turn's room for documents is nearly used up (D-031)
+MAX_LISTED_CASES = 50  # the case list shown to the model
 
 
 def tools_for(role: str | None) -> tuple[str, ...]:
@@ -151,6 +154,14 @@ class TurnState:
     search_unavailable: bool = False
     proposal: Proposal | None = None
     calls: list[str] = field(default_factory=list)  # tool names, in order, for logs and tests
+    # The turn's room for tool results (D-031); None: no limit (tests of the tools alone).
+    retrieved_budget: int | None = None
+    retrieved_used: int = 0
+
+    def room(self) -> int | None:
+        if self.retrieved_budget is None:
+            return None
+        return max(0, self.retrieved_budget - self.retrieved_used)
 
 
 class Toolbox:
@@ -176,13 +187,15 @@ class Toolbox:
             arguments = _ARGUMENTS[call.name].model_validate_json(call.arguments or "{}")
         except ValidationError as error:
             return f"Error: invalid arguments for {call.name}: {_short(error)}. Fix them and call again."
-        return self._handlers[call.name](arguments, state)
+        result = self._handlers[call.name](arguments, state)
+        state.retrieved_used += estimate_tokens(result)
+        return result
 
     # ---------------------------------------------------------------- reads
 
     def _search_policies(self, arguments: SearchArguments, state: TurnState) -> str:
         try:
-            outcome = self._search.run(arguments.query, state.passages)
+            outcome = self._search.run(arguments.query, state.passages, state.room())
         except InvalidQuery as error:
             return f"Error: {error}"
         if outcome.status == "unavailable":
@@ -204,8 +217,10 @@ class Toolbox:
         lines = [
             f'<case reference="{_escape(c.case_reference)}" status="{c.status}">'
             f"{_escape(c.title)}</case>"
-            for c in cases
+            for c in cases[:MAX_LISTED_CASES]
         ]
+        if len(cases) > MAX_LISTED_CASES:
+            lines.append(f"... and {len(cases) - MAX_LISTED_CASES} more cases, not shown.")
         return _UNTRUSTED_CASES + "\n" + ("\n".join(lines) if lines else "The case list is empty.")
 
     def _get_case(self, arguments: CaseArguments, state: TurnState) -> str:
@@ -228,7 +243,11 @@ class Toolbox:
             return _CASES_FAILED
         state.used_case_data = True
         state.case_reference = case.case_reference
-        return render_case(case)
+        record = render_case(case)
+        room = state.room()
+        if room is not None and estimate_tokens(record) > room:
+            record = render_case(case, SHORT_RECORD_ITEMS)  # the newest items only
+        return record
 
     # ---------------------------------------------------------------- proposals (no writes)
 
@@ -265,10 +284,10 @@ class Toolbox:
         return _PROPOSED
 
 
-def render_case(case: Case) -> str:
+def render_case(case: Case, max_items: int = MAX_RECORD_ITEMS) -> str:
     """A case record for the model: wrapped, escaped, untrusted, newest items kept."""
-    observations = case.observations[-MAX_RECORD_ITEMS:]
-    notes = case.follow_ups[-MAX_RECORD_ITEMS:]
+    observations = case.observations[-max_items:]
+    notes = case.follow_ups[-max_items:]
     lines = [
         _UNTRUSTED_CASES,
         f'<case reference="{_escape(case.case_reference)}" status="{case.status}">',

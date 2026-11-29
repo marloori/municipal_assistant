@@ -296,6 +296,15 @@ Code: `app/src/municipal_assistant/retrieval/search.py`, shared by the evaluatio
     - The acceptance cases: **GO**, 8/8, with all three gates passed and a chat p50 of 1.3 s.
     - The smoke check SM-01 passes on an empty index.
     - The run found and fixed three faults: passage ids shown in replies, a policy sentence in the case-unavailable reply, and the missing section heading in passages.
+  - **The context budget (D-031):** every model call fits the model's window by construction, using Lorenzo's zones (`chat/budget.py`).
+    - **Instructions:** fixed, about 1,350 tokens.
+    - **Tool results:** `RETRIEVED_CONTEXT_BUDGET` per turn. A search keeps only the passages that fit and labels only those; case records are shortened.
+    - **The message:** never cut; one that cannot fit is refused.
+    - **History:** the oldest messages are dropped first.
+    - **Estimates:** tokens are estimated at 3.0 characters per token (3.18 measured).
+    - **The last check:** before every call; if the prompt would not fit, the turn stops as `stopped:context`, rather than letting the server cut the system prompt.
+    - **Start-up:** impossible settings stop the app.
+    - **The window itself:** `CONTEXT_WINDOW` must be the server's real window.
   - **The model:** `OpenAIChatModel`, through Chat Completions with the `openai` client. Transient failures are retried once and timeouts are not; the SDK's retries are off; `CHAT_EXTRA_BODY` switches reasoning off. With no `LLM_MODEL`, the chat answers that it is temporarily unavailable.
 
 **Existing parts** (Lorenzo, merged into `develop` on 29 Nov; documented in `app/README.md`):
@@ -479,5 +488,6 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 | D-028 | The tool loop: two phases, tools by role, strict arguments, stops |
 | D-029 | `POST /chat`: the cookie, the chat state, the turn order, the audit, the model adapter |
 | D-030 | First real run of `/chat` (Qwen3.6 on Ollama): acceptance GO, smoke check, three faults fixed |
+| D-031 | The context budget of a chat turn: zones, estimates, the last check before each model call |
 
 *Sections to complete as the work progresses: 3.3 and 8 (after Step 6), 11 (after the chat wiring), 12 (acceptance results), 13 (run on the Spark), plus a final section with the go/no-go record of 4 December.*

@@ -22,6 +22,7 @@ import openai
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
 from municipal_assistant.agent.citations import Passage, PassageSet, render_results
+from municipal_assistant.agent.estimate import estimate_tokens
 from municipal_assistant.retrieval.search import RetrievalResult
 
 logger = logging.getLogger(__name__)
@@ -38,7 +39,7 @@ _SERVICE_ERRORS = (
     TimeoutError,
 )
 
-SearchStatus = Literal["ok", "no_results", "empty_index", "unavailable"]
+SearchStatus = Literal["ok", "no_results", "empty_index", "unavailable", "budget"]
 
 
 class Searcher(Protocol):
@@ -68,7 +69,14 @@ class PolicySearch:
         self._index_exists = index_exists
         self._k = k
 
-    def run(self, query: str, passages: PassageSet) -> SearchOutcome:
+    def run(self, query: str, passages: PassageSet, max_tokens: int | None = None) -> SearchOutcome:
+        """Search, label the hits and render them for the model.
+
+        Args:
+            max_tokens: Room left for documents in this turn (D-031). Only the best-ranked
+                hits that fit are kept and labelled, so that a passage the model never saw
+                can never be cited; the result says how many were left out.
+        """
         query = " ".join(query.split())
         if not 1 <= len(query) <= QUERY_MAX:
             raise InvalidQuery(f"query must be 1-{QUERY_MAX} characters.")
@@ -80,13 +88,42 @@ class PolicySearch:
         except _SERVICE_ERRORS as error:
             logger.warning("search_policies unavailable: %s", type(error).__name__)
             return SearchOutcome("unavailable", _UNAVAILABLE)
-        found = passages.add((hit.chunk_id, hit.payload) for hit in result.hits)
-        logger.info("search_policies: %d passages (%s)", len(found), _timings(result))
+        hits = list(result.hits)
+        if max_tokens is not None:
+            kept, used = [], _HEADER_TOKENS + estimate_tokens(query)
+            for hit in hits:
+                cost = estimate_tokens(str(hit.payload.get("text") or "")) + _PASSAGE_TOKENS
+                if used + cost > max_tokens:
+                    break
+                kept.append(hit)
+                used += cost
+            left_out, hits = len(hits) - len(kept), kept
+            if left_out and not hits:
+                logger.info("search_policies: no room left in this turn (%d hits)", left_out)
+                return SearchOutcome("budget", _NO_ROOM)
+        else:
+            left_out = 0
+        found = passages.add((hit.chunk_id, hit.payload) for hit in hits)
+        logger.info(
+            "search_policies: %d passages, %d left out (%s)", len(found), left_out, _timings(result)
+        )
         if not found:
             return SearchOutcome("no_results", render_results(query, []))
-        return SearchOutcome("ok", render_results(query, found), found)
+        text = render_results(query, found)
+        if left_out:
+            text += (
+                f"\n{left_out} more passages were found but left out: the room for documents "
+                "in this turn is used up."
+            )
+        return SearchOutcome("ok", text, found)
 
 
+_HEADER_TOKENS = 60  # the result's header lines
+_PASSAGE_TOKENS = 40  # the wrapper of one passage: id, document title, page, section
+_NO_ROOM = (
+    "search_policies: there is no room left for more documents in this turn. Answer with the "
+    "passages you already have, or say what you cannot verify."
+)
 _EMPTY_INDEX = (
     "search_policies: no policy document has been indexed yet, so nothing can be found. "
     "Say that you cannot verify the answer. Do not answer from memory."

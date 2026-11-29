@@ -27,8 +27,9 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 
+from municipal_assistant.agent.budget import ContextOverflowError, TurnBudget
 from municipal_assistant.agent.citations import (
     NO_EVIDENCE_REPLY,
     Citation,
@@ -61,6 +62,7 @@ Outcome = Literal[
     "stopped:iterations",
     "stopped:tool_call_as_text",
     "stopped:invalid_answer",
+    "stopped:context",
     "error:model_unavailable",
 ]
 
@@ -71,6 +73,8 @@ _STOPPED_REPLIES: dict[str, str] = {
     "stopped:iterations": STOPPED + "It needed too many steps. Please split the request.",
     "stopped:tool_call_as_text": STOPPED + "Please try again.",
     "stopped:invalid_answer": STOPPED + "Please try again.",
+    "stopped:context": STOPPED
+    + "The conversation is too long for the assistant. Start a new chat, or ask more briefly.",
     "error:model_unavailable": "The assistant is temporarily unavailable, so nothing was done "
     "and nothing was saved. Please try again later.",
 }
@@ -124,13 +128,16 @@ class Agent:
         max_iterations: int = 6,
         deadline_s: float = 100.0,
         model_timeout_s: float = 60.0,
+        budget: TurnBudget | None = None,
         clock: Callable[[], float] = time.perf_counter,
     ) -> None:
+        """`budget`: the context budget (D-031); None only in tests of the loop alone."""
         self._model = model
         self._toolbox = toolbox
         self._max_iterations = max_iterations
         self._deadline_s = deadline_s
         self._model_timeout_s = model_timeout_s
+        self._budget = budget
         self._clock = clock
 
     def run(self, message: str, history: list[Message], role: str | None) -> AgentReply:
@@ -138,13 +145,23 @@ class Agent:
         end = self._clock() + self._deadline_s
         allowed = tools_for(role)
         specs = tool_specs(allowed)
+        state = TurnState()
+        iterations = 0
+        if self._budget is not None:
+            state.retrieved_budget = self._budget.retrieved_tokens
+            try:
+                history = self._budget.fit_history(history, message)
+            except ContextOverflowError:
+                logger.warning("Turn stopped: stopped:context (the message does not fit)")
+                return AgentReply(_STOPPED_REPLIES["stopped:context"], "stopped:context")
         messages: list[Message] = [
             {"role": "system", "content": SYSTEM_PROMPT},
             *history,
             {"role": "user", "content": message},
         ]
-        state = TurnState()
-        iterations = 0
+
+        def fits(tools: list[dict[str, Any]] | None) -> bool:
+            return self._budget is None or self._budget.fits(messages, tools)
 
         def stop(outcome: Outcome) -> AgentReply:
             logger.warning("Turn stopped: %s after %d model calls", outcome, iterations)
@@ -163,6 +180,8 @@ class Agent:
             remaining = end - self._clock()
             if remaining <= 0:
                 return stop("stopped:deadline")
+            if not fits(specs):
+                return stop("stopped:context")
             try:
                 turn = self._model.complete(
                     messages, tools=specs, timeout_s=min(self._model_timeout_s, remaining)
@@ -197,6 +216,8 @@ class Agent:
             return stop("stopped:deadline")
         messages.append(assistant_message(ModelTurn(content=turn.content or "")))
         messages.append({"role": "user", "content": FINAL_INSTRUCTION})
+        if not fits(None):
+            return stop("stopped:context")
         try:
             final = self._model.complete(
                 messages,
