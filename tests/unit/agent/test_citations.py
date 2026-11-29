@@ -188,3 +188,47 @@ def test_the_abstention_phrases_are_recognised(text):
 
 def test_an_answer_is_not_mistaken_for_an_abstention():
     assert not says_cannot_verify("The Directorate is responsible for the water supply.")
+
+
+# ---------------------------------------------------------------- labels never shown to staff
+
+
+def test_bracketed_labels_are_removed_from_the_reply():
+    found = passages(("c1", payload()), ("c2", payload(page=2)))
+    final = finalize(
+        answer(
+            "answered", "Urgent repairs take 5 days (S1). Appointments too (S1, S2).", "S1", "S2"
+        ),
+        found,
+        used_case_data=False,
+    )
+    assert final.reply == "Urgent repairs take 5 days. Appointments too."
+    assert "passage ids removed from the reply" in final.adjustments
+
+
+def test_a_bare_label_becomes_the_document_title():
+    found = passages(("c1", payload()))
+    final = finalize(
+        answer("answered", "According to policy document S1, the Directorate is.", "S1"),
+        found,
+        used_case_data=False,
+    )
+    assert final.reply == 'According to policy document "Housing repairs", the Directorate is.'
+
+
+def test_text_that_only_looks_like_a_label_is_left_alone():
+    found = passages(("c1", payload()))
+    final = finalize(
+        answer("answered", "Form S9 is needed (S7).", "S1"), found, used_case_data=False
+    )
+    assert final.reply == "Form S9 is needed (S7)."
+
+
+def test_the_section_heading_reaches_the_model():
+    """The heading says whose responsibility a list is; the chunk text may not (29 Nov)."""
+    hit = payload(text="Domestic water supply and distribution")
+    hit["section"] = "Public housing repairs > Plumbing > Directorate's responsibility"
+    text = render_results("water supply", list(passages(("c1", hit))))
+    assert (
+        'section="Public housing repairs &gt; Plumbing &gt; Directorate\'s responsibility"' in text
+    )

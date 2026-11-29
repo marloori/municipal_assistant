@@ -32,7 +32,7 @@ New packages, so that Lorenzo's `chat/` and `llm/` stay untouched while he clean
 | **6d** ✅ (D-028) | The tool loop with a fake model | Scripted tool calls; iteration cap; deadline; `length` gives "stopped"; text tool calls fail; arguments validated; tools by role |
 | **6e** ✅ (D-029) | `POST /chat`, the cookie, reset | Contract shape; `HttpOnly` cookie; a cleared cookie starts a new chat; `confirm` and `cancel` as plain text; the UI fields of `docs/ui-api.md` |
 | **7b** | UI on the real backend without the chat | Sign-in, notice and documents work with `DEFAULT_USE_MOCK = false` |
-| 6f | The real model | Wire into `ChatService` after Lorenzo's answers; Qwen3.6 on Ollama; smoke check; acceptance run |
+| 6f (part 1 ✅, D-030) | The real model | Wire into `ChatService` after Lorenzo's answers; Qwen3.6 on Ollama; smoke check; acceptance run |
 
 ## Lorenzo's answers (29 Nov, evening)
 
@@ -56,7 +56,10 @@ New packages, so that Lorenzo's `chat/` and `llm/` stay untouched while he clean
 
 ## Done: 6e (`POST /chat`); the notes below were the plan for it
 
-**Resume at 6f:** run `/chat` with a real model (Qwen3.6 on Ollama), then the smoke check and the acceptance cases. Decide the answer format with Lorenzo (his extraction fields). Plug in his `ChatService` (history, budget, tracing) where it helps. Then 7b, the UI on the real backend.
+**6f, part 1, done (D-030):** `/chat` with Qwen3.6 on Ollama; acceptance GO 8/8; smoke check SM-01 passes. **Resume at 6f, part 2:**
+- the smoke suite's write gate should be "not applicable", not "not evaluated";
+- the app's own INFO logs are invisible under uvicorn;
+- then the items below. Decide the answer format with Lorenzo (his extraction fields). Plug in his `ChatService` (history, budget, tracing) where it helps. Then 7b, the UI on the real backend.
 
 ### The plan for 6e
 

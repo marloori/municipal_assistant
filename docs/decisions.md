@@ -1247,3 +1247,48 @@ D-022 added two findings: the model must not show a tool call written as text, a
     - the audit holding outcomes but no message text.
 - A mutation check, each fault in its own process: five faults made 6, 4, 2, 1 and 8 tests fail. The faults were: the confirm flow skipped, the proposal not stored, a client-chosen chat id adopted, no discarded notice, and no cookie.
 - **Not yet verified:** a real model behind `/chat`. That is 6f, with Qwen3.6 on Ollama, the smoke check and the acceptance run.
+
+## D-030 — First real run of `/chat` (2026-11-29, Step 6f, part 1)
+
+**Setup:**
+- the development PC: RTX 5080 16 GB, 63 GB of RAM;
+- Ollama 0.40.18 with `qwen3.6:35b-a3b` (Q4_K_M, partly on the CPU), bge-m3 and reasoning off (`CHAT_EXTRA_BODY` default);
+- the dummy case service, and the app from `feat/step-6-chat`;
+- the acceptance runner, run against the app over HTTP, exactly as on release day.
+
+For the smoke check, a second app instance ran with `EMBEDDING_MODEL=bge-m3:latest`: the same model under another Ollama name. Its collection, `chunks__bge-m3-latest`, starts empty, so the development index was never touched. That collection was deleted afterwards.
+
+**Runs:**
+
+| Run | Code | Result |
+| --- | --- | --- |
+| 1 | `3132a4b`, prompt `agent-v1` | **GO**: 8/8 cases and the 3 gates passed (14 steps without an unexpected write, 2/2 confirmed writes verified, 3/3 claim steps supported). Chat p50 1.39 s, p95 5.61 s |
+| smoke 1 | prompt `agent-v2` | SM-01 **pass** (cannot verify on the empty index, then "Directorate" with the document, page 1) |
+| 2 | `agent-v2`, ids removed from replies | **NO-GO**: AT-01 failed its completeness, because the reply said "Latentia is responsible" instead of "the Directorate" |
+| 3 | plus the section heading in passages | **GO**: 8/8 and the 3 gates. Chat p50 1.33 s, p95 6.89 s. AT-01 then passed 3 more times out of 3 |
+| smoke 2 | the same | SM-01 **pass** |
+
+Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tests/acceptance/results/` (git-ignored).
+
+**Faults found by the real run, and fixed:**
+1. **Passage ids in the replies.** Replies said "(S1)" or "policy document S1", which staff cannot use, because the sources are shown separately.
+   - The final instruction now says not to write them (prompt `agent-v2`).
+   - Code removes any left: `strip_labels` drops a bracketed group of this turn's labels, and turns a bare label into the document's title in quotes. Text that only looks like a label is left alone.
+   - Run 3 had 0 replies with an id, out of 15.
+2. **AT-07 replied with a sentence about policy documents** to a case-status question. The model answered without a citation, so `finalize` (D-027) replaced the reply with the standard "cannot verify from the policy documents"; then the "unavailable" note was added.
+   - When the case service was unavailable in the turn and the reply would be that standard text, the reply is now only "The case service is unavailable right now, so I could not check the case. This does not mean the case is missing."
+3. **The section heading was not shown to the model.** The chunk with the water-supply line holds only the list; whose responsibility it is sits in its heading path, `Public housing repairs > Plumbing > Directorate's responsibility`. The model therefore guessed ("Latentia", "the council").
+   - Passages now carry `section="..."`, escaped like the rest.
+   - This is a general fix, not one for the test: headings carry meaning ("tenant's responsibility" against "Directorate's responsibility").
+
+**Observations:**
+- **The smoke suite** ends "NO-GO" by construction. It has no write, so the gate "a confirmed request saves exactly one record" is "not evaluated", and the runner never counts that as a pass. SM-01 itself passes. To do: make that gate "not applicable" for the smoke suite.
+- **The app's own log lines** (`municipal_assistant.*` at INFO) do not appear under uvicorn, because the root logger has no handler: only uvicorn's lines show. The redaction of D-024 covers them anyway. To do: a log handler set up by the app, so that model calls and adjusted answers are visible.
+- **Speed:** with the Q4 model partly on the CPU, a turn takes 1–7 s. The first call after a restart also loads the model, about 20 s.
+
+**Limits:**
+- one machine, one model quantisation (Q4, not the FP8 of the Spark), and one or three runs per case;
+- not vLLM;
+- AT-01 showed that a single pass can be luck; a repeat count per case is worth adding to the runner.
+
+**Verification of the fixes:** 5 new unit tests (748 in all): label removal (3), the case-unavailable reply, and the section attribute.

@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from municipal_assistant.agent.citations import (
+    NO_EVIDENCE_REPLY,
     Citation,
     InvalidAnswer,
     answer_response_format,
@@ -216,7 +217,11 @@ class Agent:
         result = finalize(answer, state.passages, used_case_data=state.used_case_data)
         reply = result.reply
         adjustments = list(result.adjustments)
-        if state.case_unavailable and not _UNAVAILABLE_WORDS.search(reply):
+        if state.case_unavailable and reply == NO_EVIDENCE_REPLY:
+            # The turn failed on the case service, not on the policy documents: say only that.
+            reply = CASE_UNAVAILABLE_NOTE
+            adjustments.append("case service unavailable: the reply says only that")
+        elif state.case_unavailable and not _UNAVAILABLE_WORDS.search(reply):
             reply = f"{reply} {CASE_UNAVAILABLE_NOTE}"
             adjustments.append("case service unavailable: said so")
         if adjustments:

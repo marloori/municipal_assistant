@@ -292,6 +292,10 @@ Code: `app/src/municipal_assistant/retrieval/search.py`, shared by the evaluatio
   - **The role comes from the session:** a resident gets the search only; an anonymous caller gets the staff tools.
   - **`POST /api/chat/reset`** forgets the chat and its proposal, and clears the cookie.
   - **Audit, never the text:** `chat`, with the agent's outcome; `chat_confirm`, with the confirm flow's outcome and the saved record's id (or `discarded`).
+  - **First real run (29 Nov, D-030):** Qwen3.6-35B-A3B on Ollama, development PC.
+    - The acceptance cases: **GO**, 8/8, with all three gates passed and a chat p50 of 1.3 s.
+    - The smoke check SM-01 passes on an empty index.
+    - The run found and fixed three faults: passage ids shown in replies, a policy sentence in the case-unavailable reply, and the missing section heading in passages.
   - **The model:** `OpenAIChatModel`, through Chat Completions with the `openai` client. Transient failures are retried once and timeouts are not; the SDK's retries are off; `CHAT_EXTRA_BODY` switches reasoning off. With no `LLM_MODEL`, the chat answers that it is temporarily unavailable.
 
 **Existing parts** (Lorenzo, merged into `develop` on 29 Nov; documented in `app/README.md`):
@@ -474,5 +478,6 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 | D-027 | `search_policies`, answer statuses and citations built by code |
 | D-028 | The tool loop: two phases, tools by role, strict arguments, stops |
 | D-029 | `POST /chat`: the cookie, the chat state, the turn order, the audit, the model adapter |
+| D-030 | First real run of `/chat` (Qwen3.6 on Ollama): acceptance GO, smoke check, three faults fixed |
 
 *Sections to complete as the work progresses: 3.3 and 8 (after Step 6), 11 (after the chat wiring), 12 (acceptance results), 13 (run on the Spark), plus a final section with the go/no-go record of 4 December.*

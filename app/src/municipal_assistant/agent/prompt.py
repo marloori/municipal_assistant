@@ -10,7 +10,8 @@ repair", "unavailable is not missing", no invented details in a proposal, and th
 three answer statuses, with "I cannot verify" kept out of a full answer (SM-01).
 """
 
-PROMPT_VERSION = "agent-v1"
+# agent-v2 (29 Nov): the reply must not show the passage ids; staff see the sources separately.
+PROMPT_VERSION = "agent-v2"
 
 SYSTEM_PROMPT = """You are the front-desk assistant of the Civic Services of Latentia. You help help-desk staff answer residents' questions about council services, especially housing repairs.
 
@@ -26,6 +27,6 @@ Rules:
 
 FINAL_INSTRUCTION = """Now give your final answer to the staff member's last message, as a JSON object with exactly these keys:
 - "status": "answered" when the passages or the case record you received support the whole reply; "partial" when they support only part of it, and the reply says what is missing; "cannot_verify" when nothing you received supports an answer.
-- "reply": the answer, in plain English, for the staff member. Write "I cannot verify" only for "cannot_verify", or for the missing part of a "partial" answer; never in an "answered" reply.
+- "reply": the answer, in plain English, for the staff member. Write "I cannot verify" only for "cannot_verify", or for the missing part of a "partial" answer; never in an "answered" reply. Do not write the ids (S1, S2, ...) in the reply: staff see the sources separately. You may name a document by its title.
 - "cited_ids": the ids (S1, S2, ...) of the search_policies results that support the reply, or [] if none.
 The search_policies results above are the passages you may cite. Do not call tools now."""

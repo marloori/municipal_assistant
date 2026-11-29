@@ -21,6 +21,7 @@ the outcome independent of that.
 """
 
 import json
+import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -114,9 +115,18 @@ def render_results(query: str, passages: list[Passage]) -> str:
     for passage in passages:
         parts.append(
             f'<result id="{passage.label}" document="{_escape(passage.title)}" '
-            f'page="{passage.page}">\n{_escape(passage.text)}\n</result>'
+            f'page="{passage.page}"{_section(passage)}>\n{_escape(passage.text)}\n</result>'
         )
     return "\n".join(parts)
+
+
+def _section(passage: Passage) -> str:
+    """The heading path of the passage: headings carry meaning ("Directorate's responsibility").
+
+    Measured on 29 Nov: without it, the model could not tell whose responsibility a list was,
+    because the chunk text holds only the list (AT-01 failed on "Directorate").
+    """
+    return f' section="{_escape(passage.section)}"' if passage.section else ""
 
 
 def _escape(text: str) -> str:
@@ -240,5 +250,37 @@ def finalize(answer: ModelAnswer, passages: PassageSet, *, used_case_data: bool)
             reply = f"{CANNOT_VERIFY} this from the policy documents. {reply}"
             adjustments.append("abstention without the words: prefixed")
 
+    cleaned = strip_labels(reply, passages)
+    if cleaned != reply:
+        reply = cleaned
+        adjustments.append("passage ids removed from the reply")
     citations = list(dict.fromkeys(Citation(p.document_id, p.page) for p in cited))
     return FinalAnswer(status, reply, citations, dropped, adjustments)
+
+
+_LABEL = r"S\d{1,2}"
+# "(S1)", "(S1, S2)", "[S1 and S3]", "(see S2)": a bracketed group of labels, dropped.
+_BRACKETED = re.compile(
+    rf"\s*[(\[]\s*(?:see\s+)?{_LABEL}(?:\s*(?:,|and|&)\s*{_LABEL})*\s*[)\]]", re.IGNORECASE
+)
+_BARE = re.compile(rf"\b{_LABEL}\b")
+
+
+def strip_labels(reply: str, passages: PassageSet) -> str:
+    """Remove the turn's passage labels from a reply; staff see the sources separately.
+
+    A bracketed group of labels is dropped. A bare label of this turn ("policy document
+    S1") becomes its document's title in quotes. Text that only looks like a label but was
+    not retrieved in this turn is left alone.
+    """
+    reply = _BRACKETED.sub(lambda m: "" if _all_known(m.group(0), passages) else m.group(0), reply)
+
+    def title(match: re.Match[str]) -> str:
+        passage = passages.get(match.group(0))
+        return f'"{passage.title}"' if passage else match.group(0)
+
+    return _BARE.sub(title, reply)
+
+
+def _all_known(group: str, passages: PassageSet) -> bool:
+    return all(passages.get(label.upper()) for label in re.findall(_LABEL, group, re.IGNORECASE))

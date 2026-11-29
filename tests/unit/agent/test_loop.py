@@ -12,7 +12,7 @@ from agent_fakes import (
     uses,
 )
 from municipal_assistant.agent.citations import NO_EVIDENCE_REPLY
-from municipal_assistant.agent.loop import Agent
+from municipal_assistant.agent.loop import CASE_UNAVAILABLE_NOTE, Agent
 from municipal_assistant.agent.policy_search import PolicySearch
 from municipal_assistant.agent.prompt import FINAL_INSTRUCTION, SYSTEM_PROMPT
 from municipal_assistant.agent.proposals import FollowUpProposal, proposal_text
@@ -278,3 +278,16 @@ def test_no_secret_reaches_the_model(cases):
     agent(model, cases).run("Status of LAT-4000?", [], role=None)
     sent = str([c["messages"] for c in model.calls])
     assert "Bearer" not in sent and "Authorization" not in sent
+
+
+def test_an_unavailable_case_service_is_the_whole_answer_when_nothing_else_supports_one(cases):
+    """AT-07: not a sentence about policy documents for a question about a case."""
+    cases.fail["get_case"] = [CaseUnavailable("down")]
+    model = FakeModel(
+        uses(call("get_case", case_reference="LAT-4000")),
+        says("Down."),
+        answers("answered", "The case service is down, so I could not check it."),
+    )
+    reply = agent(model, cases).run("What is the status of case LAT-4000?", [], role=None)
+    assert reply.reply == CASE_UNAVAILABLE_NOTE
+    assert "policy documents" not in reply.reply
