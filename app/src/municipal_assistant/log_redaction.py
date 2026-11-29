@@ -105,6 +105,30 @@ def install_log_redaction(secrets: Iterable[str] = ()) -> None:
             logging.setLogRecordFactory(_redacting_factory)
 
 
+APP_LOGGER = "municipal_assistant"
+_HANDLER_NAME = "municipal_assistant.stderr"
+
+
+def ensure_app_log_handler(level: int = logging.INFO) -> None:
+    """Make the app's own log lines visible when nobody else configured logging.
+
+    Under uvicorn the root logger has no handler, so `municipal_assistant.*` lines at
+    INFO (model calls, adjusted answers) were dropped, and warnings went to logging's
+    last-resort handler (D-030). This adds one stream handler to the app's logger, once,
+    and only when the root logger has none: a host that configures logging (pytest,
+    a CLI's `basicConfig`) keeps full control, and nothing is printed twice. Records are
+    redacted when created (`install_log_redaction`), whatever handler prints them.
+    """
+    logger = logging.getLogger(APP_LOGGER)
+    if logging.getLogger().handlers or any(h.name == _HANDLER_NAME for h in logger.handlers):
+        return
+    handler = logging.StreamHandler()
+    handler.name = _HANDLER_NAME
+    handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+    logger.addHandler(handler)
+    logger.setLevel(level)
+
+
 def uninstall_log_redaction() -> None:
     """Restore the previous record factory and forget the secrets (tests only)."""
     global _active, _previous_factory

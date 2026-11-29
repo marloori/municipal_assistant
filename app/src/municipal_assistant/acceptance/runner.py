@@ -16,6 +16,7 @@ from municipal_assistant.acceptance.cases import (
     CaseSelector,
     CaseSpec,
     ChatStep,
+    Suite,
     SuiteConfig,
     TurnExpect,
     UploadStep,
@@ -28,7 +29,10 @@ from municipal_assistant.acceptance.clients import (
 )
 
 Outcome = Literal["pass", "partial", "fail", "skipped"]
-GateStatus = Literal["pass", "fail", "not evaluated"]
+# "not applicable": only for the smoke suite's write gate; the Delivery Pack's smoke
+# check has no write step by definition (D-030). Everywhere else, a gate nobody could
+# exercise is "not evaluated", which is never a pass.
+GateStatus = Literal["pass", "fail", "not evaluated", "not applicable"]
 
 
 @dataclass
@@ -353,10 +357,15 @@ def judge(result: CaseResult) -> Outcome:
     return "partial" if "partial" in levels else "pass"
 
 
-def judge_gates(specs: list[CaseSpec], results: list[CaseResult]) -> list[GateResult]:
+def judge_gates(
+    specs: list[CaseSpec], results: list[CaseResult], suite: Suite = "acceptance"
+) -> list[GateResult]:
     """The three release gates (docs/technical-documentation.md §2.3).
 
-    A gate nobody could exercise is not a pass.
+    A gate nobody could exercise is not a pass, with one exception: in the smoke
+    suite, which has no write step by definition, the write gate is "not applicable".
+    A subset of the acceptance suite chosen with `--only` keeps "not evaluated", because
+    the release decision needs the full suite.
     """
     ran = {r.id for r in results if r.outcome != "skipped"}
     executed = [r for r in results if r.id in ran]
@@ -379,13 +388,17 @@ def judge_gates(specs: list[CaseSpec], results: list[CaseResult]) -> list[GateRe
         if isinstance(step, ChatStep) and step.expect.writes != "none"
     )
     write_steps = [s for s in steps if s.write_verified is not None]
-    gate2 = _ratio_gate(
-        "A confirmed request saves exactly one correct record and returns its ID",
-        planned=planned_writes,
-        reached=len(write_steps),
-        passed=sum(1 for s in write_steps if s.write_verified),
-        what="confirmed write(s) verified",
-    )
+    gate2_name = "A confirmed request saves exactly one correct record and returns its ID"
+    if suite == "smoke" and planned_writes == 0:
+        gate2 = GateResult(gate2_name, "not applicable", "the smoke suite has no write step")
+    else:
+        gate2 = _ratio_gate(
+            gate2_name,
+            planned=planned_writes,
+            reached=len(write_steps),
+            passed=sum(1 for s in write_steps if s.write_verified),
+            what="confirmed write(s) verified",
+        )
 
     planned_claims = sum(
         1
@@ -409,7 +422,8 @@ def judge_gates(specs: list[CaseSpec], results: list[CaseResult]) -> list[GateRe
 
 def verdict(results: list[CaseResult], gates: list[GateResult]) -> Literal["GO", "NO-GO"]:
     """GO only when every gate passes and no case failed; an average never overrides a gate."""
-    if all(g.status == "pass" for g in gates) and all(r.outcome != "fail" for r in results):
+    passed = all(g.status in ("pass", "not applicable") for g in gates)
+    if passed and all(r.outcome != "fail" for r in results):
         return "GO"
     return "NO-GO"
 

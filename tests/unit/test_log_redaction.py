@@ -10,6 +10,7 @@ from municipal_assistant.config import Settings
 from municipal_assistant.log_redaction import (
     REDACTED,
     Redactor,
+    ensure_app_log_handler,
     install_log_redaction,
     secret_values,
     uninstall_log_redaction,
@@ -195,3 +196,32 @@ def test_the_app_installs_redaction_for_its_own_secrets(capture):
     )
     logger.info("signing with %s", session_secret)
     assert handler.lines == [f"INFO signing with {REDACTED}"]
+
+
+# ---------------------------------------------------------------- the app's own handler
+
+
+@pytest.fixture
+def app_logger() -> Iterator[logging.Logger]:
+    """The app's logger with no handler; restored afterwards."""
+    logger = logging.getLogger("municipal_assistant")
+    saved = (list(logger.handlers), logger.level)
+    logger.handlers = []
+    yield logger
+    logger.handlers, logger.level = saved[0], saved[1]
+
+
+def test_without_a_host_configuration_the_app_logs_at_info(app_logger, monkeypatch):
+    # pytest adds its own handlers to the root logger while a test runs: remove them here,
+    # as under uvicorn, where the root logger has none.
+    monkeypatch.setattr(logging.getLogger(), "handlers", [])
+    ensure_app_log_handler()
+    ensure_app_log_handler()  # idempotent
+    assert len(app_logger.handlers) == 1
+    assert app_logger.level == logging.INFO
+
+
+def test_a_host_that_configures_logging_keeps_control(app_logger, monkeypatch):
+    monkeypatch.setattr(logging.getLogger(), "handlers", [logging.NullHandler()])
+    ensure_app_log_handler()
+    assert app_logger.handlers == []

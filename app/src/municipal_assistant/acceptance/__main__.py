@@ -77,7 +77,7 @@ def run_suite(
     if not preflight:
         runner = Runner(app, case_service, corpus_dir, config)
         results = [runner.run_case(spec) for spec in specs]
-        gates = judge_gates(specs, results)
+        gates = judge_gates(specs, results, suite)
     else:
         gates = [GateResult("Pre-flight", "fail", "; ".join(preflight))]
     return RunResult(

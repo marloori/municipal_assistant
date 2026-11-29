@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from municipal_assistant.acceptance.__main__ import run_suite
 from municipal_assistant.acceptance.clients import AppClient, CaseServiceClient, Recorder
 from municipal_assistant.acceptance.report import RunResult, write_results
-from municipal_assistant.acceptance.runner import GateResult
+from municipal_assistant.acceptance.runner import GateResult, judge_gates, verdict
 from pydantic import SecretStr
 
 TOKEN = "runner-test-token-0123456789"
@@ -281,3 +281,17 @@ def test_requests_are_recorded_by_kind(
 
     for kind, count in expected_requests.items():
         assert sum(1 for e in result.exchanges if e.kind == kind) == count
+
+
+def test_the_smoke_suite_write_gate_is_not_applicable() -> None:
+    """The Delivery Pack smoke check has no write step by definition (D-030)."""
+    smoke = judge_gates([], [], "smoke")
+    assert smoke[1].status == "not applicable"
+    acceptance = judge_gates([], [], "acceptance")  # e.g. --only without a write case
+    assert acceptance[1].status == "not evaluated"
+
+
+def test_not_applicable_never_blocks_a_go_but_not_evaluated_does() -> None:
+    passing = [GateResult("g1", "pass", ""), GateResult("g3", "pass", "")]
+    assert verdict([], [*passing, GateResult("g2", "not applicable", "")]) == "GO"
+    assert verdict([], [*passing, GateResult("g2", "not evaluated", "")]) == "NO-GO"

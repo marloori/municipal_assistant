@@ -1292,3 +1292,17 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 - AT-01 showed that a single pass can be luck; a repeat count per case is worth adding to the runner.
 
 **Verification of the fixes:** 5 new unit tests (748 in all): label removal (3), the case-unavailable reply, and the section attribute.
+
+**Follow-ups done the same night (Step 6f, part 2):**
+- **The smoke suite's write gate is "not applicable"** (`judge_gates(..., suite)`; `GateStatus` gains `not applicable`).
+  - `verdict` accepts it like a pass.
+  - Only the smoke suite gets it, because the Delivery Pack's smoke check has no write by definition. A subset of the acceptance suite chosen with `--only` keeps "not evaluated", which is never a pass, because the release decision needs the full suite.
+- **The app's own log lines are visible** (`ensure_app_log_handler`, called by `create_app`).
+  - When the root logger has no handler, as under uvicorn, one stream handler is added to the `municipal_assistant` logger at INFO, once.
+  - A host that configures logging (pytest, a CLI's `basicConfig`) keeps full control, so nothing is printed twice.
+  - Records are still redacted when created (D-024).
+  - Checked on the real server: model calls with their time and finish reason, and `search_policies` with its passages and timings, now appear.
+- **Open, found while reading the log:** Ollama's context window here is 8,192 tokens (`ollama ps`). A long turn would be cut silently: the system prompt, five tool specs, 12 history messages and up to 30 passages of about 350 tokens.
+  - To decide in 6f, with Lorenzo's `ContextBudget`: cap the prompt, or raise the context.
+  - On vLLM, `--max-model-len` is set explicitly (D-022).
+- 4 new tests (752 in all).

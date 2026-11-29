@@ -57,9 +57,10 @@ New packages, so that Lorenzo's `chat/` and `llm/` stay untouched while he clean
 ## Done: 6e (`POST /chat`); the notes below were the plan for it
 
 **6f, part 1, done (D-030):** `/chat` with Qwen3.6 on Ollama; acceptance GO 8/8; smoke check SM-01 passes. **Resume at 6f, part 2:**
-- the smoke suite's write gate should be "not applicable", not "not evaluated";
-- the app's own INFO logs are invisible under uvicorn;
-- then the items below. Decide the answer format with Lorenzo (his extraction fields). Plug in his `ChatService` (history, budget, tracing) where it helps. Then 7b, the UI on the real backend.
+- ~~the smoke suite's write gate should be "not applicable"~~: done;
+- ~~the app's own INFO logs are invisible under uvicorn~~: done (`ensure_app_log_handler`);
+- **the context window:** Ollama runs with 8,192 tokens here, and a long turn could be cut silently. Use Lorenzo's `ContextBudget`, or cap the passages and the history;
+- then the items below: the answer format (measure first) and his `ChatService`. Decide the answer format with Lorenzo (his extraction fields). Plug in his `ChatService` (history, budget, tracing) where it helps. Then 7b, the UI on the real backend.
 
 ### The plan for 6e
 
