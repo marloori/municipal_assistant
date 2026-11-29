@@ -1,6 +1,6 @@
 -- Latentia municipal assistant: PostgreSQL schema (Step 4, D-017).
 --
--- PostgreSQL holds only users, roles, the audit log (CLAUDE.md section 3) and
+-- PostgreSQL holds only users, roles, the audit log (docs/technical-documentation.md §3) and
 -- the acknowledgements of the information notice (D-023).
 -- Case records live in the case service; document content lives in Qdrant.
 --

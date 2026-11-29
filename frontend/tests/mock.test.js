@@ -1,4 +1,4 @@
-// Tests for the mock backend. The write-safety cases mirror CLAUDE.md §2.3:
+// Tests for the mock backend. The write-safety cases mirror docs/technical-documentation.md §2.3:
 // the real backend must pass the same scenarios. Run: node --test frontend/tests/
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";

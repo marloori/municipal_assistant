@@ -1,6 +1,6 @@
 # UI API: backend endpoints used by the web interface
 
-The Delivery Pack fixes three endpoints: `GET /health`, `POST /documents` and `POST /chat` ([CLAUDE.md](../CLAUDE.md) §2.1). The web interface needs a few more.
+The Delivery Pack fixes three endpoints: `GET /health`, `POST /documents` and `POST /chat` ([technical documentation](technical-documentation.md) §2.1). The web interface needs a few more.
 
 This document is the contract between [frontend/src/js/api.js](../frontend/src/js/api.js) and the FastAPI backend. Until the backend exists, the in-browser mock in [frontend/src/js/mock.js](../frontend/src/js/mock.js) implements it.
 

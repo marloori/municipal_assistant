@@ -3,9 +3,9 @@
 Run (development):
     uv run uvicorn --factory municipal_assistant.api.app:create_app --host 127.0.0.1 --port 8000
 
-Contract endpoints are unauthenticated, as the Delivery Pack requires (CLAUDE.md
-section 2.1); they read the session only to record who acted. The UI endpoints
-check roles on the server (api/auth.py, api/admin.py), and require the
+Contract endpoints are unauthenticated, as the Delivery Pack requires
+(docs/technical-documentation.md §2.1); they read the session only to record who acted.
+The UI endpoints check roles on the server (api/auth.py, api/admin.py), and require the
 information notice to be acknowledged first (api/notice.py, D-023). Every
 response carries an X-Request-ID, which is also the request id of its audit
 records.

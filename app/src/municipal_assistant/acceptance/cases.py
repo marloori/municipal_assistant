@@ -3,7 +3,8 @@
 A case is a list of steps run in order: PDF uploads and chat messages. Each chat step says
 what the reply must contain and which writes, if any, the case service must show afterwards.
 Messages may contain `{case_reference}`; the runner fills it from a record picked through
-GET /cases by `select_case`, because references must never be hardcoded (CLAUDE.md §2.2).
+GET /cases by `select_case`, because references must never be hardcoded
+(docs/technical-documentation.md §2.2).
 """
 
 import json

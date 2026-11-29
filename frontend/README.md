@@ -73,7 +73,7 @@ Set `DEFAULT_USE_MOCK = false` in `src/js/config.js`, or add `?mock=0` to the UR
 node --test frontend/tests/
 ```
 
-The tests cover the pure helpers (`format.js`, `notice-flow.js`), the Markdown renderer and the mock, including the write-safety rules and the notice. The real backend must pass the same rules (CLAUDE.md §2.3).
+The tests cover the pure helpers (`format.js`, `notice-flow.js`), the Markdown renderer and the mock, including the write-safety rules and the notice. The real backend must pass the same rules (docs/technical-documentation.md §2.3).
 
 **Browser check** (not part of `node --test`: it needs headless Edge or Chrome and a running server). It checks the notice flow in real pages: the disabled button, the dialog and its focus, the redirects, the AI labels and the 390 px layout.
 

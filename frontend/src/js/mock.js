@@ -2,7 +2,7 @@
  * In-browser fake backend, used until the real API exists (Step 6).
  *
  * It follows the HTTP contract in docs/ui-api.md, including the write-safety
- * rules of CLAUDE.md §2.3: the assistant only proposes a write, and only a
+ * rules of docs/technical-documentation.md §2.3: the assistant only proposes a write, and only a
  * following message of exactly "confirm" saves it; "cancel" or any other
  * message discards the proposal. Replies are placeholders that demonstrate the
  * flow; they are not real policy answers.
@@ -297,7 +297,7 @@ export function mockChatTurn(state, rawMessage, role, deps = defaultDeps) {
     return response(pending ? "Cancelled. Nothing was saved." : "There is nothing to cancel.");
   }
 
-  // Any other message discards a pending proposal (CLAUDE.md §2.3, rule 3).
+  // Any other message discards a pending proposal (docs/technical-documentation.md §2.3, rule 3).
   state.chat.pending = null;
   const result = answer(state, message, lower, role);
   if (pending) result.reply = `The previous proposal was discarded and nothing was saved. ${result.reply}`;

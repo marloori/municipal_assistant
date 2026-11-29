@@ -1,6 +1,6 @@
 # Acceptance tests
 
-One command runs the versioned HTTP cases against a deployed app (`CLAUDE.md` §2.4). Writes are verified in the case service, never through the chat reply.
+One command runs the versioned HTTP cases against a deployed app (`docs/technical-documentation.md` §2.4). Writes are verified in the case service, never through the chat reply.
 
 ```bash
 # The app, its databases and the case service must be running.

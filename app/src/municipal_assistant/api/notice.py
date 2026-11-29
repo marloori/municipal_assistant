@@ -13,7 +13,7 @@ test pins the hash of each published version.
 
 Only the UI-only endpoints require the acknowledgement (`require_user` in
 api/auth.py). The contract endpoints (/health, /documents, /chat) never do:
-the tests call them without signing in (CLAUDE.md section 2.1).
+the tests call them without signing in (docs/technical-documentation.md §2.1).
 """
 
 import hashlib

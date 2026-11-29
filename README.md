@@ -2,7 +2,8 @@
 
 A front-desk assistant for the Civic Services of Latentia (a fictional municipality). Staff can ask questions about municipal policy documents and get answers with page citations. They can check the real status of a housing-repair case, and after explicit confirmation, leave a note or open a new case in the case service.
 
-- **Project brief, requirements and step plan:** [CLAUDE.md](CLAUDE.md).
+- **Requirements, architecture and scope:** [docs/technical-documentation.md](docs/technical-documentation.md).
+- **User manual:** [docs/user-manual.md](docs/user-manual.md).
 - **Where the work stands:** [docs/status.md](docs/status.md).
 - **Design decisions:** [docs/decisions.md](docs/decisions.md).
 - **Release day:** [docs/release-runbook.md](docs/release-runbook.md).

@@ -4,7 +4,7 @@ Rules are deliberately specific (they need an instruction verb *and* its
 target, for example), so ordinary council prose such as "ignore the first
 page" does not match. They catch the common, literal forms; a paraphrased
 injection can still pass, which is why retrieved text is also treated as
-untrusted data in the prompts (CLAUDE.md §5).
+untrusted data in the prompts (docs/technical-documentation.md §5).
 """
 
 import base64

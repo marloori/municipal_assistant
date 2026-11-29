@@ -24,7 +24,8 @@ class Settings(BaseSettings):
     # while the class still builds without arguments for the type checker.
     case_service_token: SecretStr = SecretStr("")
     # First case number after each reset. Unset means a random start, so a client that
-    # hardcodes a reference fails in development rather than on release day (CLAUDE.md §2.2).
+    # hardcodes a reference fails in development rather than on release day
+    # (docs/technical-documentation.md §2.2).
     dummy_cases_reference_start: int | None = Field(default=None, ge=1, le=99_000)
     # POST /_test/reset and /_test/outage; disable them for a run that must not be reset.
     dummy_cases_test_controls: bool = True

@@ -133,7 +133,8 @@ export function writeResultLabel(result) {
  *
  * Writes happen only on "confirm", so for any other message nothing was saved.
  * A failed "confirm" is ambiguous: the write may have happened before the
- * connection dropped, and nothing is ever retried automatically (CLAUDE.md §2.3).
+ * connection dropped, and nothing is ever retried automatically
+ * (docs/technical-documentation.md §2.3).
  */
 export function chatFailureText(sentMessage, status) {
   if (sentMessage.trim().toLowerCase() === "confirm") {

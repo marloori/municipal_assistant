@@ -1,8 +1,8 @@
 """FastAPI app of the dummy case service.
 
-Endpoints follow the Delivery Pack contract exactly (CLAUDE.md §2.2). Checks run in this
-order: token (401), simulated outage (503), request body (422), case reference (404). One
-exception: FastAPI parses the JSON before any check, so a body that is not valid JSON gets
+Endpoints follow the Delivery Pack contract exactly (docs/technical-documentation.md §2.2).
+Checks run in this order: token (401), simulated outage (503), request body (422),
+case reference (404). One exception: FastAPI parses the JSON before any check, so a body that is not valid JSON gets
 422 even without a token. Nothing is read or written in that case. Error bodies are `{"detail": ...}`; clients must rely on the status code only, because the
 hosted service's error bodies are not part of the contract.
 """

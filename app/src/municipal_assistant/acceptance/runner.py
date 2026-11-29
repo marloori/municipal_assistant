@@ -354,7 +354,10 @@ def judge(result: CaseResult) -> Outcome:
 
 
 def judge_gates(specs: list[CaseSpec], results: list[CaseResult]) -> list[GateResult]:
-    """The three release gates (CLAUDE.md §2.3). A gate nobody could exercise is not a pass."""
+    """The three release gates (docs/technical-documentation.md §2.3).
+
+    A gate nobody could exercise is not a pass.
+    """
     ran = {r.id for r in results if r.outcome != "skipped"}
     executed = [r for r in results if r.id in ran]
     steps = [s for r in executed for s in r.steps if s.kind == "chat"]

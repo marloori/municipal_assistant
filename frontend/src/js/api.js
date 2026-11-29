@@ -5,7 +5,7 @@
  * the pages never know which one answers. Endpoints: docs/ui-api.md.
  *
  * No request is ever retried automatically: a retried "confirm" could save a
- * record twice (CLAUDE.md §2.3).
+ * record twice (docs/technical-documentation.md §2.3).
  *
  * A "notice_required" answer (a new information notice was published while the
  * user was signed in) sends the user to the notice page (notice-flow.js).

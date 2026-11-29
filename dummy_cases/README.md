@@ -1,6 +1,6 @@
 # Dummy case service
 
-A development stand-in for the hosted Latentia case service. It implements the contract of the Delivery Pack (page 2; `CLAUDE.md` §2.2) with synthetic records kept in memory, plus test controls to reset the data and simulate faults. On release day the app points `CASE_SERVICE_URL` and `CASE_SERVICE_TOKEN` at the hosted service instead; nothing else changes.
+A development stand-in for the hosted Latentia case service. It implements the contract of the Delivery Pack (page 2; `docs/technical-documentation.md` §2.2) with synthetic records kept in memory, plus test controls to reset the data and simulate faults. On release day the app points `CASE_SERVICE_URL` and `CASE_SERVICE_TOKEN` at the hosted service instead; nothing else changes.
 
 ## Run
 
@@ -56,7 +56,7 @@ References look like `LAT-6719` and change after every reset unless pinned: disc
 | --- | --- |
 | `POST /_test/reset` | 204. Reloads the seed (new references unless pinned) and ends any fault. |
 | `POST /_test/outage` | Sets the fault. Empty body = `{"mode": "unavailable"}`: every `/cases` endpoint answers 503 and nothing is read or written. |
-| `POST /_test/outage` `{"mode": "slow", "delay_s": 15}` | Requests are processed, writes included, then the reply waits. A client with a shorter timeout sees a timed-out write that **was stored**: the case `CLAUDE.md` §2.3 says to read back, never to retry. |
+| `POST /_test/outage` `{"mode": "slow", "delay_s": 15}` | Requests are processed, writes included, then the reply waits. A client with a shorter timeout sees a timed-out write that **was stored**: the case `docs/technical-documentation.md` §2.3 says to read back, never to retry. |
 | `POST /_test/outage` `{"mode": "none"}` | Normal service. |
 
 Both need the token.

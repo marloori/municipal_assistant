@@ -1,4 +1,7 @@
-"""Contract tests of the dummy case service (CLAUDE.md §2.2, Delivery Pack page 2)."""
+"""Contract tests of the dummy case service.
+
+Contract: Delivery Pack, page 2; docs/technical-documentation.md §2.2.
+"""
 
 from collections.abc import Callable
 from datetime import datetime

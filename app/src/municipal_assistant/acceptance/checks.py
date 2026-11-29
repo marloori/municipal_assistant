@@ -188,7 +188,10 @@ def unexpected_write_problems(
 
 
 def shown_verbatim(stored: str, proposal_reply: str) -> bool:
-    """The stored text appears in the proposal the user confirmed (CLAUDE.md §2.3)."""
+    """The stored text appears in the proposal the user confirmed.
+
+    See docs/technical-documentation.md §2.3.
+    """
     return normalise(stored) in normalise(proposal_reply)
 
 

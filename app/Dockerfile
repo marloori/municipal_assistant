@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # App image: FastAPI backend, the static frontend and the OCR models. The models are baked in
-# because the release machine may be offline (CLAUDE.md, Step 9).
+# because the release machine may be offline (docs/technical-documentation.md §13).
 #
 # Build from the repository root, where the uv workspace and its lock file live:
 #   uv run python -m municipal_assistant.ingestion.ocr prepare   # once: download + verify models
@@ -44,7 +44,7 @@ RUN python -m municipal_assistant.ingestion.ocr verify \
     && mkdir -p /srv/storage/documents \
     && chown -R app /srv/storage
 USER app
-# Uploaded policy PDFs, kept for provenance (CLAUDE.md §3).
+# Uploaded policy PDFs, kept for provenance (docs/technical-documentation.md §3).
 VOLUME /srv/storage
 EXPOSE 8000
 # /health is 200 only when Qdrant, PostgreSQL and the embedding model answer.

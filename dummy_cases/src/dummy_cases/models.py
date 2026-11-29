@@ -1,4 +1,7 @@
-"""Request and response bodies of the case service (Delivery Pack, page 2; CLAUDE.md §2.2)."""
+"""Request and response bodies of the case service.
+
+Contract: Delivery Pack, page 2; docs/technical-documentation.md §2.2.
+"""
 
 from datetime import date, datetime
 from typing import Annotated, Literal, get_args
@@ -70,7 +73,7 @@ class FaultSettings(_RequestBody):
     - `unavailable`: every /cases endpoint answers 503 and nothing is read or written.
     - `slow`: requests are processed, writes included, then the reply waits `delay_s`
       seconds. A client with a shorter timeout sees a timed-out write that was stored,
-      the case CLAUDE.md §2.3 says to read back instead of retrying.
+      the case docs/technical-documentation.md §2.3 says to read back instead of retrying.
     - `none`: normal service.
     """
 
