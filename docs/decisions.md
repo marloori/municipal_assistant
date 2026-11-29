@@ -936,6 +936,8 @@ Development note: on this PC, Python's default certificate bundle (certifi) does
   - before indexing, the last check, when nothing has been written yet.
 - **Over the limit:** `POST /documents` answers 422: "Processing this document took longer than N seconds, the limit for one upload. Nothing was indexed." Nothing is indexed or stored, and the audit log records `rejected:timeout`.
 - **Setting:** `INGEST_MAX_S`, 180 s by default (must be positive). It is counted once the upload holds the ingestion lock, so time spent waiting behind another upload is not processing.
+  - `compose.yaml` lists the app's variables one by one, so as not to hand it the seed passwords, and `INGEST_MAX_S` is passed there too. Empty means the default.
+  - This was missed at first and found while wiring Step 6. A test now checks that the release settings reach the container, and that no `SEED_*` variable does.
 - **Clock:** `time.perf_counter`. `time.monotonic` ticks only every 15.6 ms on Windows (`GetTickCount64`); a test with a tiny limit showed it.
 - **Calibration:**
   - the whole corpus through the real pipeline (RapidOCR, bge-m3 on Ollama, an in-memory Qdrant), development PC: 12/12 ready, 134 chunks, none timed out, 98.3 s in all. The slowest file, the Written Statement, took 29.8 s, 16.6 % of the limit;

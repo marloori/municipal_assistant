@@ -80,6 +80,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
       SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      # Empty = the app's default (180 s per upload, D-024); the runbook says when to raise it.
+      INGEST_MAX_S: ${INGEST_MAX_S:-}
     extra_hosts:
       # Built into Docker Desktop; needed on Linux (the DGX Spark) to reach vLLM on the host.
       - "host.docker.internal:host-gateway"

@@ -56,3 +56,24 @@ def test_the_app_image_gets_the_notice_texts() -> None:
         for pattern in dockerignore_lines():
             excluded = fnmatch(relative, pattern) or relative.startswith(pattern.rstrip("/") + "/")
             assert not excluded, (relative, pattern)
+
+
+def app_service_environment() -> set[str]:
+    """Names of the variables compose passes to the app container (listed one by one)."""
+    text = (REPO / "compose.yaml").read_text(encoding="utf-8")
+    block = re.search(r"^  app:\n(.*?)(?=^  \S|^\S)", text, re.MULTILINE | re.DOTALL)
+    assert block, "no app service in compose.yaml"
+    environment = re.search(
+        r"^    environment:\n((?:^      .*\n|^\s*\n)+)", block.group(1), re.MULTILINE
+    )
+    assert environment, "the app service has no environment block"
+    return set(re.findall(r"^      ([A-Z][A-Z0-9_]*):", environment.group(1), re.MULTILINE))
+
+
+def test_release_settings_reach_the_app_container() -> None:
+    """compose lists the app's variables one by one, so a new setting must be added there too."""
+    names = app_service_environment()
+    expected = {"CASE_SERVICE_URL", "CASE_SERVICE_TOKEN", "SESSION_SECRET", "INGEST_MAX_S"}
+    assert expected <= names, f"missing in compose.yaml: {sorted(expected - names)}"
+    seed = {name for name in names if name.startswith("SEED_")}
+    assert not seed, "seed passwords must never reach the app container"
