@@ -18,3 +18,6 @@ __pycache__/
 
 # local evaluation output
 evaluation-results/
+
+# Claude files
+CLAUDE.md
