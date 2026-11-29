@@ -80,6 +80,10 @@ class ChunkIndex:
         ):
             self._client.create_payload_index(self.collection, field, field_schema=schema)
 
+    def exists(self) -> bool:
+        """True once the collection exists, i.e. once a first document has been indexed."""
+        return self._client.collection_exists(self.collection)
+
     def document_exists(self, document_id: str) -> bool:
         if not self._client.collection_exists(self.collection):
             return False

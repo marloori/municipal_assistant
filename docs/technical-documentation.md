@@ -258,6 +258,15 @@ Code: `app/src/municipal_assistant/retrieval/search.py`, shared by the evaluatio
   - **Execution:** snapshot the records the write will change, write once, and on an unknown outcome read back and report what is stored (a new reference with the same title and report, or a new `follow_up_id` with the same text).
   - **If the service is unavailable before anything is sent,** the proposal stays pending for a person to confirm again. After an unknown outcome it is dropped, so a second `confirm` cannot write twice.
   - Every reply that reports a save contains the record id. Concurrent `confirm`s on one chat write once.
+- **6c, `search_policies` and citations** (`agent/policy_search.py`, `agent/citations.py`, D-027):
+  - The retrieval of Step 3 (bge-m3 hybrid, k=10). Its passages are labelled `S1`, `S2`, … for the turn and wrapped as untrusted data, with angle brackets and quotes escaped so that document text cannot close the wrapper.
+  - The model answers with strict JSON `{status, reply, cited_ids}`; the status is `answered`, `partial` or `cannot_verify`.
+  - **Code builds the citations,** with these rules:
+    - only labels retrieved in this turn count, each becoming its document and first page (an integer);
+    - `cannot_verify` carries no citation and always says "I cannot verify";
+    - `answered` whose text says it cannot verify becomes `partial`;
+    - an answer with no valid citation, in a turn that read no case record, becomes `cannot_verify` with a standard reply, because its text could come from memory.
+  - **Empty index, no results, unavailable:** three outcomes kept apart. An empty index (no collection yet) is not an error; an index or embedding outage is "unavailable". All three lead to "cannot verify".
 
 **Existing parts** (Lorenzo, merged into `develop` on 29 Nov; documented in `app/README.md`):
 - a chat service with history and a token budget;
@@ -436,5 +445,6 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 | D-024 | Time limit on processing one upload; redaction of secrets in every log record |
 | D-025 | Backend client of the case service; the case panel endpoint |
 | D-026 | Write proposals and the deterministic confirm flow, with read-back |
+| D-027 | `search_policies`, answer statuses and citations built by code |
 
 *Sections to complete as the work progresses: 3.3 and 8 (after Step 6), 11 (after the chat wiring), 12 (acceptance results), 13 (run on the Spark), plus a final section with the go/no-go record of 4 December.*

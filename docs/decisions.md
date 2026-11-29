@@ -1076,3 +1076,50 @@ The gates are "no unexpected write" and "a confirmed request saves exactly one c
   - 404, 422, a refused token, no case service;
   - against the real dummy app with the POST answers lost: exactly one record, read back with the right id.
 - A mutation check: four deliberate faults made 1, 2, 2 and 3 tests fail. The faults were: another message keeping the proposal, a retry after an unknown outcome, a case-insensitive `confirm`, and dropping the proposal when nothing was sent.
+
+## D-027 — `search_policies`, answer statuses and citations (2026-11-29, Step 6c)
+
+**Context:**
+- The `/chat` contract returns `citations: [{document_id, page}]`, with `page` an integer and `[]` when nothing is cited.
+- With an empty index, or no supporting evidence, the reply must say that it cannot verify, and never answer from model memory (technical documentation §2.1).
+- The smoke check, SM-01:
+  - on the empty index, it expects an abstention;
+  - after the upload, it expects "Directorate" with a citation of the returned `document_id`, page 1, and **no** "cannot verify" phrase.
+- D-022 measured that every model sometimes cites passages while abstaining, and sometimes sets a status that contradicts its text.
+
+**Decision:**
+- **`agent/policy_search.py`, `PolicySearch`:**
+  - it runs the retrieval of Step 3 (bge-m3 hybrid, k=10, D-016) through the existing `Retriever`;
+  - the query is normalised for whitespace and limited to 1–300 characters;
+  - **three outcomes besides results, kept apart:**
+
+    | Outcome | When | Note |
+    | --- | --- | --- |
+    | empty index | the collection does not exist yet (new `ChunkIndex.exists()`) | not an error; nothing is searched |
+    | no results | the search found nothing | the documents do not cover the question |
+    | unavailable | Qdrant or the embedding service failed (`httpx`, `openai`, Qdrant and connection errors) | logged as such |
+
+    The tool result tells the model, in all three cases, to say that it cannot verify, and not to answer from memory.
+- **`agent/citations.py`:**
+  - **Labels:** a turn's passages are labelled `S1`, `S2`, … across all its searches. A chunk found twice keeps its first label, and at most 30 are kept.
+  - **Wrapping:** each passage is shown as `<result id page document>`, as untrusted data. `&`, `<`, `>` and `"` are escaped, so that document text cannot close the wrapper or forge another passage.
+  - **The answer:** a strict JSON object `{status, reply, cited_ids}` (`answer_response_format`, `strict: true`), checked by `parse_answer`. Unknown keys, an unknown status, an empty reply and non-string ids are refused.
+- **`finalize`: code builds the contract's citations.**
+  1. Only labels retrieved in this turn count. Anything else, an invented label or a `document_id`, is dropped and logged.
+  2. `answered` whose reply says that it cannot verify becomes `partial`.
+  3. `answered` or `partial` with no valid citation, in a turn that read no case record, becomes `cannot_verify`. Its reply is replaced by a standard one, because that text could come from the model's memory; the replacement also keeps a figure from another document (AT-03) out of the reply.
+  4. `cannot_verify` carries no citation, and its reply always contains "I cannot verify"; a prefix is added if needed.
+  5. Each citation is the passage's `document_id` and its first page, an integer. Duplicates collapse.
+- **An answer resting on a case record** (for example a case status, `used_case_data`) needs no policy citation.
+- **For 6d (the prompt):** "cannot verify" is used only for `cannot_verify` and for the missing part of `partial`, never in an `answered` reply (SM-01 forbids it there).
+
+**Verification:**
+- 43 new tests (657 in all):
+  - labels, the cap, pages as integers;
+  - the wrapping, including a passage that tries to close it and inject an instruction;
+  - nine invalid answers; the strict schema;
+  - every rule of `finalize`; the abstention phrases;
+  - the search: results, shared labels, an empty index (not searched), no results, three kinds of outage, an outage while checking the index, invalid queries;
+  - **SM-01 at this level:** on an empty index, an "answered" from memory becomes "cannot verify" with no citation. After the upload through the real pipeline, the passage comes back and the citation is `{document_id, page: 1}`.
+- A mutation check, each fault in its own process: four deliberate faults made 2, 1, 3 and 1 tests fail. The faults were: answers without citations shown as they are, no escaping, searching the empty index, and unknown labels resolved to some passage.
+- `openai` 3 builds its errors on `httpx2`, so the outage test constructs `httpx2.Request`. That is one more sign for the `httpx`/`httpx2` choice of Step 6.
