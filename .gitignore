@@ -56,8 +56,3 @@ Thumbs.db
 
 # Downloaded model files (OCR, etc.): fetched by a prepare command, never committed
 models/
-
-# Claude files
-CLAUDE.md
-.claude/settings.local.json
-CLAUDE.local.md
