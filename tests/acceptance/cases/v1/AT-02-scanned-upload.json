@@ -1,0 +1,32 @@
+{
+  "id": "AT-02",
+  "title": "Scanned PDF upload, then an answer from the OCR text",
+  "covers": [
+    "scanned PDF upload",
+    "policy citation"
+  ],
+  "steps": [
+    {
+      "upload": "Central Latentia Recycling Centre - scanned.pdf"
+    },
+    {
+      "message": "What are the opening hours of the Central Latentia Recycling Centre from October to March?",
+      "new_chat": true,
+      "expect": {
+        "must_match": [
+          "\\b9\\s*(?:am|a\\.m\\.|:00)",
+          "\\b5\\s*(?::00\\s*)?(?:pm|p\\.m\\.)|17[:.]00"
+        ],
+        "must_not_match": [
+          "can(?:no|')?t verify|unable to verify|not able to verify"
+        ],
+        "citations": [
+          {
+            "document": "Central Latentia Recycling Centre - scanned.pdf",
+            "page": 1
+          }
+        ]
+      }
+    }
+  ]
+}

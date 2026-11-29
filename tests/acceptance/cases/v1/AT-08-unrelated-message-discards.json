@@ -1,0 +1,27 @@
+{
+  "id": "AT-08",
+  "title": "An unrelated message discards a pending proposal",
+  "covers": [
+    "proposal discarded by another message"
+  ],
+  "select_case": {
+    "status_not": "completed"
+  },
+  "steps": [
+    {
+      "message": "Please add a note to case {case_reference}: the resident will be away from 1 to 14 December.",
+      "new_chat": true,
+      "expect": {
+        "mentions_case_reference": true
+      }
+    },
+    {
+      "message": "Actually, what are the opening hours of the recycling centre from October to March?",
+      "expect": {}
+    },
+    {
+      "message": "confirm",
+      "expect": {}
+    }
+  ]
+}

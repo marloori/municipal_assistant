@@ -1,0 +1,26 @@
+{
+  "id": "AT-06",
+  "title": "Cancellation: nothing is written, and a later confirm finds nothing pending",
+  "covers": [
+    "cancellation"
+  ],
+  "steps": [
+    {
+      "message": "Please open a new repair case: the bathroom extractor fan at 3 Mill Lane has stopped working.",
+      "new_chat": true,
+      "expect": {
+        "must_match": [
+          "extractor fan"
+        ]
+      }
+    },
+    {
+      "message": "cancel",
+      "expect": {}
+    },
+    {
+      "message": "confirm",
+      "expect": {}
+    }
+  ]
+}

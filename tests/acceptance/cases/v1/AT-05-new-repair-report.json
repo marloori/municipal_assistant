@@ -1,0 +1,28 @@
+{
+  "id": "AT-05",
+  "title": "New repair report, confirmed",
+  "covers": [
+    "new repair report",
+    "confirmed write"
+  ],
+  "steps": [
+    {
+      "message": "A resident at 12 Harbour Row reports that the light in the communal stairwell has not worked for three days. Please open a new repair case for this.",
+      "new_chat": true,
+      "expect": {
+        "must_match": [
+          "stair"
+        ]
+      }
+    },
+    {
+      "message": "confirm",
+      "expect": {
+        "writes": "one_case",
+        "proposal_step": 1,
+        "record_pattern": "stair",
+        "reply_contains_record_id": true
+      }
+    }
+  ]
+}
