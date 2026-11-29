@@ -1,0 +1,505 @@
+# Decision log
+
+Each entry records what was chosen, why, and which alternatives were rejected. Architecture-level decisions that every contributor must know live in [CLAUDE.md](../CLAUDE.md) §3. This file holds the reasoning and the measured comparisons.
+
+---
+
+## D-001 — uv workspace with one member per component (2026-11-25)
+
+**Decision.** The repo root is a non-package uv workspace. It holds the dev toolchain (pytest, ruff, ty) and one `uv.lock`. Each deployable component is a workspace member with its own `pyproject.toml`: `app` now, `dummy_cases` from Step 5.
+
+**Why.** There is one lockfile, so versions cannot drift between components. Each Docker image installs only its own member with `uv sync --package <name>`, which keeps the arm64 images small.
+
+**Rejected alternatives:**
+
+- A single `pyproject.toml`: every image would carry every dependency.
+- Independent projects: two lockfiles to keep aligned by hand.
+
+## D-002 — Corpus source and evaluation data (2026-11-25)
+
+**Decision.**
+
+- The corpus is the 12 Latentia PDFs (46 pages), copied byte for byte from the Workshop 5 reference.
+- Their SHA-256 checksums are stored in `data/corpus.sha256` and enforced by `tests/unit/test_corpus_integrity.py`.
+- The question sheet lives in `data/eval/` and is never indexed.
+
+**Why.**
+
+- The Delivery Pack smoke check names a Latentia document (*Public housing repairs – responsibilities*). The Fife Council originals are only kept locally, in `context/legacy/`.
+- Indexing the question sheet would leak expected answers into retrieval and inflate the evaluation.
+
+## D-003 — Development databases (2026-11-25)
+
+**Decision.**
+
+- Qdrant runs as image `qdrant/qdrant:v1.20.2`, matching `qdrant-client` 1.20.x from the course solutions.
+- PostgreSQL runs as image `postgres:17-alpine`.
+- Both bind their host ports to `127.0.0.1` only.
+
+**Why.**
+
+- Client and server versions of Qdrant should share a minor version.
+- PostgreSQL 18 changed the data-volume layout, which adds risk and gives us nothing.
+- Binding to localhost keeps the databases unreachable from the LAN.
+
+The Qdrant image has no curl or wget, so its healthcheck probes the TCP port with bash.
+
+## D-004 — Local secrets (2026-11-25)
+
+**Decision.**
+
+- `.env` is generated from `.env.example`, with random values for the database password, the session secret and the dev case-service token.
+- `.env` is git-ignored.
+- User notes in Italian, with personal remarks, are git-ignored too (`context/Impostazioni per Claudio.md`).
+
+**Why.** Secrets never enter the repository (OWASP: secrets management). The notes are working material, not project documentation.
+
+## D-005 — Frontend built first, against an in-browser mock (2026-11-25)
+
+**Decision.**
+
+- The UI was built before the backend, against a mock (`frontend/src/js/mock.js`) that implements a written contract (`docs/ui-api.md`).
+- Vanilla ES modules, no build step and no dependencies.
+- A strict Content-Security-Policy and no external assets.
+- Text is inserted only with `textContent`.
+- `/chat` carries optional UI fields (`proposal`, `write_result`, `case_reference`) next to the contract fields.
+
+**Why.**
+
+- It frees the following days for the riskier work on ingestion and retrieval.
+- The written contract fixes the interface the backend must provide.
+- The mock reproduces the write-safety rules, and its tests act as an executable specification for the real agent.
+- The release machine may be offline, and model output must never be rendered as HTML (XSS).
+- The extra `/chat` fields avoid parsing the reply text to find proposals; the acceptance tests ignore them.
+
+**Rejected alternatives:**
+
+- A framework (React or Angular): a build step and dependencies for two pages.
+- Building the UI after the backend: it would push UI work into the last days, when integration problems appear.
+- Parsing proposals out of the reply text: fragile, and unsafe for writes.
+
+## D-006 — User guides as Markdown files with a minimal renderer (2026-11-25)
+
+**Decision.**
+
+- The Help dialog shows `frontend/src/manuals/<role>.md`, fetched on every opening.
+- The guides are rendered by `frontend/src/js/markdown.js`: about 100 lines that support headings, paragraphs, lists, notes, bold and code, and that build text-only DOM.
+
+**Why.**
+
+- The team can edit the guides as plain Markdown, with no code change and no rebuild.
+- A Markdown library would need a CDN (blocked by the CSP and possibly offline on release day) or a build step, and an HTML sanitiser.
+- Building text-only DOM makes HTML in a guide harmless.
+
+**Rejected alternatives:**
+
+- Guides written as HTML pages: harder for non-developers to edit.
+- `innerHTML` with a library and a sanitiser: more code, and more risk, for two short documents.
+
+## D-007 — Safety policy: quarantine at span level, reject only unusable files (2026-11-26)
+
+**Decision.** A PDF is rejected only when it cannot be processed safely: empty, larger than 25 MB, no `%PDF-` signature, unparseable, password-protected, or with no pages or more than 300 pages. Inside a valid PDF:
+
+- hidden or injected text is **quarantined** span by span (never indexed);
+- invisible characters (zero-width, controls, icon glyphs) are **stripped**;
+- active content and side text (metadata, annotations, links) are **reported**, because they are never executed or indexed.
+
+The original PDFs are never modified. The user chose this option.
+
+**Why.** On acceptance day, unseen PDFs must become searchable. Rejecting a whole document for one suspicious footnote would fail the test, and would throw away legitimate content together with the attack.
+
+**Rejected alternative:** rejecting the whole document on any finding. It is safer in theory, but fragile for the acceptance test.
+
+## D-008 — OCR for the safety checks: RapidOCR without the orientation classifier (2026-11-26)
+
+**Decision.** The Step 1 checks use RapidOCR 3.9.2 on CPU, with the Workshop 5 models pinned by SHA-256 and downloaded once (`ingestion.ocr prepare`), at 200 DPI. The orientation classifier is **disabled**.
+
+**Why.**
+
+- The visibility check needs to know *what is visible and where*. RapidOCR is deterministic and returns line coordinates.
+- On the corpus, the classifier rotated long upright lines by 180°, and the recogniser then read garbage ("pue" for "and"). This produced 45 false "hidden text" findings across 7 documents. With the classifier off, every one of them disappeared and OCR is twice as fast (1.7 s instead of 3.5 s per page).
+- The classifier's model stays configured: without it, RapidOCR would try to download one, which fails on an offline machine.
+
+**Deferred.** VLM-based OCR (for example LightOnOCR) promises better layout and table output. It will be compared with RapidOCR in Step 2, on the scanned pages, against the Workshop 5 OCR annotations. Faithfulness, tables, time and the risk of a model following instructions found in an image all count.
+
+## D-009 — No invisible characters in source code; lint settings (2026-11-26)
+
+**Decision.**
+
+- Special characters in code are written as escapes (`\u200b`), never as literal characters.
+- Ruff's `PLE` rules are enabled; they flag literal bidi and zero-width characters ("Trojan Source").
+- `E501` (line length) is ignored. The formatter keeps code within 100 columns; long regex and report strings stay whole.
+
+**Why (D-009).** During Step 1, escapes written in regex patterns and tests ended up in the files as literal invisible characters. The code still worked, but it was unreadable and it was exactly the technique the checks defend against. All occurrences were rewritten as escapes and are now guarded by the linter.
+
+## D-010 — Structure extraction: rule-based, calibrated on the corpus, measured on the references (2026-11-26)
+
+**Decision.** The structure stage (`ingestion/layout.py`, `ingestion/extraction.py`) uses PyMuPDF's `rawdict`, with blocks sorted top to bottom. The rules:
+
+- **Lines.** Lines on the same baseline are merged; MuPDF splits widely spaced, justified lines.
+- **Headings.** A heading is a line at least 1.5 pt larger than the body text, or a short bold line that is alone in its block or is its block's only bold line.
+- **Paragraphs.** A paragraph continues into the next block when it has no sentence end, the gap is under half a line, and the next block does not start a numbered item. Word puts each line in its own block.
+- **Page furniture.** Lines in the outer 3 % of the page (browser header and footer) are removed, and so are margin lines repeated on at least half the pages, digits ignored ("1/5" equals "2/5").
+- **Soft hyphen (U+00AD).** At a line end it joins the hyphenated word; elsewhere it is a visible hyphen in these PDFs ("LT-PF00361").
+- **Tables.** A `find_tables` candidate is kept when it has at least 2 x 2 cells and 70 % of them filled. A table continues across pages when it has the same column count and ends in, or starts in, the outer 30 % of the page. The header repeated on each page is dropped. A row split by a page break is merged back. The header is the first row when it is short and has no figures; otherwise generated "Column n" labels are used.
+- **OCR text.** OCR text counts as content on scanned pages, and inside image areas on mixed pages, with a score of at least 0.5. Wide gaps inside an OCR row become " | ".
+
+**Measured** (`docs/extraction-eval.md`, 26 Nov):
+
+- 17 of the 20 Workshop 5 evidence cases pass, 14 of them exactly.
+- Every native, mixed and scanned-text case passes, including the table row split across pages 1 and 2 of *Items we collect*.
+- Native tables are found exactly where the references expect them (*Items we collect* pages 1–5, Written Statement pages 5 and 7). The 5 false detections of Step 1 are gone.
+- The 3 failures and the 3 tolerant passes are all rows of the tables inside the scanned images of the recycling centre. Cells span several OCR lines and one row continues on the next page. This is the subject of Step 2b.
+
+**Rejected alternatives:**
+
+- Fixed-size text windows without structure: they break tables and lose headings (lecture 13).
+- The `pymupdf_layout` add-on that PyMuPDF suggests: another dependency, not needed while the references pass. It can be reconsidered if unseen PDFs have complex layouts.
+
+## D-011 — OCR for scanned pages: RapidOCR plus table reconstruction; vision-language models not adopted (2026-11-26)
+
+**Decision.** Scanned pages are read with RapidOCR (D-008). Tables inside scans are rebuilt from the OCR boxes (`find_ocr_tables`, `ocr_table` in `extraction.py`):
+
+- **Table detection.** A run of at least 3 multi-cell rows, close together, is a table.
+- **Columns.** The widest row fixes the columns, and each cell goes to the column it overlaps most. Centred header words start left of their column.
+- **Continuations.** A row whose first cell is empty or starts with a lower-case letter, "(" or a bullet continues the row above.
+- **Across pages.** Rebuilt tables then follow the same page-to-page grouping and row merging as native tables.
+- **Page edge.** The 3 % edge band of D-010 is not applied to OCR text: the scans are screen captures, and a table row sat at 2 % of the page height.
+
+**Comparison** (26 Nov, recycling-centre vehicle table, page 3; 150 DPI images; local Ollama on an RTX 5080):
+
+| Option | Time per page | Outcome |
+| --- | --- | --- |
+| `lightonocr-3-4b:Q8_0` (community Ollama build) | 49 s | Empty output, with and without a text prompt: unusable in this build. |
+| `minicpm-v4.7:1b` | 23 s (GPU) | Perfect Markdown table, with headers and merged multi-line cells. But it **omitted text**: everything above the table, plus the hire-vehicle proofs and the e-mail address that an evidence case requires. It also turned "6x4ft" into "6x4t". Without a prompt it **summarised** instead of transcribing. In the injection test, with the transcription prompt, it transcribed the hidden instruction as text and did not obey it. |
+| RapidOCR with table reconstruction | about 2 s (CPU) | 19/20 evidence cases (14 exact, 5 tolerant, 1 fail); deterministic; all text kept. |
+
+**Why.** Faithfulness comes first: an answer citing a page must not miss or alter what the page says. The vision-language model also costs 10 times the time, and would need one more model served with vLLM on the DGX.
+
+**Remaining limits:**
+
+- RapidOCR can read words from two adjacent columns as one line ("Accepted Alternative locations"). The rows then keep all their text, but some headers differ: these are the 5 tolerant passes.
+- The "Mattresses" row continuing on page 2 is still not matched: the 1 failure.
+- **Refinement for later.** Ask RapidOCR for word boxes (`return_word_box`) and split cells by column at word level.
+- A vision-language model can be reconsidered for unseen PDFs with complex layouts, as long as its output is checked against RapidOCR's text.
+
+## D-012 — Chunking, vectors and index layout (2026-11-26)
+
+**Decision:**
+
+- **Chunks** (`ingestion/chunking.py`) follow the structure: a chunk never crosses a heading or a page, so each one cites one page and one section.
+  - A section over 350 estimated tokens (about 4 characters per token) becomes word windows with 12 % overlap.
+  - Tables are chunked by rows, with the caption and header repeated; a row is never split.
+  - A page holding only headings (a list of links) still gets a chunk.
+  - Chunk ids are deterministic UUIDs built from the document, the position and a content hash.
+- **Embedded text** is the document title and section path, then the chunk text. Retrieved and cited text is the chunk text alone.
+- **Dense vectors:** `qwen3-embedding:0.6b` through the OpenAI-compatible endpoint (Ollama now, vLLM on release day), 1024 dimensions. Queries get a retrieval instruction; documents get none, as Qwen3-Embedding recommends. The instruction is a setting, so Step 3 can measure it.
+- **Sparse vectors:** BM25 term frequencies computed locally (stopwords removed, stable CRC32 term ids), with the IDF applied by Qdrant (`Modifier.IDF`). This keeps hybrid search ready for Step 3 without another model.
+- **Index:** one Qdrant collection per embedding model (`chunks__<model>`), with named vectors `dense` and `bm25`.
+  - Each payload carries provenance (document id, title, page, pages, section, kind, method, position, tokens, ingestion time) plus `status`.
+  - Searches only see `status=active`, which prepares the quarantine review of Step 3b.
+  - Document-level fields sit on the chunk at position 0, so the index itself is the source of the document list (no registry file, no PostgreSQL).
+- **Document id:** `doc-` plus the first 16 hex digits of the file's SHA-256. The duplicate check runs before extraction, so re-uploading the same file returns at once.
+- **Endpoints use `127.0.0.1`, not `localhost`.** On this Windows machine `localhost` tries IPv6 first and adds about 2 s to every request: 2058 ms against 28 ms per Qdrant call, 2027 ms against 6 ms for Ollama. Fixing it cut indexing from about 4 s to 0.05 s per document.
+
+**Measured** (12 PDFs from an empty collection, 26 Nov):
+
+- 134 chunks; every page with content covered; no text chunk over the cap; no duplicates.
+- The smoke question ("Who is responsible for the domestic water supply in a directorate home?") returns *Public housing repairs – responsibilities*, page 1, as its first two results. The second is the "Domestic water supply and distribution" line.
+- Time per document is dominated by extraction (1.5 s to 29 s, mostly OCR for the visibility check). Embedding takes 0.1 to 0.7 s, and indexing under 0.1 s.
+
+## D-013 — API shape for documents (2026-11-26)
+
+**Decision:**
+
+- **App factory.** `municipal_assistant.api.app:create_app` builds the app. Services (OCR, embedder, index, PDF storage) are built once at start-up and injected in tests.
+- **`GET /health`.** Returns 200 only when Qdrant and the embedding endpoint answer and OCR is loaded; otherwise 503, listing the problems without internal details.
+- **`POST /documents`** is synchronous and implemented as a plain function, so FastAPI runs the CPU-bound OCR in a worker thread.
+  - Uploads are serialised with a lock.
+  - Responses: 201 with `document_id` and `status: "ready"` (plus title, chunks, duplicate and timings for the back-office); 422 with the reason for an unusable file; 413 when too large; 503 when a backing service fails (nothing indexed, cause only in the log).
+  - The uploaded file name is used only as a display name.
+  - The original PDF is stored as `storage/documents/<document_id>.pdf`, for the "Open page" links.
+- **Read-only document endpoints:** `GET /api/documents` and `GET /api/documents/{id}/pdf`. The id is checked against `^doc-[0-9a-f]{16}$`, so a crafted path cannot leave the storage folder.
+- **Document removal** and the other admin endpoints wait for Step 4, so that no destructive endpoint exists without role checks.
+- **Frontend.** The static frontend is served by the same app, at `/`.
+- **`ingest_corpus`** uploads a folder through HTTP, like the acceptance tests. It retries a dropped connection once; this is safe because uploads are idempotent by content hash. A chat `confirm` is never retried.
+
+**Measured** (26 Nov, empty index, API on 127.0.0.1, Ollama on an RTX 5080, OCR on CPU):
+
+- 12/12 PDFs returned `201 ready` in 99.8 s overall, from 3.4 s to 29.3 s each.
+- A repeated upload returned at once as a duplicate.
+- One connection reset happened on the very first upload attempt and could not be reproduced.
+
+## D-014 — Retrieval evaluation method: evidence-level golden set (2026-11-26)
+
+**Context:** the Workshop 6 solution uses the same 20 client questions but has no labels saying which page answers which question (its comparison was read by hand). The Workshop 5 `quality_evidence.json` checks extraction, not questions. So the labels had to be written.
+
+**Decision:**
+
+- **Golden set** `tests/eval/retrieval/v1/golden.json` (versioned; never indexed, never sent to a model). 50 queries:
+  - the 20 client questions (Q18, a follow-up, is stored as the standalone rewrite the agent should search with);
+  - 20 colloquial paraphrases ("tip", "telly", no punctuation);
+  - 1 more follow-up rewrite;
+  - 5 unanswerable questions, three of them near misses (summer hours when only winter hours exist, residence tax amounts, garden waste permit), plus Q20 and its paraphrase;
+  - 4 canaries, including the release smoke question, with a maximum rank.
+- **Labels name evidence, not chunks.** An evidence item lists its sources as (document, page, terms). It is found at rank r when the r-th chunk is that document, covers that page and contains every term after normalisation.
+  - Not chunk ids: they change with chunking, and the evaluation must compare chunking and retrieval variants on the same labels.
+  - Not pages alone: a Written Statement page holds several chunks, and the model only sees the chunk it is given.
+  - A fact printed in two documents (phone numbers, complaint stages) has alternative sources.
+- **Labels are checked before every run.** The loader validates the file against the corpus (file present, page within the PDF, ids consistent, no unused evidence), and the runner then checks that every source is satisfied by some indexed chunk. If not, it stops with exit code 2: a wrong label or an extraction regression must never turn into a low score.
+- **Metrics** (`evaluation/metrics.py`):
+  - recall@k (main: most questions have several parts and the answer needs all of them);
+  - complete@k, hit@k and MRR;
+  - tokens@k (context cost);
+  - p50 and p95 latency per stage (embedding, search);
+  - for unanswerable queries, the top-1 similarity next to that of answerable ones;
+  - query-by-query wins, ties and losses against the first variant, because with 43 answerable queries a difference of one or two queries is noise.
+- **One retrieval path.** `retrieval/search.py` (`Retriever`, modes dense, sparse and hybrid) is what the agent will call and what the evaluation measures. Its settings (`retrieval_*` in `config.py`) still reproduce the Step 2 behaviour (dense, k=5) until the comparison chooses.
+- **Other embedding models** are measured on `eval__<collection>` copies: the stored chunks are re-embedded from their payload with `embedding_text()`, the function chunking itself uses. No OCR is repeated and the application's collection is never touched.
+- **Command:** `uv run python -m municipal_assistant.evaluation.retrieval_eval` regenerates `docs/retrieval-eval.md` and saves every rank in `output/retrieval/<timestamp>/results.json`. With `--check [--min-recall X]` it is a regression gate (exit 1 on a canary out of rank or recall under the minimum).
+
+**Found while building it:**
+
+- **Qdrant's RRF uses k=2 by default, not 60.** The score is 1/(k + rank) with the rank counted from 0, measured on Qdrant 1.20 (the default and an explicit `Rrf(k=2)` give identical scores). k is therefore a parameter to measure.
+- **Weighted RRF (`Rrf(weights=...)`):** in a probe with known rankings, the scores matched no documented formula, and a weight favouring the dense branch promoted the sparse winner. It is not used. If weighting is needed, it will be computed client-side, where it can be tested.
+
+**Baseline** (26 Nov, the configuration at the end of Step 2: `qwen3-embedding:0.6b` dense with the query instruction, Ollama Q8_0 on the RTX 5080):
+
+- recall@5 78.9 %, recall@10 86.4 %, complete@5 72.1 %, MRR 0.753;
+- by group: client recall@5 81.1 %, paraphrases 71.1 %;
+- latency: embedding p50 39 ms, search p50 15 ms;
+- all 4 canaries pass (the smoke question's evidence is at rank 2, after the introduction of the same page).
+- Top-1 similarity: answerable 0.515 to 0.842, unanswerable 0.363 to 0.767. The ranges overlap (U02, the summer-hours near miss, scores 0.767), so a similarity threshold cannot decide abstention. The answer step must check that the evidence actually answers.
+
+**Limits:**
+
+- The labels were drafted by Claude from the extracted text and await the owner's review.
+- Tuning and evaluation use the same 12 documents.
+- Ollama serves quantised models (0.6B Q8_0, bge-m3 F16, 4B Q4_K_M), while vLLM on the Spark serves bf16. The evaluation must be rerun on release day against the hosted endpoints.
+
+## D-015 — Hybrid retrieval with deterministic rank fusion (2026-11-26)
+
+**Context:** Step 3.2 compares retrieval variants on the reviewed golden set (D-014), changing one thing at a time against the Step 2 reference. The reference is dense `qwen3-embedding:0.6b` with the project instruction. The full tables are in `docs/retrieval-eval.md` (`--experiment all`).
+
+**Finding that changed the implementation:** with Qdrant's built-in RRF, the hybrid top-20 changed order in 45–47 of the 50 queries from one run to the next. About 150 fused scores in the top 20 were exact ties: a chunk first in one ranking and third in the other ties with its mirror image, and Qdrant orders ties arbitrarily. Embeddings were deterministic, and dense rankings did not change at all. Consequences:
+
+- Variants seemed to differ by ±1 query that was in fact noise.
+- The same question could get a different context, and a different citation, from one request to the next. That is unacceptable for a release that is re-tested against hosted services.
+
+**Decision:**
+
+- **Hybrid search** (dense plus BM25). Every hybrid variant beats dense: 6–7 queries win and 1–2 lose on recall@5. The single sign tests are not significant (p 0.13 to 0.29, because only 7–9 queries differ), but the direction is the same for every fusion, number of candidates and model.
+- **RRF runs in our code** (`retrieval/search.py`, `rrf_fuse`):
+  - Both rankings come from Qdrant in one batch request (`ChunkIndex.search_branches`).
+  - The score is sum(w / (k + rank)), with ranks counted from 1 (Cormack et al., 2009).
+  - Ties are broken by the dense rank, then the BM25 rank, then the chunk id.
+  - Measured after the change: two full runs of all 18 variants give identical top-20 lists for every query.
+  - DBSF (score-based) stays available inside Qdrant.
+- **RRF k=60, equal weights.**
+  - k=60 is the paper's value and the best measured: recall@5 87.8 % against 86.6 % for k=2 and k=10; recall@8 94.4 % against 91.7 % and 92.4 %.
+  - DBSF ties at recall@5 but is lower at recall@8 (91.7 %), and depends on score distributions that change with the model.
+  - Halving the BM25 weight lowers the MRR (0.779). Doubling it raises the MRR (0.900) and recall@1 (63 %), but lowers recall@5 (86.2 %), which is what the context needs.
+- **The query instruction stays.** Without it, dense recall@5 drops from 78.9 % to 74.6 % and the MRR from 0.753 to 0.620. Qwen's generic wording performs like ours (79.7 % and 87.8 % in hybrid), so nothing changes.
+
+**Measured, for D-016 (26 Nov; Ollama on the RTX 5080):**
+
+| Variant | recall@5 | recall@8 | recall@10 | complete@5 | MRR |
+| --- | --- | --- | --- | --- | --- |
+| dense qwen3 0.6B (reference) | 78.9 | 85.7 | 86.4 | 72.1 | 0.753 |
+| BM25 only | 83.3 | 86.0 | 89.9 | 69.8 | 0.818 |
+| hybrid qwen3 0.6B, 20 candidates | 87.8 | 94.4 | 94.4 | 79.1 | 0.842 |
+| hybrid qwen3 0.6B, 10 candidates | 85.5 | 90.9 | 90.9 | 74.4 | 0.833 |
+| hybrid qwen3 0.6B, 40 candidates | 89.0 | 94.4 | 94.4 | 81.4 | 0.842 |
+| dense bge-m3 | 88.6 | 92.6 | 93.4 | 76.7 | 0.817 |
+| hybrid bge-m3 | 89.0 | 93.6 | 95.7 | 79.1 | 0.841 |
+| dense qwen3 4B (Q4_K_M) | 86.0 | 89.9 | 93.0 | 79.1 | 0.850 |
+| hybrid qwen3 4B (Q4_K_M) | 89.7 | 94.4 | 94.4 | 83.7 | 0.904 |
+
+- On colloquial paraphrases, dense bge-m3 reaches 89.5 % recall@5 against 71.1 % for dense qwen3 0.6B. In hybrid, the three models are within two queries of each other.
+- Moving from k=5 to k=8 adds 5–7 points for the hybrids. k=10 adds almost nothing more. The top 8 chunks are about 1,000 estimated tokens.
+- Latency: total p95 under 100 ms in every variant. The batch request makes the hybrid as fast as dense (search p50 about 22 ms, embedding p50 40–55 ms).
+- **No retrieval variant reaches some evidence (rank above 20 in every model):**
+  - The repair target-times table (Q17 `emergency-24h`, P13). Its extracted header is "Column 1 | Column 2 | Column 3", and its section path lacks "communal repairs".
+  - Parts of the long chunk "What can't I complain about?" (311 tokens on many topics; Q04 and P04).
+
+  These are chunking and extraction problems: 3.3 checks them, together with a reranker for the 6–9 items ranked between 6 and 20.
+
+**Still open (D-016, Step 3.3):** the embedding model, the number of candidates, the final k, and whether a reranker earns its place. Settings change only then, because changing the model means re-ingesting the corpus.
+
+## D-016 — Retrieval configuration: bge-m3 hybrid, 40 candidates, top 10, no reranker (2026-11-26)
+
+**Context:** Step 3.3 closes the retrieval evaluation (D-014 method, D-015 hybrid fusion). The owner approved bge-m3 and asked to pick the model on the numbers alone: the Spark has 128 GB of unified memory, so size is not a constraint. The Qwen3 4B had only been measured at Q4_K_M, so it was re-measured at fp16, and an 8B at q8_0 was added, both close to the bf16 that vLLM serves.
+
+**Decision** (now the defaults in `config.py`, pinned by a unit test):
+
+| Setting | Value |
+| --- | --- |
+| Embedding model | `bge-m3` in development (Ollama, F16); `BAAI/bge-m3` on vLLM |
+| Query instruction | none (`EMBEDDING_QUERY_INSTRUCTION` empty) |
+| Mode | hybrid: dense plus BM25, RRF k=60, equal weights, fusion in our code (D-015) |
+| Candidates per branch | 40 |
+| Chunks returned (k) | 10 |
+| Chunk size | 350 estimated tokens (unchanged) |
+| Reranker | none |
+
+**Why, on the numbers** (`docs/retrieval-eval.md`, `--experiment all`):
+
+- **The model.** Hybrid recall@5, @8 and @10, and MRR:
+
+  | Model | recall@5 | recall@8 | recall@10 | MRR |
+  | --- | --- | --- | --- | --- |
+  | bge-m3, 40 candidates | 89.0 | 93.6 | **96.9** | 0.841 |
+  | qwen3 4B fp16 | **90.1** | 93.2 | 93.8 | **0.901** |
+  | qwen3 8B q8_0 | 88.2 | 91.7 | 95.7 | 0.896 |
+  | qwen3 0.6B, 40 candidates | 89.0 | **94.4** | 94.4 | 0.842 |
+
+  - Query by query against bge-m3, the 4B wins or loses equally: 3/37/3 at k=5 and 1/41/1 at k=8, and it loses 0/41/2 at k=10. The 8B is not better than the 4B.
+  - What separates bge-m3 is how it misses. The evidence it leaves outside the top 8 sits at ranks 9–10. The 4B loses some evidence completely (Q04 and P04 beyond rank 20).
+  - bge-m3 is also the strongest model in dense alone (88.6 % recall@5; 89.5 % on paraphrases, against 71.1 % for qwen3 0.6B). That is a margin if BM25 matches poorly on unseen documents.
+  - It needs no instruction, and in development it runs at F16, so development numbers should carry over to vLLM.
+  - The 4B orders the top better (MRR 0.90), but with 10 chunks in the context that matters little.
+- **k=10.** recall@8 is 93.6 % and recall@10 96.9 %. Every evidence item retrieval can reach is inside the top 10: the three left are beyond rank 20 in every variant. complete@10 is 95.3 % (41 of 43 answerable queries), for about 1,300 estimated tokens of context.
+- **40 candidates.** Against 20, recall@10 rises from 95.7 % to 96.9 % (one item). The cost is one larger batch response from Qdrant.
+- **No reranker.** The fastembed cross-encoders were measured on the bge-m3 hybrid (20 and 40 candidates):
+  - bge-reranker-v2-m3 raises recall@5 to 90.9 % (91.3 % for int8) and the MRR to 0.915;
+  - against the same hybrid without a reranker, it wins and loses equally at k=5 (4/35/4) and loses at k=8 (2/38/3);
+  - it helps paraphrases (+8 points) and hurts the long multi-part client questions (−4);
+  - on CPU it adds 1.9 s (int8) to 3.8 s (fp32) per search at p50, with 20 candidates. Total p95 is 2.9 s to 5.4 s, and about 10 s with 40 candidates;
+  - MiniLM-L12 and jina-v2-multilingual do no better.
+
+  With k=10 the reranker would only reorder chunks that are already in the context.
+- **Chunk size 350.** Re-chunking the extracted corpus (the control at 350 reproduces the index exactly) at 200 tokens gives recall@5 87.6 % and MRR 0.806; at 500, 87.4 % and 0.809. Both are worse.
+- **No extraction change for the target-times table** (Written Statement p.5, Q17 and P13).
+  - Measured: removing the generic "Column 1 | Column 2 | Column 3" header and adding the parent heading raise its similarity to those queries by only 0.01–0.02.
+  - The content is long definitions. Q17 needs two steps: dark stairwell, then emergency, then 24 hours.
+  - That is the agent's job in Step 6, with a second search.
+
+**Measured after the switch** (the corpus re-ingested from an empty `chunks__bge-m3` through `POST /documents`: 12/12 `201 ready`, 134 chunks, 103.2 s):
+
+- `--experiment baseline` reproduces the evaluated variant exactly: recall@5 89.0 %, @8 93.6 %, @10 96.9 %, complete@10 95.3 %, MRR 0.841.
+- All canaries pass; the smoke question's evidence is now first.
+- Latency (development): embedding p50 57 ms, search p50 33 ms, total p95 93 ms.
+
+**Regression gate:** `uv run python -m municipal_assistant.evaluation.retrieval_eval --check --min-recall 0.95`.
+
+- k comes from Settings (10). The gate passes at 96.9 %.
+- The margin of 1.9 points is about one or two evidence items, for small numeric differences between Ollama and vLLM.
+- Losing the hybrid would fail the gate: dense bge-m3 alone gives 93.4 %.
+- On release day, a failure is investigated with the report (`--experiment baseline`) before it becomes a no-go.
+
+**Release notes:**
+
+- On the Spark: `EMBEDDING_MODEL=BAAI/bge-m3`, with `EMBEDDING_QUERY_INSTRUCTION` empty. The collection name follows the model id (`chunks__baai-bge-m3`), and the index is built from empty anyway.
+- The exact `vllm serve` flags for an embedding model still have to be checked against the vLLM version on the Spark. Rerun `--check` against the hosted endpoints.
+
+**Kept, not shipped:**
+
+- The reranker path: the `Reranker` protocol, `FastEmbedReranker`, and `rerank_candidates` in `RetrievalConfig`.
+- The optional dependency group `rerank` (fastembed, plus truststore for downloads on this machine).
+
+They keep the experiment reproducible (`uv sync --group rerank`). They are not in the application's dependencies or image.
+
+## D-017 — PostgreSQL store: schema, password handling, audit log (2026-11-26)
+
+**Context:** Step 4a, the data layer for users, roles and the audit log (CLAUDE.md §3: PostgreSQL holds only these). The API part (login, roles, admin endpoints) is Step 4b.
+
+**Decision:**
+
+- **One schema file, `infra/postgres/init.sql`.** It is idempotent and never names a schema. It is applied in three ways:
+  - by the postgres image on a fresh volume (compose mounts the folder);
+  - by `python -m municipal_assistant.db.manage apply-schema` on an existing volume;
+  - by the integration tests, in a throw-away schema `test_<random>` that is dropped afterwards.
+- **`users`:** username, argon2 hash, role, active and `created_at` (timestamptz). The database enforces the rules too:
+  - the username matches `^[a-z0-9._-]{3,64}$`;
+  - the hash starts with `$argon2`;
+  - the role is `citizen`, `helpdesk` or `admin`.
+  - Usernames are trimmed and lower-cased on creation and on login, so "Admin" and "admin" can never be two users. The API still accepts the contract's `[A-Za-z0-9._-]`.
+- **`audit_log`** (ts, request_id, actor or `api`, role, action, target, outcome, latency_ms, model_config as jsonb) **is append-only.**
+  - Row triggers reject UPDATE and DELETE for every role, the owner included; a statement trigger rejects TRUNCATE.
+  - Free-text fields are capped at 200 characters, and callers pass no secrets or message text.
+- **Access:** psycopg 3, **synchronous**, through a `ConnectionPool` that checks a connection before handing it out.
+  - Every query is a literal SQL string with parameters. psycopg's typing rejects SQL built at run time; the trusted schema script is passed as bytes.
+  - Sync matches the rest of the backend (OCR, Qdrant and OpenAI clients are sync, and FastAPI runs `def` endpoints in a thread pool). An async endpoint can call the repositories through `run_in_threadpool`.
+- **Passwords:** argon2id with the argon2-cffi defaults (RFC 9106 low-memory profile).
+  - An unknown user is still verified against a dummy hash, so all three outcomes cost the same. Measured: about 30 ms each.
+  - The repository returns a reason for the audit log (`unknown_user`, `wrong_password`, `inactive`); the client gets one message.
+  - Hashes made with older parameters are upgraded after a successful login.
+  - Passwords over 1,024 characters are refused before hashing.
+- **Users:**
+  - `seed-dev` creates `admin`, `helpdesk` and the fictitious residents 100001–100003, with random passwords from `.env` (`SEED_*_PASSWORD`). The `change-me` placeholder is refused.
+  - `create-admin <username>` creates the first administrator on release day. The password comes from `NEW_ADMIN_PASSWORD` or a prompt, never from the command line.
+- **`POSTGRES_HOST=127.0.0.1`** (not `localhost`, D-012).
+- The new dependencies (`psycopg[binary,pool]` 3.3, `argon2-cffi` 25.1) have `manylinux` aarch64 wheels for Python 3.12 in the lock.
+
+**Verified:**
+
+- 22 new tests, 10 of them against the compose PostgreSQL. They cover:
+  - creation and role lookup, and case-insensitive uniqueness;
+  - the database rejecting invalid rows written around the repository;
+  - every authentication outcome and the hash upgrade;
+  - injection-shaped input staying data;
+  - audit ordering, field caps and append-only enforcement.
+- `seed-dev` is idempotent on the development database.
+
+**Not yet (hardening before release):**
+
+- The application connects as the database owner. A dedicated role with only the grants it needs (SELECT/INSERT on `audit_log`; SELECT/INSERT/UPDATE on `users`) is the least-privilege setup. The append-only triggers protect the audit log in the meantime.
+
+**Open, to agree:**
+
+- Sync or async access, because Lorenzo's draft conventions ask for async.
+- Where chat conversations are stored. The owner wants them all kept, to learn from them. This is Step 6, and it changes the §3 rule that PostgreSQL holds only users, roles and the audit log; retention and access need a decision.
+
+## D-018 — Web UI sign-in, roles, admin endpoints and audit events (2026-11-26)
+
+**Context:** Step 4b, the UI endpoints of `docs/ui-api.md` that do not belong to the chat, on top of the store of D-017. The contract endpoints stay unauthenticated, as the Delivery Pack requires.
+
+**Decision:**
+
+- **Stateless signed session cookie** (`api/sessions.py`, itsdangerous HMAC).
+  - The cookie holds only `{username, expiry}`. Attributes: HttpOnly, SameSite=Strict, Path=/, Max-Age 8 h; Secure only when `SESSION_COOKIE_SECURE=true`, because over plain HTTP the browser would drop it.
+  - The role and the active flag are re-read from PostgreSQL on every request, so a deactivation or a role change takes effect at once.
+  - No session table, so PostgreSQL keeps only users, roles and the audit log (CLAUDE.md §3). Accepted limit: a stolen cookie stays valid until it expires. Logout deletes it in the browser; rotating `SESSION_SECRET` invalidates every session.
+  - **Fail closed:** the app refuses to start when `SESSION_SECRET` has fewer than 32 characters.
+- **Sign-in** (`api/auth.py`):
+  - One 401 message for an unknown user, a wrong password and a deactivated account.
+  - The reason goes to the audit log. The typed username is not recorded for unknown users, because people sometimes type their password into the username field.
+  - A successful sign-in deletes `chat_id`, so a new session never inherits the previous person's chat.
+  - Logout is idempotent (204).
+- **Throttling:** 5 failed sign-ins per username in a 15-minute sliding window give 429 with `Retry-After`, even with the right password.
+  - It is kept in memory, like the chat state (single-instance pilot), and bounded to 10,000 tracked usernames.
+  - Accepted cost: someone who knows a username can lock it out for the window.
+- **Roles are checked on the server** with FastAPI dependencies:
+  - `GET /api/documents` requires a signed-in user;
+  - the PDF requires helpdesk or admin;
+  - `/api/admin/*` requires admin.
+
+  Response models have no field for password hashes.
+- **Database failures** (`psycopg.Error`, timeouts included):
+  - Endpoints that need the user answer 503. A misleading "please sign in" would send people to retry their password.
+  - The contract endpoints treat the reader as anonymous and keep working.
+  - The pool waits at most 3 s for a connection (`POSTGRES_POOL_TIMEOUT_S`). psycopg_pool's default of 30 s made a contract upload wait 30 s on an audit write during an outage.
+- **Audit events:**
+  - Every response carries `X-Request-ID`, a fresh uuid4; a client-supplied id could be forged into the log. The same id goes into the audit records.
+  - Recorded so far: login (ok, or `denied:` plus the reason), logout, user creation (ok, invalid, exists) and uploads (ready, duplicate, rejected, too large, service error), with the actor (username or `api`), the latency and the model settings.
+  - A failing audit write is logged as an error and never fails the request.
+- **`/health`** also covers PostgreSQL (2 s budget).
+  - The embedding probe now embeds one word with a 5 s timeout instead of listing models. Ollama took 5.5 s to list the 104 models installed on the development machine, so `/health` took 6.4 s.
+  - The new probe also proves that the configured model is served, which is what readiness means.
+- **In-memory stores** (`db/memory.py`) with the same contract back the API unit tests, which must not need Docker. They live in the package because two test folders share them and pytest's `conftest` modules of the same name would collide. The real stores are verified against PostgreSQL by the integration tests.
+
+**Verified:**
+
+- 27 new tests (24 for sessions, throttling and the auth/admin API; the document tests updated for roles; an upload-audit test; the embedder probe). 290 in total.
+- End to end on the real stack (seeded users, Qdrant, Ollama, PostgreSQL):
+  - every role gets what the contract says, and the cookie attributes are as above;
+  - sign-in takes about 40 ms, mostly argon2;
+  - with PostgreSQL stopped, `/health` gives 503 in 2.07 s, a contract upload 201 in 3.2 s, and sign-in 503 in 3.0 s;
+  - after a restart the pool reconnects by itself.
+- `/health` with everything up: 0.07 s.
+
+**Not yet:**
+
+- A least-privilege database role (D-017).
+- The chat endpoints and the server-side chat state (Step 6), including the owner's request to store conversations.
+- Wiring the frontend to the real API (Step 7).

@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Strict policy: only our own scripts and styles; no inline code anywhere. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta name="referrer" content="no-referrer">
+  <title>Assistant · Latentia Civic Services</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f5257'/%3E%3Ctext x='16' y='22.5' font-family='Arial' font-size='18' font-weight='700' text-anchor='middle' fill='white'%3EL%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#chat-input">Skip to the message box</a>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">L</span>
+      <span class="brand-text">
+        <span class="brand-name">Latentia Civic Services</span>
+        <span class="brand-sub">Front-desk assistant</span>
+      </span>
+    </div>
+
+    <nav id="view-switch" class="view-switch" aria-label="Views" hidden>
+      <button type="button" class="tab" data-view="assistant" aria-pressed="true">Assistant</button>
+      <button type="button" class="tab" data-view="admin" aria-pressed="false">Administration</button>
+    </nav>
+
+    <div class="user-box">
+      <span id="mock-badge" class="badge badge-warning" title="Answers come from an in-browser mock, not from the real backend" hidden>Mock backend</span>
+      <span id="user-role" class="badge"></span>
+      <span id="user-name" class="user-name"></span>
+      <button type="button" id="help-button" class="button button-ghost button-small" aria-haspopup="dialog">Help</button>
+      <button type="button" id="logout-button" class="button button-ghost button-small">Sign out</button>
+    </div>
+  </header>
+
+  <!-- User guide: the Markdown file for the user's role, rendered as text-only DOM. -->
+  <dialog id="help-dialog" class="dialog" aria-labelledby="help-title">
+    <div class="dialog-header">
+      <h2 id="help-title" class="panel-title">User guide</h2>
+      <button type="button" id="help-close" class="button button-ghost button-small">Close</button>
+    </div>
+    <div id="help-content" class="dialog-body manual"></div>
+  </dialog>
+
+  <!-- Assistant view: every role. Panels marked data-roles are shown only to those roles. -->
+  <main id="view-assistant" class="workspace">
+    <section class="panel chat-panel" aria-labelledby="chat-title">
+      <div class="panel-header">
+        <h1 id="chat-title" class="panel-title">Assistant</h1>
+        <button type="button" id="new-chat-button" class="button button-ghost button-small" title="Clear the screen for the next resident">New chat</button>
+      </div>
+
+      <ol id="chat-log" class="chat-log" aria-live="polite" aria-relevant="additions"></ol>
+
+      <!-- Write proposal: shown until the user confirms or cancels (CLAUDE.md §2.3). -->
+      <section id="proposal-card" class="proposal-card" aria-labelledby="proposal-title" hidden>
+        <h2 id="proposal-title" class="proposal-title">Check before saving</h2>
+        <p id="proposal-lead" class="proposal-lead"></p>
+        <dl id="proposal-fields" class="kv"></dl>
+        <p class="proposal-hint">Nothing is saved unless you confirm. Saving does not book a visit or contact the resident.</p>
+        <div class="proposal-actions">
+          <button type="button" id="confirm-button" class="button button-primary">Confirm and save</button>
+          <button type="button" id="cancel-button" class="button">Cancel</button>
+        </div>
+      </section>
+
+      <form id="chat-form" class="chat-form">
+        <label for="chat-input" class="visually-hidden">Message</label>
+        <textarea id="chat-input" rows="2" maxlength="4000" required placeholder="Describe the enquiry. Enter to send, Shift+Enter for a new line."></textarea>
+        <button type="submit" id="send-button" class="button button-primary">Send</button>
+      </form>
+      <p id="chat-disclaimer" class="chat-disclaimer">Answers come from the indexed policy documents and the case records. Check the sources before you rely on an answer.</p>
+    </section>
+
+    <aside class="side" aria-label="Context">
+      <section class="panel" aria-labelledby="sources-title">
+        <div class="panel-header"><h2 id="sources-title" class="panel-title">Sources</h2></div>
+        <div class="panel-body">
+          <p id="sources-empty" class="muted">Citations from the latest answer appear here.</p>
+          <ol id="sources-list" class="sources"></ol>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="case-title" data-roles="helpdesk admin" hidden>
+        <div class="panel-header"><h2 id="case-title" class="panel-title">Case</h2></div>
+        <div class="panel-body">
+          <form id="case-form" class="inline-form">
+            <label for="case-input" class="visually-hidden">Case reference</label>
+            <input id="case-input" maxlength="64" placeholder="Case reference" autocomplete="off" spellcheck="false">
+            <button type="submit" class="button button-small">Look up</button>
+          </form>
+          <div id="case-details" class="case-details" aria-live="polite"></div>
+          <p class="hint">Status comes from the case service. An inspection does not mean the repair is complete.</p>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="documents-title" data-roles="helpdesk admin" hidden>
+        <div class="panel-header"><h2 id="documents-title" class="panel-title">Policy documents</h2></div>
+        <div class="panel-body">
+          <form id="upload-form" class="form">
+            <div class="field">
+              <label for="upload-input">Add a policy PDF to the index</label>
+              <input id="upload-input" type="file" accept="application/pdf,.pdf">
+            </div>
+            <button type="submit" id="upload-button" class="button button-small">Upload and index</button>
+            <p id="upload-status" class="form-status" aria-live="polite"></p>
+          </form>
+          <details class="documents">
+            <summary>Indexed documents (<span id="documents-count">0</span>)</summary>
+            <ul id="documents-list" class="documents-list"></ul>
+          </details>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="letter-title" data-roles="citizen" hidden>
+        <div class="panel-header"><h2 id="letter-title" class="panel-title">Explain my letter</h2></div>
+        <div class="panel-body">
+          <p class="notice notice-info">Your letter is read in memory to answer you. It is never stored.</p>
+          <form id="letter-form" class="form">
+            <div class="field">
+              <label for="letter-input">Letter (PDF)</label>
+              <input id="letter-input" type="file" accept="application/pdf,.pdf">
+            </div>
+            <button type="submit" id="letter-button" class="button button-small">Explain</button>
+            <p id="letter-status" class="form-status" aria-live="polite"></p>
+          </form>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <!-- Administration view: admin only. -->
+  <main id="view-admin" class="admin-view" hidden>
+    <section class="panel" aria-labelledby="users-title">
+      <div class="panel-header"><h1 id="users-title" class="panel-title">Users</h1></div>
+      <div class="panel-body">
+        <form id="user-form" class="user-form">
+          <div class="field">
+            <label for="new-username">Username or resident ID</label>
+            <input id="new-username" name="username" maxlength="64" autocomplete="off" required>
+          </div>
+          <div class="field">
+            <label for="new-password">Password (8+ characters)</label>
+            <input id="new-password" name="password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+          </div>
+          <div class="field">
+            <label for="new-role">Role</label>
+            <select id="new-role" name="role">
+              <option value="citizen">Resident</option>
+              <option value="helpdesk">Help desk</option>
+              <option value="admin">Administrator</option>
+            </select>
+          </div>
+          <button type="submit" class="button button-primary">Create user</button>
+        </form>
+        <p id="user-form-status" class="form-status" aria-live="polite"></p>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th scope="col">Username</th><th scope="col">Role</th><th scope="col">Active</th><th scope="col">Created</th></tr></thead>
+            <tbody id="users-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="audit-title">
+      <div class="panel-header">
+        <h2 id="audit-title" class="panel-title">Audit log</h2>
+        <button type="button" id="audit-refresh" class="button button-ghost button-small">Refresh</button>
+      </div>
+      <div class="panel-body">
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th scope="col">Time</th><th scope="col">User</th><th scope="col">Role</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Outcome</th></tr></thead>
+            <tbody id="audit-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
