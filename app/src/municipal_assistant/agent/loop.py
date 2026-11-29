@@ -1,0 +1,232 @@
+"""The tool loop: one chat turn, from the staff member's message to the reply (D-028).
+
+A turn has two phases:
+1. **Tools.** The model is called with the tools of the role, and its tool calls are
+   validated and executed, up to `max_iterations` model calls. Phase 1 ends when the
+   model answers with text instead of tool calls.
+2. **Answer.** One more call, without tools, asks for the final answer as the strict
+   JSON of `citations.ANSWER_SCHEMA`; code then builds the citations (`finalize`).
+
+Two phases because a JSON schema imposed on a call with tools breaks tool calling on
+backends that enforce the schema by guided decoding (vLLM), and because D-022 tested
+the two kinds of call separately. When the model proposed a write in phase 1, there is
+no phase 2: the reply is the exact proposal, written by code (`proposal_text`).
+
+A turn stops, and says so, on:
+- `finish_reason == "length"` (an answer cut short is not an answer);
+- the deadline of the whole request, or the iteration cap;
+- a tool call written as text instead of a real call (D-022: Ministral on Ollama);
+- an invalid final answer, or a model endpoint that fails.
+
+None of these writes anything: the agent has no write path at all. Writes happen only
+in `agent/confirm.py`, on a later `confirm`.
+"""
+
+import logging
+import re
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Literal
+
+from municipal_assistant.agent.citations import (
+    Citation,
+    InvalidAnswer,
+    answer_response_format,
+    finalize,
+    parse_answer,
+)
+from municipal_assistant.agent.model import (
+    ChatModel,
+    Message,
+    ModelError,
+    ModelTurn,
+    assistant_message,
+    tool_message,
+)
+from municipal_assistant.agent.prompt import FINAL_INSTRUCTION, SYSTEM_PROMPT
+from municipal_assistant.agent.proposals import Proposal, proposal_text
+from municipal_assistant.agent.tools import STAFF_TOOLS, Toolbox, TurnState, tool_specs, tools_for
+
+logger = logging.getLogger(__name__)
+
+Outcome = Literal[
+    "answered",
+    "partial",
+    "cannot_verify",
+    "proposal",
+    "stopped:length",
+    "stopped:deadline",
+    "stopped:iterations",
+    "stopped:tool_call_as_text",
+    "stopped:invalid_answer",
+    "error:model_unavailable",
+]
+
+STOPPED = "I could not finish this request, so nothing was done and nothing was saved. "
+_STOPPED_REPLIES: dict[str, str] = {
+    "stopped:length": STOPPED + "My answer was cut short. Please ask again, more briefly.",
+    "stopped:deadline": STOPPED + "It took too long. Please try again.",
+    "stopped:iterations": STOPPED + "It needed too many steps. Please split the request.",
+    "stopped:tool_call_as_text": STOPPED + "Please try again.",
+    "stopped:invalid_answer": STOPPED + "Please try again.",
+    "error:model_unavailable": "The assistant is temporarily unavailable, so nothing was done "
+    "and nothing was saved. Please try again later.",
+}
+CASE_UNAVAILABLE_NOTE = (
+    "The case service is unavailable right now, so I could not check the case. "
+    "This does not mean the case is missing."
+)
+_UNAVAILABLE_WORDS = re.compile(r"unavailable|not available|could not (?:check|reach)", re.I)
+
+# A tool call the model wrote as text instead of calling the tool (D-022, Ministral on
+# Ollama: "propose_case[ARGS]{...}"). Plain prose that names a tool does not match.
+_TOOL_NAMES = "|".join(STAFF_TOOLS)
+_TEXT_TOOL_CALL = re.compile(
+    rf"\b(?:{_TOOL_NAMES})\s*(?:\[ARGS\]|\(|\{{)|<tool_call>|\[TOOL_CALLS\]"
+    rf'|"name"\s*:\s*"(?:{_TOOL_NAMES})"'
+)
+
+
+@dataclass(frozen=True)
+class AgentReply:
+    """The agent's answer to one message, before the API adds UI fields."""
+
+    reply: str
+    outcome: Outcome
+    citations: list[Citation] = field(default_factory=list)
+    proposal: Proposal | None = None
+    case_reference: str | None = None
+    iterations: int = 0
+    tools_called: list[str] = field(default_factory=list)
+    adjustments: list[str] = field(default_factory=list)
+
+    def contract_citations(self) -> list[dict[str, str | int]]:
+        return [citation.contract() for citation in self.citations]
+
+
+class Agent:
+    """Args:
+    model: The chat model (an adapter, or a fake in tests).
+    toolbox: Executes the tools.
+    max_iterations: Model calls allowed in the tools phase.
+    deadline_s: The whole turn, both phases; the acceptance runner waits 180 s and the
+        web page 120 s, so the server always answers first.
+    model_timeout_s: Longest single model call (never more than the time left).
+    """
+
+    def __init__(
+        self,
+        model: ChatModel,
+        toolbox: Toolbox,
+        *,
+        max_iterations: int = 6,
+        deadline_s: float = 100.0,
+        model_timeout_s: float = 60.0,
+        clock: Callable[[], float] = time.perf_counter,
+    ) -> None:
+        self._model = model
+        self._toolbox = toolbox
+        self._max_iterations = max_iterations
+        self._deadline_s = deadline_s
+        self._model_timeout_s = model_timeout_s
+        self._clock = clock
+
+    def run(self, message: str, history: list[Message], role: str | None) -> AgentReply:
+        """Answer one staff message. `history` holds earlier user and assistant texts."""
+        end = self._clock() + self._deadline_s
+        allowed = tools_for(role)
+        specs = tool_specs(allowed)
+        messages: list[Message] = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            *history,
+            {"role": "user", "content": message},
+        ]
+        state = TurnState()
+        iterations = 0
+
+        def stop(outcome: Outcome) -> AgentReply:
+            logger.warning("Turn stopped: %s after %d model calls", outcome, iterations)
+            return AgentReply(
+                _STOPPED_REPLIES[outcome],
+                outcome,
+                case_reference=state.case_reference,
+                iterations=iterations,
+                tools_called=state.calls,
+            )
+
+        # Phase 1: tools.
+        while True:
+            if iterations >= self._max_iterations:
+                return stop("stopped:iterations")
+            remaining = end - self._clock()
+            if remaining <= 0:
+                return stop("stopped:deadline")
+            try:
+                turn = self._model.complete(
+                    messages, tools=specs, timeout_s=min(self._model_timeout_s, remaining)
+                )
+            except ModelError as error:
+                logger.error("Model call failed: %s", error.kind)
+                return stop("error:model_unavailable")
+            iterations += 1
+            if turn.finish_reason == "length":
+                return stop("stopped:length")
+            if not turn.tool_calls:
+                if turn.content and _TEXT_TOOL_CALL.search(turn.content):
+                    return stop("stopped:tool_call_as_text")
+                break
+            messages.append(assistant_message(turn))
+            for call in turn.tool_calls:
+                messages.append(tool_message(call, self._toolbox.execute(call, state, allowed)))
+
+        if state.proposal is not None:
+            return AgentReply(
+                proposal_text(state.proposal),
+                "proposal",
+                proposal=state.proposal,
+                case_reference=state.case_reference,
+                iterations=iterations,
+                tools_called=state.calls,
+            )
+
+        # Phase 2: the final answer, as strict JSON.
+        remaining = end - self._clock()
+        if remaining <= 0:
+            return stop("stopped:deadline")
+        messages.append(assistant_message(ModelTurn(content=turn.content or "")))
+        messages.append({"role": "user", "content": FINAL_INSTRUCTION})
+        try:
+            final = self._model.complete(
+                messages,
+                response_format=answer_response_format(),
+                timeout_s=min(self._model_timeout_s, remaining),
+            )
+        except ModelError as error:
+            logger.error("Model call failed: %s", error.kind)
+            return stop("error:model_unavailable")
+        iterations += 1
+        if final.finish_reason == "length":
+            return stop("stopped:length")
+        try:
+            answer = parse_answer(final.content)
+        except InvalidAnswer as error:
+            logger.warning("Invalid final answer: %s", error)
+            return stop("stopped:invalid_answer")
+        result = finalize(answer, state.passages, used_case_data=state.used_case_data)
+        reply = result.reply
+        adjustments = list(result.adjustments)
+        if state.case_unavailable and not _UNAVAILABLE_WORDS.search(reply):
+            reply = f"{reply} {CASE_UNAVAILABLE_NOTE}"
+            adjustments.append("case service unavailable: said so")
+        if adjustments:
+            logger.info("Answer adjusted: %s", "; ".join(adjustments))
+        return AgentReply(
+            reply,
+            result.status,
+            result.citations,
+            case_reference=state.case_reference,
+            iterations=iterations,
+            tools_called=state.calls,
+            adjustments=adjustments,
+        )

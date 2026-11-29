@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 import httpx
 import pytest
+from agent_fakes import FakeCases
 from dummy_cases.app import create_app as create_dummy
 from dummy_cases.config import Settings as DummySettings
 from fastapi.testclient import TestClient
@@ -19,7 +20,6 @@ from municipal_assistant.agent.proposals import (
 )
 from municipal_assistant.cases.client import (
     CaseClient,
-    CaseNotFound,
     CaseRejected,
     CaseTokenRefused,
     CaseUnavailable,
@@ -33,96 +33,6 @@ NOTE = follow_up_proposal("LAT-4000", "Please give a target date for the repair.
 NEW_CASE = case_proposal(
     "Stairwell light out", "The light in the stairwell at 12 Harbour Row is out."
 )
-
-
-class FakeCases:
-    """An in-memory case service that can fail on command.
-
-    `fail[method]` raises before the method does anything. `lose_answer[method]`
-    stores the write, then raises WriteOutcomeUnknown, as when the answer is lost.
-    `drop[method]` raises WriteOutcomeUnknown without storing.
-    """
-
-    def __init__(self) -> None:
-        self.cases: dict[str, Case] = {
-            "LAT-4000": Case(
-                case_reference="LAT-4000",
-                title="Kitchen tap leaking",
-                status="repair_pending",
-                report="The kitchen tap leaks.",
-                observations=["Inspection visit: washer worn."],
-                appointment_date=None,
-                follow_ups=[
-                    FollowUp(
-                        follow_up_id=uuid.uuid4(),
-                        note="Older note.",
-                        created_at=datetime.now(UTC),
-                    )
-                ],
-            )
-        }
-        self.fail: dict[str, list[Exception]] = {}
-        self.lose_answer: set[str] = set()
-        self.drop: set[str] = set()
-        self.writes = 0
-        self.next_number = 4001
-
-    def _maybe_fail(self, method: str) -> None:
-        queue = self.fail.get(method)
-        if queue:
-            raise queue.pop(0)
-
-    def list_cases(self) -> list[CaseSummary]:
-        self._maybe_fail("list_cases")
-        return [CaseSummary.model_validate(c.model_dump()) for c in self.cases.values()]
-
-    def get_case(self, case_reference: str) -> Case:
-        self._maybe_fail("get_case")
-        if case_reference not in self.cases:
-            raise CaseNotFound("No case with this reference.")
-        return self.cases[case_reference]
-
-    def create_case(self, title: str, report: str) -> Case:
-        self._maybe_fail("create_case")
-        if "create_case" in self.drop:
-            raise WriteOutcomeUnknown("lost before storing")
-        reference = f"LAT-{self.next_number}"
-        self.next_number += 1
-        self.cases[reference] = Case(
-            case_reference=reference,
-            title=title,
-            status="reported",
-            report=report,
-            observations=[],
-            appointment_date=None,
-            follow_ups=[],
-        )
-        self.writes += 1
-        if "create_case" in self.lose_answer:
-            raise WriteOutcomeUnknown("stored, answer lost")
-        return self.cases[reference]
-
-    def add_follow_up(self, case_reference: str, note: str) -> FollowUp:
-        self._maybe_fail("add_follow_up")
-        if "add_follow_up" in self.drop:
-            raise WriteOutcomeUnknown("lost before storing")
-        follow_up = FollowUp(
-            follow_up_id=uuid.uuid4(),
-            note=note,
-            created_at=datetime.now(UTC),
-            case_reference=case_reference,
-        )
-        case = self.cases[case_reference]
-        self.cases[case_reference] = case.model_copy(
-            update={"follow_ups": [*case.follow_ups, follow_up]}
-        )
-        self.writes += 1
-        if "add_follow_up" in self.lose_answer:
-            raise WriteOutcomeUnknown("stored, answer lost")
-        return follow_up
-
-    def notes(self, case_reference: str = "LAT-4000") -> list[str]:
-        return [f.note for f in self.cases[case_reference].follow_ups]
 
 
 @pytest.fixture

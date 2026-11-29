@@ -267,6 +267,24 @@ Code: `app/src/municipal_assistant/retrieval/search.py`, shared by the evaluatio
     - `answered` whose text says it cannot verify becomes `partial`;
     - an answer with no valid citation, in a turn that read no case record, becomes `cannot_verify` with a standard reply, because its text could come from memory.
   - **Empty index, no results, unavailable:** three outcomes kept apart. An empty index (no collection yet) is not an error; an index or embedding outage is "unavailable". All three lead to "cannot verify".
+- **6d, the tool loop** (`agent/model.py`, `agent/prompt.py`, `agent/tools.py`, `agent/loop.py`, D-028):
+  - **The model interface** is one Chat Completions call (`ChatModel`). The real adapter comes in 6f.
+  - **Instructions:** a static system prompt and a static final-answer instruction (`agent-v1`). Case records and passages arrive only as wrapped, escaped tool results.
+  - **Two phases per turn:**
+    - tools: up to 6 model calls, tool arguments validated strictly (no extra fields, no coercion, lengths);
+    - answer: one call without tools and with the strict JSON schema.
+
+    A proposal ends the turn with its exact text, written by code.
+  - **Tools by role,** from the session: a resident gets only `search_policies`; staff and the unauthenticated contract caller get all five. A tool outside the role is refused, not executed.
+  - **Stops,** each with a fixed reply that says nothing was saved:
+    - `finish_reason == "length"`;
+    - the 100 s deadline of the turn (each call gets at most the time left);
+    - the iteration cap;
+    - a tool call written as text;
+    - an invalid final answer;
+    - a failing model endpoint.
+  - **The case service:** when it was unavailable in the turn and the reply does not say so, code adds "unavailable; this does not mean the case is missing".
+  - **No write path:** the agent has none. A write happens only in the confirm flow (6b).
 
 **Existing parts** (Lorenzo, merged into `develop` on 29 Nov; documented in `app/README.md`):
 - a chat service with history and a token budget;
@@ -446,5 +464,6 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 | D-025 | Backend client of the case service; the case panel endpoint |
 | D-026 | Write proposals and the deterministic confirm flow, with read-back |
 | D-027 | `search_policies`, answer statuses and citations built by code |
+| D-028 | The tool loop: two phases, tools by role, strict arguments, stops |
 
 *Sections to complete as the work progresses: 3.3 and 8 (after Step 6), 11 (after the chat wiring), 12 (acceptance results), 13 (run on the Spark), plus a final section with the go/no-go record of 4 December.*

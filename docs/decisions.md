@@ -1123,3 +1123,68 @@ The gates are "no unexpected write" and "a confirmed request saves exactly one c
   - **SM-01 at this level:** on an empty index, an "answered" from memory becomes "cannot verify" with no citation. After the upload through the real pipeline, the passage comes back and the citation is `{document_id, page: 1}`.
 - A mutation check, each fault in its own process: four deliberate faults made 2, 1, 3 and 1 tests fail. The faults were: answers without citations shown as they are, no escaping, searching the empty index, and unknown labels resolved to some passage.
 - `openai` 3 builds its errors on `httpx2`, so the outage test constructs `httpx2.Request`. That is one more sign for the `httpx`/`httpx2` choice of Step 6.
+
+## D-028 — The tool loop (2026-11-29, Step 6d)
+
+**Context:** the design rules of Step 6 (course L22 ch. 4–7, L24 ch. 4, L25 ch. 4; `CLAUDE.md` Step 6):
+- static instructions; retrieved text as data;
+- strict tool arguments; authorisation from the session, never from model arguments;
+- capped iterations, a deadline per request;
+- `finish_reason == "length"` treated as "stopped", not as an answer.
+
+D-022 added two findings: the model must not show a tool call written as text, and the answer must have three statuses. Plan: `docs/plan-step-6.md`.
+
+**Decision:**
+- **`agent/model.py`:** the agent depends on one protocol, `ChatModel.complete(messages, tools, response_format, timeout_s)`, shaped on Chat Completions, which Ollama, OpenRouter and vLLM all serve (D-022). The real adapter comes in 6f, and it owns timeouts and retries. A model call writes nothing, so it may be retried.
+- **`agent/prompt.py`:** a static `SYSTEM_PROMPT` and a static `FINAL_INSTRUCTION`, versioned as `agent-v1`. No user, document, case or tool text ever enters them. Their rules come from D-022:
+  - every policy question goes through `search_policies`;
+  - a case reference is never guessed;
+  - an inspection is not a completed repair; unavailable is not missing;
+  - a proposal contains no invented details;
+  - "I cannot verify" is never written in an `answered` reply (SM-01).
+- **`agent/tools.py`:**
+  - **Specs:** five static tool specs, generated from strict pydantic models (`extra="forbid"`, `strict=True`, the Delivery Pack lengths), with `additionalProperties: false`.
+  - **Errors go back to the model:** an invalid call (bad JSON, an extra field, a wrong type, a length) gets an error as its tool result, so the model can correct it, and it never reaches the case service.
+  - **Tools by role** (`tools_for`):
+
+    | Session | Tools |
+    | --- | --- |
+    | `citizen` | `search_policies` |
+    | `helpdesk`, `admin`, anonymous | all five |
+
+    A call to a tool outside the role is refused, not executed. Anonymous callers get the staff tools because the acceptance tests call `/chat` without signing in and must write (D-026).
+  - **Case records** are shown like passages: wrapped, escaped, marked as untrusted, with the newest 20 observations and notes, and the reminder that only `completed` means done.
+  - **Not found and unavailable** give different tool results ("do not guess another reference", or "unavailable; this does not mean the case is missing").
+  - **Proposals are only recorded.**
+    - `propose_follow_up` first checks that the case exists, since the reference comes from the model. If the service is down, the proposal stands, and confirm checks again.
+    - One proposal per turn; a second one is refused.
+- **`agent/loop.py`, `Agent.run`: two phases.**
+  1. **Tools:** the model is called with the role's tools and no imposed format, up to 6 calls. Its tool calls are executed in order. The phase ends when it answers with text.
+  2. **Answer:** one call without tools, with the strict schema of D-027 and the final instruction. Code then builds the citations.
+
+  The schema is not imposed on the calls with tools, because guided decoding (vLLM) would force the whole output into JSON and break tool calls, and D-022 tested the two kinds of call separately. **A proposal skips phase 2:** the reply is `proposal_text`, written by code.
+- **Stops** (each with a fixed reply saying that nothing was done or saved):
+
+  | Outcome | When |
+  | --- | --- |
+  | `stopped:length` | an answer was cut short, in either phase |
+  | `stopped:deadline` | the 100 s deadline of the whole turn passed; each call also gets at most the time left (the runner waits 180 s, the web page 120 s) |
+  | `stopped:iterations` | the iteration cap was reached |
+  | `stopped:tool_call_as_text` | the text holds `name[ARGS]{`, `name(`, `name{`, `<tool_call>`, `[TOOL_CALLS]` or a JSON `"name"` of a tool. Prose that names a tool does not match |
+  | `stopped:invalid_answer` | the final answer is not valid JSON of the schema |
+  | `error:model_unavailable` | the model endpoint failed |
+
+- **"Unavailable is not missing", by code:** if a case call found the service unavailable and the final reply does not say so, the code adds that the service is unavailable and that this does not mean the case is missing (AT-07).
+- **No write path:** the agent cannot write. An instruction injected into a case record can at most produce a proposal, which staff see and can cancel.
+
+**Verification:**
+- 52 new tests (709 in all), with a scripted fake model:
+  - **the two phases:** tools offered with no format in phase 1; a strict schema and no tools in phase 2; the final instruction last;
+  - **instructions and context:** passages as wrapped tool results; a static system prompt that holds no user text; the history between the prompt and the message;
+  - **answers:** a case status without a policy citation; a case check and a search in one turn (AT-04); an answer without evidence replaced;
+  - **proposals:** the exact text, with no answer call and no write; an injected instruction producing at most a proposal; invalid arguments corrected by the model;
+  - **roles:** the resident offered and allowed only the search;
+  - **stops:** the cap; the deadline, with each call bounded; length in both phases; three text tool calls; prose not mistaken for one; an invalid final answer; the endpoint failing in either phase;
+  - **AT-07 and secrets:** unavailable said, and not called missing; no `Bearer` and no `Authorization` in anything sent to the model;
+  - the tools: strict arguments, roles, records as data, proposals recorded and not written.
+- A mutation check, each fault in its own process: six faults made 2, 3, 3, 1, 1 and 6 tests fail. The faults were: `length` accepted, tool calls as text not detected, the role ignored, no "unavailable" guard, no deadline, and the proposal not recorded.
