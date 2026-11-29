@@ -69,6 +69,7 @@ Tests: 429 passing (`uv run pytest`); frontend 48/48 (`node --test frontend/test
 - **New on 29 Nov:**
   - `docs/release-criteria.md` v1, written before evaluating the chat: hard H1–H10, soft S1–S5, fail-closed rules, decision record, and what can be checked now;
   - chat-model proposal D-022, `Qwen/Qwen3.6-35B-A3B`;
+  - **next FD task:** AI-notice acknowledgement in the web UI (AI Act Art. 50, GDPR), planned in `docs/plan-ai-notice.md`, not started;
   - course lectures 22–26 and RAI 1–4 mapped to the project (CLAUDE.md, section 7).
 - **Decisions needed:**
   - the Step 6 split (Sun);
