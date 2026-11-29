@@ -33,7 +33,27 @@ Tests: 455 passing (`uv run pytest`); frontend 68/68 (`node --test frontend/test
 | `step-5-dummy-cases` | `review/step-5-dummy-cases` | + Step 5 |
 | `step-8-acceptance` | `review/step-8-acceptance` | + Step 8 |
 | `step-9-docker` | `review/step-9-docker` | + Step 9: **everything, read this one** |
-| `ai-notice` | (not pushed) | + AI notice and acknowledgement (D-023) and `CLAUDE.md` untracked: local commit `de120e2` on top of `step-9-docker`. To bring onto `feat/ai-notice` from `develop` after Lorenzo's merge of Steps 5, 8 and 9 (planned for the evening of 29 Nov) |
+| `ai-notice` | (not pushed) | + AI notice and acknowledgement (D-023) and `CLAUDE.md` untracked (`de120e2`), docs and model comparison (`fe9b17b`), on top of `step-9-docker`. Superseded by `feat/ai-notice` |
+| **`feat/ai-notice`** | (not pushed) | **Work here.** Built from `develop` `782f468`, which holds Steps 0–9 and Lorenzo's chat core, plus our three commits cherry-picked without conflicts: `7ca3206` (plan), `a996d40` (D-023), `33e13f1` (docs, D-022). No upstream is set, so a plain `git push` cannot reach `develop` |
+
+**Integration check of `feat/ai-notice` (29 Nov, evening):**
+- Our tests: 455 passed. Frontend: 68/68.
+- Lorenzo's tests live in `app/tests/`. The root `uv run pytest` does not collect them (`testpaths = ["tests"]`). They need `app/pytest.ini` and the `dev` group of `app/pyproject.toml`: `cd app; uv run pytest` gives 82 passed, 7 deselected. Running them that way installs his dev group into the shared `.venv`; `uv sync` at the root removes it again.
+- **Two ruff conventions:**
+  - the root `pyproject.toml` (ours): line length 100, E501 ignored, rules E, W, F, I, B, UP, S and PLE;
+  - `app/ruff.toml` (his): line length 88, E501 enforced, rules E, F, I, B and UP. It applies to all of `app/`, our code included: 530 findings in our files, mostly line length. It also drops the S (bandit) and PLE (hidden-character) checks for the backend.
+
+  With the root config, our files are clean, while 16 of his files would be reformatted (plus `S101` in `app/tests` and `S603`/`S607` in `evaluation/provenance.py`). **One convention must be agreed.**
+- **ty: 12 diagnostics.**
+  - 4 come from his `evaluation/phoenix_*.py` and `scorers.py`, which import `phoenix.client`, a package of his `dev` group, not of the app;
+  - 8 are in our tests. Starlette 1.10 bases `TestClient` on `httpx2` when it is installed, and `openai` 3.60 (his upgrade from 2.54) installs `httpx2`, while our code declares `httpx.Client`. At runtime everything passes. The old environment (`openai` 2.54) was clean.
+- **For Lorenzo:**
+  - `app/tests/unit/test_config.py:80` asserts that `CLAUDE.md` exists at the root, so it fails on a clean clone now that the file is untracked;
+  - `config.py` still has two module docstrings glued together;
+  - `chat/service.py:66` cites `CLAUDE.md`;
+  - `app/uv.lock` is a second lock file in a uv workspace, where only the root `uv.lock` is used;
+  - the paid-test marker is `integration` in his tests and `live` in ours.
+- **References to `CLAUDE.md`** in our code, comments and docs now point to `docs/technical-documentation.md` (same section numbers). Not yet committed. Journals, decisions, plans and the versioned golden set are left as they were.
 
 ## Schedule check (28 Nov evening)
 
