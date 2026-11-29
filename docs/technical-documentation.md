@@ -168,7 +168,7 @@ An average score never overrides a failed gate.
 | 3b | LLM guardrail, quarantine review | P1, deferred |
 | 4 | PostgreSQL: users, roles, audit log; sign-in | built (D-017, D-018) |
 | 5 | Dummy case service | built (D-019) |
-| 6 | Chat agent and `POST /chat` | **not built**; Lorenzo's chat core exists (section 8) |
+| 6 | Chat agent and `POST /chat` | **in progress** (`docs/plan-step-6.md`): 6a, the case client and the case panel, is built (section 9.1); Lorenzo's chat core exists (section 8) |
 | 7 | Web UI | built against a mock; AI notice built on the real backend (D-023); chat wiring waits for Step 6 |
 | 8 | Acceptance runner and smoke check | runner built (D-020); cases pass once Step 6 exists |
 | 9 | arm64 images and release runbook | built up to the run on the Spark (D-021) |
@@ -286,6 +286,39 @@ Code: `dummy_cases/`, a separate workspace member with its own Dockerfile (D-019
   - `POST /_test/outage` with `unavailable` (503), `slow` (the write is stored, then the reply is late, to reproduce a timed-out write) or `none`.
 - **Image:** arm64, 236 MB, non-root, with a health check.
 
+### 9.1 The backend's client (Step 6a, D-025)
+
+Code: `app/src/municipal_assistant/cases/` (`models.py`, `client.py`). Settings: `CASE_SERVICE_URL`, `CASE_SERVICE_TOKEN`, and `CASE_SERVICE_TIMEOUT_S` (10 s).
+
+- **The token** is sent only in the `Authorization` header. Redirects are not followed, so the token cannot be carried to another host. The token is a `SecretStr` setting, so the log redaction of D-024 covers it.
+- **Errors by kind**, so that the assistant says the right thing:
+
+  | Kind | Raised for |
+  | --- | --- |
+  | `unavailable` | 503, timeouts, connection errors, and 5xx on reads |
+  | `not_found` | 404 |
+  | `rejected` | 422 |
+  | `token_refused` | 401 and 403 |
+  | `unexpected` | another status, or a body that breaks the contract |
+  | `write_outcome_unknown` | see the write rules below |
+
+- **Reads** are retried once, after 0.5 s, when the service is unavailable.
+- **Writes** are never retried.
+  - A write that fails before the request leaves (connection refused, no free connection) wrote nothing, so it is `unavailable`.
+  - A write whose answer was lost is `write_outcome_unknown`, and the records must be read back before anything is reported (§2.3, rule 4). That covers a timeout while waiting, a dropped connection, a 5xx other than 503, and a 201 whose body cannot be read.
+- **Records:** unknown fields of the hosted service are ignored, and a status outside the three documented ones is `unexpected`. `observations` is documented only as a list, so text and JSON items are both accepted.
+- **References** are discovered through `GET /cases` and percent-encoded in the path, so a reference cannot change the URL. Empty, over-long or non-printable references are never sent.
+- **Lengths** (title 1–120, report 1–2000, note 1–1000, after trimming) are checked before sending.
+- **Not part of `/health`:** the case service is external, and its outage is a state that the chat reports (AT-07).
+- **Case panel:** `GET /api/cases/{ref}`, for helpdesk and admin. Every lookup is audited as `case_view`. The answers:
+
+  | Answer | When |
+  | --- | --- |
+  | 404 | unknown reference |
+  | 503 | the service is unavailable or not configured, and the reply says "this does not mean the case is missing" |
+  | 502 | the service refused the token, or gave an unexpected answer |
+  | 422 | the reference is over-long |
+
 ## 10. Data stores
 
 ### 10.1 Qdrant
@@ -392,5 +425,6 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 | D-022 | Chat model for the release (proposal) |
 | D-023 | AI notice and acknowledgement in the web UI |
 | D-024 | Time limit on processing one upload; redaction of secrets in every log record |
+| D-025 | Backend client of the case service; the case panel endpoint |
 
 *Sections to complete as the work progresses: 3.3 and 8 (after Step 6), 11 (after the chat wiring), 12 (acceptance results), 13 (run on the Spark), plus a final section with the go/no-go record of 4 December.*

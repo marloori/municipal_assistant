@@ -15,14 +15,14 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
 | 3b Guardrail and admin quarantine review | P1; deferred (see the schedule check) |
 | 4 PostgreSQL: users, roles, audit log, login, admin endpoints | done: store (D-017) and UI API with sessions, roles, admin and audit (D-018) |
 | 5 Dummy case service | done: `dummy_cases/`, contract tests, arm64 image (D-019) |
-| 6 Chat agent and `POST /chat` | **not built.** Lorenzo has the chat core on `feat/multi-turn-chat`; split to agree. **Critical path.** |
+| 6 Chat agent and `POST /chat` | **in progress** on `feat/step-6-chat` (`docs/plan-step-6.md`). Lorenzo asked on 29 Nov that the FastAPI–chat integration be done on our side; his `ChatService` is reused. **6a done:** the case client and the case panel (D-025). Next: 6b, the proposals and the confirm flow. **Critical path.** |
 | 7 Frontend | UI done against a mock; **AI notice and acknowledgement done** (29 Nov, D-023), on the real backend too; login and documents can be wired now, the chat after Step 6 |
 | 8 Acceptance runner | runner done (D-020): 8 cases + smoke check; NO-GO until `/chat` exists |
 | 9 Docker arm64 and runbook | app image, compose service, runbook and rehearsal done (D-021); Spark run pending |
 | 9b Streamlit back-office | P1; deferred |
 | 10 Presentation and go/no-go | not started (Thu 3 Dec); `docs/rag-for-dummies.md` is the base |
 
-Tests: 494 passing on `feat/ai-notice-and-hardening` (`uv run pytest`); Lorenzo's 82 from `app/` (`cd app; uv run pytest`); frontend 68/68 (`node --test frontend/tests/`); browser check of the notice 22/22 on the mock, 19/19 on the real backend.
+Tests: 554 passing on `feat/step-6-chat` and 495 on `feat/ai-notice-and-hardening` (`uv run pytest`); Lorenzo's 82 from `app/` (`cd app; uv run pytest`); frontend 68/68 (`node --test frontend/tests/`); browser check of the notice 22/22 on the mock, 19/19 on the real backend.
 
 **Branches** (local, each built on the previous one, all pushed to Lorenzo's repository as `review/...`):
 
@@ -34,7 +34,8 @@ Tests: 494 passing on `feat/ai-notice-and-hardening` (`uv run pytest`); Lorenzo'
 | `step-8-acceptance` | `review/step-8-acceptance` | + Step 8 |
 | `step-9-docker` | `review/step-9-docker` | + Step 9: **everything, read this one** |
 | `ai-notice` | (not pushed) | Old base, built on `step-9-docker` before the integration. Superseded by the branch below; kept only as a record |
-| **`feat/ai-notice-and-hardening`** | (not pushed) | **Work here; one pull request into `develop`.** Built from `develop` `782f468` (Steps 0–9 and Lorenzo's chat core). No upstream is set, so a plain `git push` cannot reach `develop`. Its commits are listed below |
+| `feat/ai-notice-and-hardening` | `feat/ai-notice-and-hardening` (pushed 29 Nov; the PR into `develop` is opened by hand, description in `output/pr/`) | One pull request into `develop`. Built from `develop` `782f468` (Steps 0–9 and Lorenzo's chat core). Its upstream is its own remote branch, never `develop`. Its commits are listed below; `e30b2c7` (compose passes `INGEST_MAX_S`) is local, not pushed yet |
+| **`feat/step-6-chat`** | (not pushed) | **Work here.** Step 6, built on `feat/ai-notice-and-hardening`; no upstream |
 
 The six commits of `feat/ai-notice-and-hardening`, oldest first:
 

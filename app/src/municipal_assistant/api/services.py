@@ -11,6 +11,7 @@ from typing import Protocol
 from psycopg_pool import ConnectionPool
 from qdrant_client import QdrantClient
 
+from municipal_assistant.cases.client import CaseClient
 from municipal_assistant.config import Settings
 from municipal_assistant.db.audit import AuditLog, AuditStore
 from municipal_assistant.db.connection import PoolCheck, create_pool
@@ -52,6 +53,9 @@ class Services:
     notices: NoticeStore | None = None
     database: Checkable | None = None
     pool: ConnectionPool | None = None
+    # The external case service (Step 6). None: not configured; case endpoints answer 503.
+    # Not part of readiness: its outage is a state the chat reports ("unavailable"), D-025.
+    cases: CaseClient | None = None
     # Models and settings in effect, written into audit records.
     model_config: dict = field(default_factory=dict)
 
@@ -79,6 +83,8 @@ class Services:
     def close(self) -> None:
         if self.pool is not None:
             self.pool.close()
+        if self.cases is not None:
+            self.cases.close()
 
     def pdf_path(self, document_id: str) -> Path:
         """Where the original PDF is kept; the id is validated by the caller, never a client name."""
@@ -111,6 +117,14 @@ def build_services(settings: Settings) -> Services:
     )
     # wait=False: the app starts even if PostgreSQL is not up yet; /health reports it.
     pool = create_pool(settings, wait=False)
+    token = settings.case_service_token.get_secret_value()
+    cases = None
+    if token:
+        cases = CaseClient(
+            settings.case_service_url, token, timeout_s=settings.case_service_timeout_s
+        )
+    else:
+        logger.warning("CASE_SERVICE_TOKEN is not set: case lookups and writes are unavailable.")
     return Services(
         ocr=RapidOcrEngine(settings.ocr_model_dir),
         embedder=embedder,
@@ -124,6 +138,7 @@ def build_services(settings: Settings) -> Services:
         notices=NoticeRepository(pool),
         database=PoolCheck(pool),
         pool=pool,
+        cases=cases,
         model_config=model_config(settings),
     )
 

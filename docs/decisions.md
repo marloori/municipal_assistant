@@ -968,3 +968,61 @@ Development note: on this PC, Python's default certificate bundle (certifi) does
 - Lorenzo's tests: 82 passed. Frontend: 68/68.
 - The real server, with a request carrying fake secrets: uvicorn's access log shows `GET /health?api_key=[REDACTED]&password=[REDACTED]`. None of the three values reached the log, and there was no logging error.
 - ruff (root config) is clean on every changed file; ty reports no finding in the changed modules. The new endpoint test adds one finding of the known `httpx2` kind (`client.app.state`), like the existing tests.
+
+## D-025 — Backend client of the case service and the case panel (2026-11-29, Step 6a)
+
+**Context:** Step 6 needs the case service for `get_case`, `list_cases` and the two confirmed writes, and the web UI needs a case panel (`docs/ui-api.md`). Requirements: technical documentation §2.2 (contract, errors, "unavailable is not missing"), §2.3 rule 4 (never retry a timed-out write; read back first) and §5 (the token never reaches prompts, the browser or logs). Plan: `docs/plan-step-6.md`.
+
+**Decision:**
+- **New package `cases/`** (`models.py`, `client.py`), outside Lorenzo's `chat/` and `llm/`, which stay untouched.
+- **`CaseClient`:** synchronous `httpx`, one instance shared by the app.
+  - The Bearer token goes only in the `Authorization` header.
+  - Redirects are not followed, because a redirect could carry the token to another host.
+  - Timeouts: 3 s to connect, `CASE_SERVICE_TIMEOUT_S` (10 s) per answer.
+- **Errors by kind** (`kind` is stable, for replies, audit and tests):
+
+  | Kind | Raised for |
+  | --- | --- |
+  | `unavailable` | 503, timeouts, connection errors, and 5xx on reads |
+  | `not_found` | 404 |
+  | `rejected` | 422 |
+  | `token_refused` | 401 and 403 |
+  | `unexpected` | another status, or a body that breaks the contract |
+  | `write_outcome_unknown` | a write whose answer was lost (below) |
+
+- **Retries:** a read is retried once, after 0.5 s, only when the service is unavailable. A write is never retried.
+- **"Unavailable" or "outcome unknown" for a write:**
+  - **unavailable** when it failed before leaving: connection refused, connect timeout, no free connection. It also covers a 503, which by the contract means the case data are unavailable;
+  - **outcome unknown** when the request may have reached the service: a timeout while waiting, a dropped connection, a 5xx other than 503, or a 201 whose body cannot be read or breaks the contract. The confirm flow (6b) then reads the records back.
+- **Records:**
+  - unknown fields of the hosted service are ignored;
+  - a status outside `reported`, `repair_pending` and `completed` is `unexpected`, never guessed;
+  - `observations` is documented only as a list, so text and JSON items are both kept, and rendered as text by `observation_text`;
+  - inside a case, a follow-up may lack `case_reference`.
+- **References** are percent-encoded in the path. An empty, over-long (more than 64 characters) or non-printable reference is never sent.
+- **Write lengths** are checked after trimming, before sending: title 1–120, report 1–2000, note 1–1000.
+- **Not part of `/health`:** the case service is external, and its outage is a state that the chat reports (AT-07). The app stays up and says so.
+- **The case panel, `GET /api/cases/{ref}`** (`api/cases.py`), for helpdesk and admin, and gated by the notice like every UI endpoint:
+
+  | Answer | When |
+  | --- | --- |
+  | 200 | the case, in the case service's shape |
+  | 404 | unknown reference |
+  | 503 | unavailable or not configured, and the message says "this does not mean the case is missing" |
+  | 502 | the token was refused, or the answer broke the contract |
+  | 422 | a reference over 64 characters |
+
+  Every lookup is audited (`case_view`), because a case is personal data.
+- **Settings:** `CASE_SERVICE_URL`, `CASE_SERVICE_TOKEN` (`SecretStr`, so it is redacted in logs by D-024) and `CASE_SERVICE_TIMEOUT_S`. All three are passed to the app container by compose. Without a token, `build_services` logs a warning, and the case features answer 503.
+
+**Verification:**
+- 45 client tests:
+  - the token only in the header;
+  - every status mapped to its kind;
+  - reads retried once, recovering on the retry;
+  - writes never retried: not sent means unavailable, a lost answer means unknown, and an unusable 201 means unknown;
+  - lengths checked before sending, and percent-encoded references;
+  - contract tests against the real dummy app: reads, writes, an outage that writes nothing, a wrong token, an unknown reference.
+- 14 tests for the case panel: roles, the error mapping with its audit outcome, no token in any answer, not configured, an over-long reference, `/health` independent of the case service.
+- A mutation check: treating every failed write as "not sent" makes 3 tests fail, and removing the read retry makes 2 fail.
+- 554 tests in all; ruff (root config) clean on the new files; no ty finding in the new modules.

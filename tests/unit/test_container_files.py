@@ -73,7 +73,13 @@ def app_service_environment() -> set[str]:
 def test_release_settings_reach_the_app_container() -> None:
     """compose lists the app's variables one by one, so a new setting must be added there too."""
     names = app_service_environment()
-    expected = {"CASE_SERVICE_URL", "CASE_SERVICE_TOKEN", "SESSION_SECRET", "INGEST_MAX_S"}
+    expected = {
+        "CASE_SERVICE_URL",
+        "CASE_SERVICE_TOKEN",
+        "CASE_SERVICE_TIMEOUT_S",
+        "SESSION_SECRET",
+        "INGEST_MAX_S",
+    }
     assert expected <= names, f"missing in compose.yaml: {sorted(expected - names)}"
     seed = {name for name in names if name.startswith("SEED_")}
     assert not seed, "seed passwords must never reach the app container"

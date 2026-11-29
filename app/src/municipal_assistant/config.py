@@ -168,6 +168,12 @@ class Settings(BaseSettings):
     # and the acceptance client waits 600 s, so the server always answers first.
     ingest_max_s: float = Field(default=180.0, gt=0)
 
+    # Case service (Step 6, D-025): our dummy in development, the hosted one on release day.
+    # The token stays in the backend: never in prompts, the browser, logs or the image.
+    case_service_url: str = "http://127.0.0.1:8001"
+    case_service_token: SecretStr = SecretStr("")
+    case_service_timeout_s: float = Field(default=10.0, gt=0)
+
     # Web frontend served by the API (same origin, no CORS).
     frontend_dir: Path = Path("frontend/src")
 

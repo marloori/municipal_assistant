@@ -38,7 +38,7 @@ This document is the contract between [frontend/src/js/api.js](../frontend/src/j
 | `POST /documents` *(contract)* | anyone | multipart `file` | 201 `{document_id, status: "ready"}` |
 | `GET /api/documents` | signed in | — | 200 `[{document_id, title, pages, ingested_at, uploaded_by}]` |
 | `GET /api/documents/{document_id}/pdf` | helpdesk, admin | — | 200 `application/pdf`. The page opens it at `#page=N`. |
-| `GET /api/cases/{case_reference}` | helpdesk, admin | — | 200: the full case, in the case-service shape. 404 unknown case. 503 case service unavailable. 502 when the case service rejects the backend's token; the page never sees the token. |
+| `GET /api/cases/{case_reference}` | helpdesk, admin | — | 200: the full case, in the case-service shape. 404 unknown case. 503 case service unavailable or not configured; the message says that this does not mean the case is missing. 502 when the case service rejects the backend's token or answers outside the contract; the page never sees the token. 422 for a reference over 64 characters. Every lookup is audited (`case_view`). Built in Step 6a (D-025). |
 | `POST /api/letters/explain` *(P1)* | citizen | multipart `file` | 200 `{reply, citations}`. The file is processed in memory and never stored. |
 | `GET /api/admin/users` | admin | — | 200 `[{username, role, active, created_at}]`. Never returns password hashes. |
 | `POST /api/admin/users` | admin | `{username, password, role}` | 201: the created user. 409 if it already exists. 422 if invalid: the username must be 3–64 characters from `[A-Za-z0-9._-]`, the password at least 8 characters. |
