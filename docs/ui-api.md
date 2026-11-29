@@ -2,7 +2,7 @@
 
 The Delivery Pack fixes three endpoints: `GET /health`, `POST /documents` and `POST /chat` ([technical documentation](technical-documentation.md) §2.1). The web interface needs a few more.
 
-This document is the contract between [frontend/src/js/api.js](../frontend/src/js/api.js) and the FastAPI backend. Until the backend exists, the in-browser mock in [frontend/src/js/mock.js](../frontend/src/js/mock.js) implements it.
+This document is the contract between [frontend/src/js/api.js](../frontend/src/js/api.js) and the FastAPI backend, which implements it. The in-browser mock in [frontend/src/js/mock.js](../frontend/src/js/mock.js) implements it too, for UI work without a backend (`?mock=1`, D-033).
 
 ## Conventions
 

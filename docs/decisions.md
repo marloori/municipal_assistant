@@ -1386,3 +1386,85 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 - **`urgency_level` could help,** for example to flag an urgent repair to staff. It would need a UI place and a rule for what staff do with it.
 
 **Proposal (to agree):** adopt B only together with a consumer of the fields. Until then keep A, which is cheaper and fully measured. If B is adopted, the fields stay internal: never in the contract, logs or traces, and `person_name` only if a stated use needs it.
+
+## D-033 — Step 7b: the UI on the real backend; three faults found and fixed (2026-11-29, Step 7b)
+
+**Context:**
+- The UI was built against an in-browser mock (D-005). With `POST /chat` in place (D-029 to D-031), Step 7b switches it to the real backend and checks the core scenario in a real browser, with the real model. Step 7 is done when the repair scenario works end to end in the browser, no secret reaches it, and model output is rendered as text.
+- Everything below ran on the development PC: Qwen3.6-35B-A3B Q4_K_M on Ollama, reasoning off, temperature 0.2, `CONTEXT_WINDOW=8192`.
+
+**What changed in the UI:**
+- `DEFAULT_USE_MOCK = false` in `frontend/src/js/config.js`. The mock stays for UI work without a backend: `?mock=1` on any page (kept from page to page), with the "Mock backend" badge.
+- **A browser check of the chat,** `frontend/tests/browser/chat-flow.browser.mjs`. Headless Edge, driven over the DevTools protocol, against the app, the dummy, the indexed corpus and the real model. Its 17 checks follow the core scenario:
+  - sign-in on the real backend, on the default page (no `?mock=0`), with no mock badge;
+  - a policy answer that names the Directorate, with a citation chip; the Sources panel links the cited page, and "Open page" serves the original PDF;
+  - the case list gives a reference (never hardcoded);
+  - a note shown word for word in the card, confirmed with the button, reported with its id in a success notice, then shown in the Case panel; the card disappears;
+  - a new case proposed, then cancelled ("Nothing was saved");
+  - after "New chat", `confirm` finds nothing pending;
+  - an AI label on every answer, no `Bearer` in the page, no JavaScript error.
+
+  The acceptance runner verifies the writes themselves in the case service; this check covers what the page shows.
+
+**Fault 1: a password in a URL.**
+- Seen in the app's access log: `GET /login.html?username=…&password=[REDACTED]`. The log redaction (D-024) hid the value, but a URL also reaches the browser history and any proxy's log.
+- **Cause:** the forms had no `method`. A submit made before the page's module script had bound its handler went out natively, as a GET with the fields in the query string. Here the browser check did it; a fast user on a slow connection could do the same.
+- **Fix:**
+  - `method="post"` on all 7 forms (`login.html`, `notice.html`, `app.html`). A native submit now sends a body to a static page, the server refuses it (405), and nothing lands in a URL;
+  - `frontend/tests/forms.test.js` checks every form;
+  - the browser check now waits for the page to load before it signs in.
+
+**Fault 2: the model copied the form of turns answered by code.**
+- **What failed:** the new-case step (15/17). With the earlier turns in the history, the model wrote a new-case "proposal" as text, in the form of the proposal replies that code writes, instead of calling `propose_case`.
+- **Effect:** nothing was stored behind that text, so no card appeared, and a `confirm` would have found nothing. **Write safety held** (only a stored proposal executes), but the flow broke.
+- **First attempt:** neutral notes ("a proposal was shown…") replaced those replies in the history. The model imitated the notes as well.
+- **Fix: turns answered by code stay out of the history** (`api/chat.py`): a proposal, a confirm, a cancel. The model sees only the turns it answered itself. Checked 3/3 through the real model, with a spy on the messages it received.
+- **A guard in the loop** (`agent/loop.py`) for text that looks like a proposal or a save ("check it before saving", "reply confirm to save", "saved: note", "saved: new case") when no proposal is stored:
+  - the first time, the model gets one nudge asking for the tool;
+  - the second time, the turn stops as `stopped:action_as_text` and says that nothing was saved.
+
+**Fault 3: an incomplete answer on AT-04, found by rerunning the acceptance suite.**
+- **What failed:** after the history change, the full acceptance run was **NO-GO**. AT-04 failed the citation gate.
+- **Causes ruled out:**
+  - the history change: AT-04's first step is the first message of a new chat;
+  - the budget of D-031: every search kept 10 passages and left none out.
+- **Measured in process** (`output/model-probe/probe_at04.py`, git-ignored):
+  - the model writes the same query every time;
+  - the page the test needs is always the second result: Housing repairs p. 2, "You'll receive details of your appointment within five working days";
+  - with prompt v2, the model cited it in 3 runs out of 10. In the others it reported only the Written Statement of Services ("urgent repairs: 5 working days") and left out the inspection.
+
+  So the three passes in D-030 were partly luck.
+- **Prompt `agent-v3`,** with two rules. Both are static: no user or document text.
+  - **System rule 8:** when talking about a case, say what its record shows: the status, any inspection or visit, and whether an appointment is booked. Staff must know what is still unknown.
+  - **Final instruction:** answer every part of the staff member's **last** message. When several of the search_policies results **above** bear on it, use each of them, not only the first. Cite every result that supports the reply.
+- **The scope of the words mattered.** A first v3 without "last" and "above" made the model answer the previous question again: after a policy answer, "list the cases" came back as that policy answer. The browser check saw it, and the probe measured it.
+- **Measured, one variable at a time** (real model, in process):
+
+| Prompt | "List the cases" after a policy answer | AT-04, step 1 |
+| --- | --- | --- |
+| v2 (D-030) | 9/10 | 3/10 |
+| v3, not scoped | 3/10 | 27/30 |
+| v3a: rule 8 and "cite every result" only | 7/10 | 9/10 |
+| **v3b, scoped: adopted as `agent-v3`** | **20/20** | **18/20** |
+| v3b at temperature 0 | not run | 0/10 |
+
+- **Temperature stays at 0.2.** Greedy decoding gave the same reply every time, but that reply cited the Complaints procedure ("a Stage 1 decision within five working days") instead of the repairs page. Reproducible is not the same as correct.
+- **A fixed last line for turns without passages.**
+  - **Why:** phase 2 always ended with "The search_policies results above are the passages you may cite". In a turn that had received none, the model looked for them in the history.
+  - **Now:** code chooses between two fixed texts: that line, or "No search_policies results were received for this message, so cited_ids must be []" (`FINAL_INSTRUCTION_NO_PASSAGES`). The budget counts the longer one.
+  - **Measured:** 20/20 with the line and 20/20 without it. It is insurance against the case the browser check saw, not a measured gain.
+
+**Results with the final code:**
+- **Acceptance:** **GO 3/3** (8/8 cases and all three gates, each time).
+- **Smoke check SM-01:** **GO** on an empty index. It ran on a second instance with `EMBEDDING_MODEL=bge-m3:latest`; that collection was deleted afterwards.
+- **Browser checks:** the chat 17/17, three times; the notice on the mock 22/22.
+- **Tests:** 771 Python (4 new) and 69 frontend (1 new).
+
+**Consequences and limits:**
+- **The model does not see earlier proposals or saves.** A follow-up such as "add another note to that case" needs the reference again, or a lookup. The Case panel keeps the reference in view, and the help-desk guide says so.
+- **The guard's phrases are our own reply texts.** A paraphrase would get past it, but text never writes anything: at worst no card appears and staff ask again. The guide says: no card, nothing to confirm.
+- **AT-04 is still the fragile case:** on this model, about 1 run in 10 cites only one page. The hosted tests on 4 December run on another model build (vLLM on the Spark). Our acceptance run is repeated there, and its replies are read before the go/no-go (runbook).
+- **The lesson,** as in D-030:
+  - a model copies the form of what it sees, so text written by code for people does not belong in its context;
+  - scope every rule to the turn it is about;
+  - a single green run proves little.

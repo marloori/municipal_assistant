@@ -168,9 +168,9 @@ An average score never overrides a failed gate.
 | 3b | LLM guardrail, quarantine review | P1, deferred |
 | 4 | PostgreSQL: users, roles, audit log; sign-in | built (D-017, D-018) |
 | 5 | Dummy case service | built (D-019) |
-| 6 | Chat agent and `POST /chat` | **in progress** (`docs/plan-step-6.md`): 6a, the case client and the case panel, is built (section 9.1); Lorenzo's chat core exists (section 8) |
-| 7 | Web UI | built against a mock; AI notice built on the real backend (D-023); chat wiring waits for Step 6 |
-| 8 | Acceptance runner and smoke check | runner built (D-020); cases pass once Step 6 exists |
+| 6 | Chat agent and `POST /chat` | built, 6a–6f (D-025 to D-031, D-033); open with Lorenzo: his `ChatService` and the answer format (D-032) |
+| 7 | Web UI | on the real backend (Step 7b, D-033); AI notice (D-023); resident features P1 |
+| 8 | Acceptance runner and smoke check | built (D-020); GO 3/3 and smoke check GO on the development PC (D-033) |
 | 9 | arm64 images and release runbook | built up to the run on the Spark (D-021) |
 | 9b | Streamlit back-office | P1, deferred |
 | 10 | Presentation and go/no-go | criteria written (`release-criteria.md` v1) |
@@ -269,7 +269,7 @@ Code: `app/src/municipal_assistant/retrieval/search.py`, shared by the evaluatio
   - **Empty index, no results, unavailable:** three outcomes kept apart. An empty index (no collection yet) is not an error; an index or embedding outage is "unavailable". All three lead to "cannot verify".
 - **6d, the tool loop** (`agent/model.py`, `agent/prompt.py`, `agent/tools.py`, `agent/loop.py`, D-028):
   - **The model interface** is one Chat Completions call (`ChatModel`). The real adapter comes in 6f.
-  - **Instructions:** a static system prompt and a static final-answer instruction (`agent-v1`). Case records and passages arrive only as wrapped, escaped tool results.
+  - **Instructions:** a static system prompt and a static final-answer instruction (`agent-v1`; `agent-v3` since D-033, with two fixed endings of the final instruction, for turns with and without passages). Case records and passages arrive only as wrapped, escaped tool results.
   - **Two phases per turn:**
     - tools: up to 6 model calls, tool arguments validated strictly (no extra fields, no coercion, lengths);
     - answer: one call without tools and with the strict JSON schema.
@@ -281,13 +281,14 @@ Code: `app/src/municipal_assistant/retrieval/search.py`, shared by the evaluatio
     - the 100 s deadline of the turn (each call gets at most the time left);
     - the iteration cap;
     - a tool call written as text;
+    - a proposal or a save written as text, after one nudge (D-033);
     - an invalid final answer;
     - a failing model endpoint.
   - **The case service:** when it was unavailable in the turn and the reply does not say so, code adds "unavailable; this does not mean the case is missing".
   - **No write path:** the agent has none. A write happens only in the confirm flow (6b).
 - **6e, `POST /chat`** (`api/chat.py`, `agent/chat_state.py`, `agent/openai_model.py`, D-029):
   - **The contract:** `{message}` in, `{reply, citations}` out, plus the UI fields `proposal`, `write_result` and `case_reference`. The body is strict (only `message`, 1–4000 characters).
-  - **The `chat_id` cookie** is HttpOnly and SameSite=Lax. Ids are made by the server only, so an unknown or expired id starts a new chat. The chat state is in memory: the history (texts only, the newest 12 messages), 2 hours of idle time, at most 5,000 chats.
+  - **The `chat_id` cookie** is HttpOnly and SameSite=Lax. Ids are made by the server only, so an unknown or expired id starts a new chat. The chat state is in memory: the history (texts only, the newest 12 messages), 2 hours of idle time, at most 5,000 chats. Turns answered by code (a proposal, a confirm, a cancel) stay out of the history, because the model copied their form (D-033).
   - **One turn, in order:** the confirm flow first; otherwise the agent, with "The previous proposal was discarded" added when a proposal was dropped. A new proposal is stored for the chat.
   - **The role comes from the session:** a resident gets the search only; an anonymous caller gets the staff tools.
   - **`POST /api/chat/reset`** forgets the chat and its proposal, and clears the cookie.
@@ -296,6 +297,10 @@ Code: `app/src/municipal_assistant/retrieval/search.py`, shared by the evaluatio
     - The acceptance cases: **GO**, 8/8, with all three gates passed and a chat p50 of 1.3 s.
     - The smoke check SM-01 passes on an empty index.
     - The run found and fixed three faults: passage ids shown in replies, a policy sentence in the case-unavailable reply, and the missing section heading in passages.
+  - **Step 7b (29 Nov, D-033):** the UI on the real backend, checked in a browser with the real model.
+    - Three faults fixed: a password in a URL (forms without `method`), the model copying turns answered by code, and an incomplete AT-04 answer.
+    - Prompt `agent-v3`, measured against three variants: AT-04 step 1 went from 3/10 to 18/20.
+    - Acceptance GO 3/3; smoke check GO; browser check 17/17, three times.
   - **The context budget (D-031):** every model call fits the model's window by construction, using Lorenzo's zones (`chat/budget.py`).
     - **Instructions:** fixed, about 1,350 tokens.
     - **Tool results:** `RETRIEVED_CONTEXT_BUDGET` per turn. A search keeps only the passages that fit and labels only those; case records are shortened.
@@ -396,7 +401,7 @@ Schema: `infra/postgres/init.sql`. It is idempotent, and is applied by the postg
 
 **Hardening still open:** the app connects as the database owner; a least-privilege role is planned.
 
-## 11. Web UI and UI API (built against a mock; sign-in and notice on the real backend)
+## 11. Web UI and UI API (on the real backend since Step 7b)
 
 Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpoints are specified in [ui-api.md](ui-api.md).
 
@@ -407,18 +412,20 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 - **Roles** are always checked on the server. Hiding panels in the page is cosmetic.
 - **Write proposals** appear in a card whose Confirm and Cancel buttons send the literal messages `confirm` and `cancel`, as the tests do. No request is ever retried automatically.
 - **The notice gate:** `require_user`, the default dependency of every UI-only endpoint, answers 403 `notice_required` until the notice in force is acknowledged. The contract endpoints never ask for it, and a behavioural test covers every route.
-- **In-browser mock** (`js/mock.js`): it implements the same contract and the write-safety rules, so the UI works before Step 6.
+- **In-browser mock** (`js/mock.js`): it implements the same contract and the write-safety rules. Since Step 7b the pages use the real backend; `?mock=1` switches a page to the mock, for UI work without a backend (D-033).
+- **Every form posts** (`method="post"`): a submit made before the scripts load must never put a password in a URL. A unit test checks every form (D-033).
 
 ## 12. Testing and evaluation
 
 | Layer | Command | Size (29 Nov) |
 | --- | --- | --- |
-| Unit and integration tests (Python) | `uv run pytest` | 455 passing; the PostgreSQL tests run in a throw-away schema and are skipped without a server; tests that call a model are marked `live` and excluded by default |
-| Frontend tests | `node --test frontend/tests/` | 68 passing |
+| Unit and integration tests (Python) | `uv run pytest` | 771 passing on `feat/step-6-chat`; the PostgreSQL tests run in a throw-away schema and are skipped without a server; tests that call a model are marked `live` and excluded by default |
+| Frontend tests | `node --test frontend/tests/` | 69 passing |
 | Browser check of the notice flow | `node frontend/tests/browser/notice-flow.browser.mjs` | 22/22 on the mock, 19/19 on the real backend |
+| Browser check of the chat (real backend and model) | `node frontend/tests/browser/chat-flow.browser.mjs` | 17/17, three runs (D-033) |
 | Extraction evaluation | `python -m municipal_assistant.ingestion.evaluate_extraction ...` | `extraction-eval.md` |
 | Retrieval evaluation and gate | `python -m municipal_assistant.evaluation.retrieval_eval [--check]` | `retrieval-eval.md` |
-| Acceptance runner | `python -m municipal_assistant.acceptance --app-url ...` | 8 cases plus the smoke check; NO-GO until `/chat` exists (D-020) |
+| Acceptance runner | `python -m municipal_assistant.acceptance --app-url ...` | 8 cases plus the smoke check; GO 3/3 and SM-01 GO with `agent-v3` on the development PC (D-033) |
 | Static checks | `ruff check`, `ruff format --check`, `ty check` | clean |
 
 **The acceptance runner** is a black-box HTTP client:
@@ -444,7 +451,9 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 
 ## 14. Known limitations and open points
 
-- **Step 6 (chat agent) is the critical path.** The smoke check and the acceptance cases depend on it.
+- **All chat results so far come from the development PC** (Qwen3.6 Q4 on Ollama). The model on the Spark (vLLM) must be measured again: smoke check, acceptance, and a reading of the replies.
+- **AT-04 is the fragile case:** on the development model about 1 run in 10 cites only one of its two pages (D-033).
+- **The model does not see earlier proposals or saves** in the chat: a follow-up about one needs the case reference again (D-033).
 - **Single instance:** chat state and login throttling are in memory.
 - **The contract API is unauthenticated** (§2.1); in production it would need a gateway.
 - **Citations of table chunks:** a table spanning pages 2–4 is cited as page 2, while the row used may be on page 3.
@@ -489,5 +498,7 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 | D-029 | `POST /chat`: the cookie, the chat state, the turn order, the audit, the model adapter |
 | D-030 | First real run of `/chat` (Qwen3.6 on Ollama): acceptance GO, smoke check, three faults fixed |
 | D-031 | The context budget of a chat turn: zones, estimates, the last check before each model call |
+| D-032 | Lorenzo's combined answer format, measured (decision pending) |
+| D-033 | Step 7b: the UI on the real backend; a password in a URL, imitated turns, prompt `agent-v3` |
 
-*Sections to complete as the work progresses: 3.3 and 8 (after Step 6), 11 (after the chat wiring), 12 (acceptance results), 13 (run on the Spark), plus a final section with the go/no-go record of 4 December.*
+*Sections to complete as the work progresses: 3.3 and 8 (after Step 6), 12 (acceptance results), 13 (run on the Spark), plus a final section with the go/no-go record of 4 December.*

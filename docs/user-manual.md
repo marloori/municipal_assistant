@@ -132,6 +132,7 @@ You can always use the front desk or the phone line instead of the assistant.
 | "…did not confirm the save in time, so I read … back: … is stored" | The answer was lost, but the assistant checked: the record is saved | Nothing; the reference or note number is in the message |
 | "The case service is unavailable, so nothing was saved… The proposal is still pending" | The case system was down when you confirmed | Confirm again later, or cancel |
 | "There is nothing to confirm" | No proposal is waiting (it was cancelled, discarded or expired) | Ask again if you still want to save something |
+| "I could not finish this request… Please ask again for the note or the case." | The assistant described a save in words instead of preparing it. Nothing is waiting | Ask again, and confirm only when the **Check before saving** card appears |
 | "Saved: note ... on case ..." / "Saved: new case ..." | The save worked | Give the reference to the resident if useful |
 | "Too many failed sign-in attempts" | 5 wrong passwords in 15 minutes | Wait, or ask an administrator |
 | "Processing this document took longer than … seconds" | The document was too slow to read, usually a very long scan. Nothing was added | Split it into smaller files, or ask an administrator |
@@ -142,6 +143,8 @@ You can always use the front desk or the phone line instead of the assistant.
 - **New chat** before each resident; **Sign out** when you leave the desk.
 - Open the cited page for dates, amounts and responsibilities.
 - Treat "cannot verify" as a real answer, not as a fault to work around.
+- **No card, nothing to save.** Only the **Check before saving** card can be confirmed, whatever an answer says.
+- The assistant does not see the proposals and saves made earlier in the chat. To ask about one, give the case reference again.
 - Type only the personal information the enquiry needs.
 - If an answer looks wrong, tell the administrator, with the time: the audit log helps to find it.
 

@@ -132,6 +132,7 @@ uv run python -m municipal_assistant.acceptance --app-url http://<APP_BIND>:8000
 
 - **Ingestion:** AT-01 to AT-03 upload the whole corpus through `POST /documents`, which meets the requirement to ingest from empty. In the rehearsal: 12/12 `201 ready` in 67 s, 134 chunks.
 - **AT-07 is skipped:** the hosted service cannot be put into an outage. The report says so.
+- **Run it three times, and read the replies.** The model samples (temperature 0.2). AT-04 is the fragile case: on the development model, about 1 run in 10 cites only one of its two pages (D-033). A failed gate is a NO-GO; the other runs explain it, but they never override it.
 - **Results:** `tests/acceptance/results/<timestamp>-acceptance/`. Keep the folder: it is the evidence for the go/no-go.
 
 ## 6. Retrieval regression gate *(rehearsed against the development index)*

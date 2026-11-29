@@ -1,6 +1,6 @@
 # Frontend
 
-Static HTML, CSS and JavaScript: ES modules, with no build step and no dependencies. In production the FastAPI backend serves these files. Until the backend exists, an in-browser mock answers every call.
+Static HTML, CSS and JavaScript: ES modules, with no build step and no dependencies. In production the FastAPI backend serves these files, and the pages call it (since Step 7b, D-033). For UI work without a backend, an in-browser mock can answer every call instead: add `?mock=1` to the URL.
 
 ## Run it with the mock
 
@@ -10,7 +10,7 @@ From the repo root:
 uv run python -m http.server 8080 --bind 127.0.0.1 --directory frontend/src
 ```
 
-Then open <http://127.0.0.1:8080/>.
+Then open <http://127.0.0.1:8080/login.html?mock=1>. The `?mock=1` is needed because the pages default to the real backend; it is kept from page to page.
 
 **Demo accounts.** They exist only in the mock:
 
@@ -63,9 +63,9 @@ Any HTML in a guide is shown as text. The information notice (`src/legal/`) uses
 
 **Never edit the files of a published version.** A new text is a new version (`NOTICE_VERSION` in `app/src/municipal_assistant/api/notice.py` plus new files): every user is then asked again. A unit test pins the hash of each published version.
 
-## Switch to the real backend
+## The real backend
 
-Set `DEFAULT_USE_MOCK = false` in `src/js/config.js`, or add `?mock=0` to the URL for a single page load. The endpoints are listed in [docs/ui-api.md](../docs/ui-api.md).
+The pages use the real backend by default (`DEFAULT_USE_MOCK = false` in `src/js/config.js`). Serve them through the app, which also serves the API, and open <http://127.0.0.1:8000/>. The endpoints are listed in [docs/ui-api.md](../docs/ui-api.md).
 
 ## Tests
 
@@ -73,7 +73,7 @@ Set `DEFAULT_USE_MOCK = false` in `src/js/config.js`, or add `?mock=0` to the UR
 node --test frontend/tests/
 ```
 
-The tests cover the pure helpers (`format.js`, `notice-flow.js`), the Markdown renderer and the mock, including the write-safety rules and the notice. The real backend must pass the same rules (docs/technical-documentation.md §2.3).
+The tests cover the pure helpers (`format.js`, `notice-flow.js`), the Markdown renderer and the mock, including the write-safety rules and the notice. `forms.test.js` checks that every form posts, so a password never reaches a URL (D-033). The real backend must pass the same rules (docs/technical-documentation.md §2.3).
 
 **Browser check** (not part of `node --test`: it needs headless Edge or Chrome and a running server). It checks the notice flow in real pages: the disabled button, the dialog and its focus, the redirects, the AI labels and the 390 px layout.
 
@@ -83,6 +83,20 @@ $env:LATENTIA_UI_PASSWORD = "..."; node frontend/tests/browser/notice-flow.brows
 ```
 
 `--real` needs an account that has not acknowledged the notice yet; the password is read from the environment and never printed.
+
+**Browser check of the chat** (real backend only). It walks the core scenario through the page, with the real model:
+- a cited answer and its PDF page;
+- the case list;
+- a note proposed, then confirmed with the button;
+- a new case proposed, then cancelled;
+- "New chat";
+- the AI labels, and no token in the page.
+
+It needs the app with `LLM_MODEL`, the dummy case service, the indexed corpus and the development users.
+
+```powershell
+$env:LATENTIA_UI_PASSWORD = "..."; node frontend/tests/browser/chat-flow.browser.mjs
+```
 
 ## Files
 

@@ -31,7 +31,7 @@ New packages, so that Lorenzo's `chat/` and `llm/` stay untouched while he clean
 | **6c** ✅ (D-027) | `search_policies` and citations | Citations only from retrieved chunks, `page` an integer; `cannot_verify` empties the citations; an empty index gives "cannot verify" |
 | **6d** ✅ (D-028) | The tool loop with a fake model | Scripted tool calls; iteration cap; deadline; `length` gives "stopped"; text tool calls fail; arguments validated; tools by role |
 | **6e** ✅ (D-029) | `POST /chat`, the cookie, reset | Contract shape; `HttpOnly` cookie; a cleared cookie starts a new chat; `confirm` and `cancel` as plain text; the UI fields of `docs/ui-api.md` |
-| **7b** | UI on the real backend without the chat | Sign-in, notice and documents work with `DEFAULT_USE_MOCK = false` |
+| **7b** ✅ (D-033) | UI on the real backend, chat included | `DEFAULT_USE_MOCK = false`; the browser check of the chat passes 17/17 with the real model; acceptance and smoke check GO after the fixes |
 | 6f (part 1 ✅, D-030) | The real model | Wire into `ChatService` after Lorenzo's answers; Qwen3.6 on Ollama; smoke check; acceptance run |
 
 ## Lorenzo's answers (29 Nov, evening)
@@ -61,7 +61,7 @@ New packages, so that Lorenzo's `chat/` and `llm/` stay untouched while he clean
 - ~~the app's own INFO logs are invisible under uvicorn~~: done (`ensure_app_log_handler`);
 - ~~**the context window**~~: done (D-031), on Lorenzo's `ContextBudget`. On this PC, `CONTEXT_WINDOW` must still be aligned with Ollama's 8,192 (owner's choice: `.env`, or raise Ollama's window);
 - ~~the answer format~~: **measured (D-032).** The combined schema does not degrade the answers on the three models; it costs about 80 more output tokens and up to 0.9 s. To decide with Lorenzo: adopt it only together with a consumer of the fields;
-- then his `ChatService`. Decide the answer format with Lorenzo (his extraction fields). Plug in his `ChatService` (history, budget, tracing) where it helps. Then 7b, the UI on the real backend.
+- then his `ChatService`. Decide the answer format with Lorenzo (his extraction fields). Plug in his `ChatService` (history, budget, tracing) where it helps. ~~Then 7b, the UI on the real backend~~: done (D-033).
 
 ### The plan for 6e
 

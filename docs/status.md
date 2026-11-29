@@ -1,8 +1,8 @@
 # Project status and where to resume
 
-**Updated: 2026-11-29 afternoon (Sunday). Release: Friday 4 December 2026.**
+**Updated: 2026-11-29 night (Sunday). Release: Friday 4 December 2026.**
 
-This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-023).
+This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-033).
 
 ## Where we are
 
@@ -15,14 +15,14 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
 | 3b Guardrail and admin quarantine review | P1; deferred (see the schedule check) |
 | 4 PostgreSQL: users, roles, audit log, login, admin endpoints | done: store (D-017) and UI API with sessions, roles, admin and audit (D-018) |
 | 5 Dummy case service | done: `dummy_cases/`, contract tests, arm64 image (D-019) |
-| 6 Chat agent and `POST /chat` | **in progress** on `feat/step-6-chat` (`docs/plan-step-6.md`). Lorenzo asked on 29 Nov that the FastAPI–chat integration be done on our side; his `ChatService` is reused. **6a done:** the case client and the case panel (D-025). **6b done:** proposals and the deterministic confirm flow with read-back (D-026). **6c done:** `search_policies` and citations built by code (D-027). **6d done:** the tool loop, tested with a scripted model (D-028). **6e done:** `POST /chat` with the cookie, the chat state, reset, the audit and a Chat Completions adapter (D-029). **6f, part 1, done (D-030):** the first real run, with Qwen3.6 on Ollama. Acceptance **GO** 8/8, all gates passed, chat p50 1.3 s; the smoke check SM-01 passes on an empty index; three faults found and fixed. **6f, part 2, done:** the smoke suite's write gate is "not applicable", and the app's own log lines are visible under uvicorn. **The context budget is done (D-031):** every model call fits the window by construction, using Lorenzo's zones. On the development PC, `CONTEXT_WINDOW` must match Ollama's 8,192 (owner's choice). **Lorenzo's answer format is measured (D-032):** the combined schema does not degrade the answers, and costs about 80 output tokens per answer. The decision, with Lorenzo: adopt it only with a consumer of the fields. Next: his `ChatService`, then 7b (the UI on the real backend). **Critical path.** |
-| 7 Frontend | UI done against a mock; **AI notice and acknowledgement done** (29 Nov, D-023), on the real backend too; login and documents can be wired now, the chat after Step 6 |
-| 8 Acceptance runner | runner done (D-020): 8 cases + smoke check; NO-GO until `/chat` exists |
+| 6 Chat agent and `POST /chat` | **in progress** on `feat/step-6-chat` (`docs/plan-step-6.md`). Lorenzo asked on 29 Nov that the FastAPI–chat integration be done on our side; his `ChatService` is reused. **6a done:** the case client and the case panel (D-025). **6b done:** proposals and the deterministic confirm flow with read-back (D-026). **6c done:** `search_policies` and citations built by code (D-027). **6d done:** the tool loop, tested with a scripted model (D-028). **6e done:** `POST /chat` with the cookie, the chat state, reset, the audit and a Chat Completions adapter (D-029). **6f, part 1, done (D-030):** the first real run, with Qwen3.6 on Ollama. Acceptance **GO** 8/8, all gates passed, chat p50 1.3 s; the smoke check SM-01 passes on an empty index; three faults found and fixed. **6f, part 2, done:** the smoke suite's write gate is "not applicable", and the app's own log lines are visible under uvicorn. **The context budget is done (D-031):** every model call fits the window by construction, using Lorenzo's zones. On the development PC, `CONTEXT_WINDOW` must match Ollama's 8,192 (owner's choice). **Lorenzo's answer format is measured (D-032):** the combined schema does not degrade the answers, and costs about 80 output tokens per answer. The decision, with Lorenzo: adopt it only with a consumer of the fields. **Step 7b done (D-033):** the UI on the real backend; three faults fixed; prompt `agent-v3`; acceptance **GO** 3/3 and SM-01 **GO** after the changes. Next: Lorenzo's `ChatService` and the answer format, then the run on the Spark. |
+| 7 Frontend | **on the real backend (7b, 29 Nov, D-033):** the browser check of the chat passes 17/17 with the real model; AI notice and acknowledgement (D-023); the mock stays behind `?mock=1`. Not yet checked in a browser on the real backend: the admin views |
+| 8 Acceptance runner | done (D-020): **GO** 3/3 and smoke SM-01 **GO** with prompt `agent-v3` on the development PC (D-033) |
 | 9 Docker arm64 and runbook | app image, compose service, runbook and rehearsal done (D-021); Spark run pending |
 | 9b Streamlit back-office | P1; deferred |
 | 10 Presentation and go/no-go | not started (Thu 3 Dec); `docs/rag-for-dummies.md` is the base |
 
-Tests: 767 passing on `feat/step-6-chat` and 495 on `feat/ai-notice-and-hardening` (`uv run pytest`); Lorenzo's 82 from `app/` (`cd app; uv run pytest`); frontend 68/68 (`node --test frontend/tests/`); browser check of the notice 22/22 on the mock, 19/19 on the real backend.
+Tests: 771 passing on `feat/step-6-chat` and 495 on `feat/ai-notice-and-hardening` (`uv run pytest`); Lorenzo's 82 from `app/` (`cd app; uv run pytest`); frontend 69/69 (`node --test frontend/tests/`); browser check of the notice 22/22 on the mock, 19/19 on the real backend; browser check of the chat 17/17 on the real backend (D-033).
 
 **Branches** (local, each built on the previous one, all pushed to Lorenzo's repository as `review/...`):
 
@@ -35,7 +35,7 @@ Tests: 767 passing on `feat/step-6-chat` and 495 on `feat/ai-notice-and-hardenin
 | `step-9-docker` | `review/step-9-docker` | + Step 9: **everything, read this one** |
 | `ai-notice` | (not pushed) | Old base, built on `step-9-docker` before the integration. Superseded by the branch below; kept only as a record |
 | `feat/ai-notice-and-hardening` | `feat/ai-notice-and-hardening` (pushed 29 Nov; the PR into `develop` is opened by hand, description in `output/pr/`) | One pull request into `develop`. Built from `develop` `782f468` (Steps 0–9 and Lorenzo's chat core). Its upstream is its own remote branch, never `develop`. Its commits are listed below; `e30b2c7` (compose passes `INGEST_MAX_S`) is local, not pushed yet |
-| **`feat/step-6-chat`** | (not pushed) | **Work here.** Step 6, built on `feat/ai-notice-and-hardening`; no upstream |
+| **`feat/step-6-chat`** | (not pushed) | **Work here.** Step 6 and Step 7b, built on `feat/ai-notice-and-hardening`; no upstream |
 
 The six commits of `feat/ai-notice-and-hardening`, oldest first:
 

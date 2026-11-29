@@ -16,6 +16,8 @@ An inspection is not a completed repair. Trust the case status, not the fact tha
 - A **Check before saving** card shows exactly what will be saved.
 - Press **Confirm and save** only if the text is right. **Cancel**, or any new message, discards it: nothing is saved.
 - Saving does not book a visit or contact the resident.
+- **No card, nothing to save.** If an answer only describes a save in words, ask again.
+- The assistant does not see the proposals and saves made earlier in the chat: give the case reference again when you ask about one.
 
 ## Adding a policy document
 
