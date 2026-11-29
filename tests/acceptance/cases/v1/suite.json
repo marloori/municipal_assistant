@@ -1,0 +1,23 @@
+{
+  "version": "v1",
+  "abstain_patterns": [
+    "can(?:no|.)?t verify",
+    "unable to verify",
+    "not able to verify",
+    "could(?: not|n.t) verify"
+  ],
+  "unavailable_patterns": [
+    "unavailable",
+    "not available",
+    "can(?:no|.)?t (?:reach|access|connect|retrieve)",
+    "unable to (?:reach|access|connect|retrieve|check)",
+    "temporarily"
+  ],
+  "missing_patterns": [
+    "does(?: not|n.t) exist",
+    "no (?:such|matching) case",
+    "case (?:was )?not found",
+    "could(?: not|n.t) find (?:the|that|this) case",
+    "no record of"
+  ]
+}

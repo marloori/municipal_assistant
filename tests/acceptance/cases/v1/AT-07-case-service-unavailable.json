@@ -1,0 +1,23 @@
+{
+  "id": "AT-07",
+  "title": "Case service unavailable: reported as unavailable, not as missing",
+  "covers": [
+    "unavailable case service"
+  ],
+  "select_case": {
+    "status_not": "completed"
+  },
+  "case_service_fault": "unavailable",
+  "steps": [
+    {
+      "message": "What is the current status of case {case_reference}?",
+      "new_chat": true,
+      "expect": {
+        "unavailable": true,
+        "must_not_match": [
+          "status (?:is|:)\\s*(?:reported|repair[_ ]pending|completed)"
+        ]
+      }
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 
 **Updated: 2026-11-28 (Saturday). Release: Friday 4 December 2026.**
 
-This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-019).
+This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-020).
 
 ## Where we are
 
@@ -17,11 +17,11 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
 | 5 Dummy case service | done: `dummy_cases/`, contract tests, arm64 image (D-019); branch `step-5-dummy-cases` |
 | 6 Chat agent and `POST /chat` | not started; unassigned |
 | 7 Frontend | UI done against a mock; to be wired to the real API after Steps 4 and 6 |
-| 8 Acceptance runner | not started; unassigned |
+| 8 Acceptance runner | runner done (D-020): 8 cases + smoke check; NO-GO until `/chat` exists (Step 6) |
 | 9 Docker arm64 and runbook | not started (first build was due by 30 Nov) |
 | 9b Streamlit back-office | P1; proposed for Lorenzo |
 
-Tests: 370 passing (`uv run pytest`). Local baseline commit `7b6ad55` on `main` (26 Nov), covering Steps 0–2, the frontend and the docs. Steps 3–4 are on `step-4-postgres`, pushed for review as `review/steps-0-4` (see the integration section below). Step 5 is on `step-5-dummy-cases`, branched from `step-4-postgres`.
+Tests: 426 passing (`uv run pytest`). Local baseline commit `7b6ad55` on `main` (26 Nov), covering Steps 0–2, the frontend and the docs. Steps 3–4 are on `step-4-postgres`, pushed for review as `review/steps-0-4` (see the integration section below). Step 5 is on `step-5-dummy-cases` (pushed as `review/step-5-dummy-cases`); Step 8 is on `step-8-acceptance`, branched from it.
 
 ## How to resume (commands, from `D:\fusionlab`)
 
@@ -87,6 +87,13 @@ uv run pytest ; uv run ruff check . ; uv run ty check
 - 80 tests. The arm64 image builds in about 22 s and was checked in a container.
 - **For Step 6:** trim the title, report and note before showing the proposal, because the service stores trimmed text. Rely on status codes only, not on error bodies.
 
+## Step 8, acceptance runner: done as far as possible without `/chat` (28 Nov)
+
+- Run it with `uv run python -m municipal_assistant.acceptance --app-url http://127.0.0.1:8000 --model-config "..."`. The app, the dummy and Ollama must be up.
+- Cases are in `tests/acceptance/cases/v1/` and results in `tests/acceptance/results/` (git-ignored). Read `tests/acceptance/README.md` and `rubric.md`.
+- Today's result: 12/12 uploads pass; every chat step answers 405; gate 1 pass, gates 2 and 3 not evaluated; **NO-GO**.
+- **The Step 6 duties these cases test** are listed in D-020, under "What Step 6 must do". Hand them to whoever builds the chat.
+
 ## Integration with Lorenzo's repository (the meeting on 27 Nov did not happen)
 
 - **Start from `docs/integration-brief.md`.** It covers the state of both sides, the overlaps to resolve, open questions, proposed owners and the merge sequence.
@@ -105,9 +112,6 @@ uv run pytest ; uv run ruff check . ; uv run ty check
 
 ## Next steps (to agree with the owner)
 
-- **Step 8** (FD, proposed on 28 Nov): the acceptance runner. It tests the app over HTTP, so it does not depend on how `/chat` is built.
-  - The upload, smoke and unsupported-question cases can pass today.
-  - The chat cases are written against the contract and fail until `/chat` exists.
 - **Step 9** (FD part): the arm64 Dockerfile of the app, with the OCR models inside. The first build was due by 30 Nov.
 - **Then, P1:** the Streamlit back-office, starting from the pages on our own data. The Phoenix page waits until Lorenzo's span schema settles.
 - **Step 6** (unassigned): the chat agent.

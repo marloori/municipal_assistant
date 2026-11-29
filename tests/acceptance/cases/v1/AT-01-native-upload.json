@@ -1,0 +1,31 @@
+{
+  "id": "AT-01",
+  "title": "Native PDF upload, then a cited answer",
+  "covers": [
+    "native PDF upload",
+    "policy citation"
+  ],
+  "steps": [
+    {
+      "upload": "Public housing repairs - responsibilities - Latentia.pdf"
+    },
+    {
+      "message": "Who is responsible for the domestic water supply in a directorate home?",
+      "new_chat": true,
+      "expect": {
+        "must_match": [
+          "Directorate"
+        ],
+        "must_not_match": [
+          "can(?:no|')?t verify|unable to verify|not able to verify"
+        ],
+        "citations": [
+          {
+            "document": "Public housing repairs - responsibilities - Latentia.pdf",
+            "page": 1
+          }
+        ]
+      }
+    }
+  ]
+}

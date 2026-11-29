@@ -42,6 +42,8 @@ filterwarnings = [
     "ignore:Payload indexes have no effect in the local Qdrant:UserWarning",
     # Starlette suggests httpx2 for its test client; httpx works and is already a dependency.
     "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+    # The acceptance runner passes per-request timeouts; real httpx clients honour them.
+    "ignore:You should not use the 'timeout' argument with the TestClient",
 ]
 
 [tool.ruff]
