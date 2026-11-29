@@ -33,7 +33,7 @@ Tests: 455 passing (`uv run pytest`); frontend 68/68 (`node --test frontend/test
 | `step-5-dummy-cases` | `review/step-5-dummy-cases` | + Step 5 |
 | `step-8-acceptance` | `review/step-8-acceptance` | + Step 8 |
 | `step-9-docker` | `review/step-9-docker` | + Step 9: **everything, read this one** |
-| `ai-notice` | (not pushed yet) | + AI notice and acknowledgement (D-023), on top of `step-9-docker`; not committed yet |
+| `ai-notice` | (not pushed) | + AI notice and acknowledgement (D-023) and `CLAUDE.md` untracked: local commit `de120e2` on top of `step-9-docker`. To bring onto `feat/ai-notice` from `develop` after Lorenzo's merge of Steps 5, 8 and 9 (planned for the evening of 29 Nov) |
 
 ## Schedule check (28 Nov evening)
 
@@ -63,7 +63,7 @@ Tests: 455 passing (`uv run pytest`); frontend 68/68 (`node --test frontend/test
 | Mon 30 | `POST /chat` with the `chat_id` cookie on his `ChatService`; **choose the chat model** (open weights, tool calling on vLLM) | `search_policies` with citations from chunk ids; case client; deterministic confirm flow and timed-out-write read-back |
 | Tue 1 | end to end on Ollama or OpenRouter with the chosen model | tune the acceptance cases on the real wording; smoke check passes locally (Step 6 done) |
 | Wed 2 | fixes; chat history in PostgreSQL if time allows | wire the chat in the UI (Step 7); fixes; **feature freeze in the evening**; arm64 release candidate |
-| Thu 3 | final compose; Spark rehearsal if there is access | slides (Step 10); final images and tar; runbook with the chosen model |
+| Thu 3 | final compose; checklist for the first minutes on the Spark | slides (Step 10); final images and tar; runbook with the chosen model and a fallback |
 | Fri 4 | release | release |
 
 - **Defer all P1 work** unless every P0 is green on Wednesday: Step 3b guardrail, Step 9b Streamlit, citizen features.
@@ -71,13 +71,17 @@ Tests: 455 passing (`uv run pytest`); frontend 68/68 (`node --test frontend/test
   - `docs/release-criteria.md` v1, written before evaluating the chat: hard H1–H10, soft S1–S5, fail-closed rules, decision record, and what can be checked now;
   - chat-model proposal D-022, `Qwen/Qwen3.6-35B-A3B`;
   - **AI notice and acknowledgement in the web UI** (AI Act Art. 50, GDPR): done on branch `ai-notice`, D-023. Plan: `docs/plan-ai-notice.md`;
+  - **`CLAUDE.md` no longer tracked,** as on `develop`. Backup in `D:\fusionlab-backup\CLAUDE.md`. The Delivery Pack requirements are now also in the tracked `docs/technical-documentation.md`, section 2;
+  - **first drafts:** `docs/technical-documentation.md` (reviewers and maintainers) and `docs/user-manual.md` (staff, administrators, residents);
+  - journal `docs/journal/2026-11-29.md`, with the end of day still to write;
   - course lectures 22–26 and RAI 1–4 mapped to the project (CLAUDE.md, section 7).
 - **Decisions needed:**
   - the Step 6 split (Sun);
   - the integration method and time (Sun);
   - the chat model (Mon at the latest);
   - who prepares the slides;
-  - access to the Spark for a rehearsal.
+  - a fallback chat model, in case the chosen one does not run on the Spark.
+- **The Spark is FusionLab's machine.** How to use it and its settings are known only on Friday 4 Dec, in the morning, so no rehearsal on it is possible before then. Until Friday the chat model is tested locally (Ollama, quantised) and on OpenRouter (the same model, D-022); both test the model's behaviour, not the vLLM settings. The frontend and databases owner runs every model test: Lorenzo's GPU has 4 GB. About 50–60 GB of the Spark's 128 GB of unified memory are expected to be free for us.
 
 ## How to resume (commands, from `D:\fusionlab`)
 

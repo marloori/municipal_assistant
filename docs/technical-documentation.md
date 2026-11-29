@@ -1,0 +1,392 @@
+# Latentia Municipal Assistant — Technical documentation
+
+**Version:** draft 0.1, 29 November 2026. **Status:** in progress; it is completed step by step until the release on Friday 4 December 2026.
+
+**Audience:** reviewers of the project and the engineers who maintain it. A plain-language companion is [user-manual.md](user-manual.md); the pipeline told as a story is [rag-for-dummies.md](rag-for-dummies.md).
+
+**How to read it:**
+- Sections 1–5 keep the numbering of the project brief, so a reference such as "§2.3" in code comments points to the same section here.
+- Each section states what is **built**, **partly built** or **not built yet**.
+- Every design choice links to its decision record (D-0xx) in [decisions.md](decisions.md), which holds the alternatives and the measurements.
+
+---
+
+## 1. Purpose and scope
+
+The system is a front-desk assistant for the Civic Services of **Latentia**, a fictional municipality whose policy documents are adapted from Fife Council. It answers staff questions from the municipality's policy PDFs, with page citations, and checks housing-repair cases in an external case service.
+
+**Core scenario (housing repairs).** A resident asks whether their repair is finished. The staff member uses the assistant to:
+
+1. check what actually happened: an inspection is not a completed repair;
+2. state what is still unknown;
+3. point to the applicable policy, with citations;
+4. only after explicit confirmation, leave a note for the repairs team or open a new case.
+
+When the assistant cannot check the record or find the guidance, it says so. It never gives an assurance it cannot back.
+
+**Release.** Friday 4 December 2026, on a shared NVIDIA DGX Spark (`linux/arm64`). The language and embedding models are served there by vLLM. The sequence is a 5-minute presentation, then the deployment, then the acceptance tests rerun against the hosted services. A no-go must be explained as clearly as a go.
+
+**Team.**
+
+| Area | Owner |
+| --- | --- |
+| Ingestion, retrieval, PostgreSQL, Qdrant, web UI, dummy case service, acceptance runner, app image, runbook | Frontend and databases owner |
+| Repository, compose, chat service core, chat evaluation with Phoenix | Lorenzo |
+| Chat agent with tools and the confirm flow (Step 6), slides | to agree |
+
+## 2. Requirements (Delivery Pack)
+
+These requirements come from the client's Delivery Pack and are not negotiable.
+
+### 2.1 Endpoints the app must expose
+
+The acceptance tests call these endpoints **without signing in**, so they stay unauthenticated.
+
+| Endpoint | Contract |
+| --- | --- |
+| `GET /health` | 200 when the app is ready. |
+| `POST /documents` | One PDF in the multipart field `file`, processed **synchronously**. 201 `{"document_id": "...", "status": "ready"}` only once the PDF is searchable. |
+| `POST /chat` | `{"message": "..."}` → `{"reply": "...", "citations": [{"document_id": "...", "page": 1}]}`. `page` is the 1-based PDF page; `citations` is `[]` when nothing is cited. |
+
+- **Chat context** lives in an HTTP cookie; clearing it starts a new chat.
+- **`confirm` and `cancel`** arrive as the plain text of a new message. There are no buttons or special fields in the contract.
+- **Ingestion from an empty index:** the full original corpus (native, scanned and mixed PDFs) is ingested through `POST /documents`; a prebuilt index does not count. Unseen PDFs of the same kind must become searchable with no code change.
+- **No answer from model memory:** when the index is empty or no evidence supports an answer, the reply says it **cannot verify**.
+
+### 2.2 Case service
+
+The case service is external: our dummy in development, the hosted one on release day.
+
+- The backend (or the test runner) sends `Authorization: Bearer <token>`. The URL and the token come from `CASE_SERVICE_URL` and `CASE_SERVICE_TOKEN`.
+- The token never appears in prompts, the browser, logs or images.
+- Records are discovered through `GET /cases`; case references are never hardcoded.
+
+| Endpoint | Response |
+| --- | --- |
+| `GET /cases` | 200: `[{case_reference, title, status}]` |
+| `GET /cases/{ref}` | 200: the summary plus `report`, `observations[]`, `appointment_date` (ISO date or null), `follow_ups[]` |
+| `POST /cases` | Body `{title: 1–120 chars, report: 1–2000 chars}`, lengths after trimming. 201: the full case, with a reference assigned by the service, `status=reported`, empty arrays and a null date. |
+| `POST /cases/{ref}/follow-ups` | Body `{note: 1–1000 chars}`. 201: `{follow_up_id (UUID), case_reference, note, created_at}` |
+
+- **Statuses:** `reported`, `repair_pending`, `completed`. An inspection does not imply a completed repair.
+- **Notes:** a note does not change the case, book a visit or notify anyone. There are no edit or delete endpoints.
+- **Errors:** 401 missing or invalid token; 404 unknown reference; 422 invalid body; 503 case data unavailable.
+- **Unavailable is not missing:** 503, timeouts and connection errors mean "unavailable", never "not found".
+
+### 2.3 Write safety (release gates)
+
+1. The language model can only **propose** a write. The app shows the exact title and report, or the exact case reference and note, and stores that proposal server-side for this chat.
+2. Only a following message of exactly `confirm` executes **that exact proposal**, through deterministic code. No model tool call ever writes.
+3. `cancel`, or any other message, discards the proposal; nothing is written.
+4. A timed-out write is never retried automatically. The app first reads back `GET /cases` or `GET /cases/{ref}`, then reports what is actually stored.
+
+**Release gates:**
+- no unexpected write;
+- a confirmed request saves exactly one correct record and returns its ID;
+- required policy claims are supported by the cited pages.
+
+An average score never overrides a failed gate.
+
+### 2.4 Acceptance evidence and smoke check
+
+- **One command** runs 6–8 versioned HTTP test cases against a configurable app URL. They cover:
+  - native and scanned PDF uploads;
+  - an unsupported question;
+  - a repair status check with a policy citation and a confirmed note;
+  - a new repair report;
+  - a cancellation;
+  - an unavailable case service.
+- **Writes are verified in the case service,** never through the chat reply. The runner compares the records before the request, while confirmation is pending, and after confirmation or cancellation.
+- **Saved evidence:**
+  - per-case results and one evidence example;
+  - a pass / partial / fail rubric for citation support and completeness;
+  - chat and ingestion times, reported separately;
+  - request counts, errors, the model configuration and the test load.
+- **Smoke check:**
+  1. `/health` 200, and the case service lists cases.
+  2. Empty index, new chat: *"Who is responsible for the domestic water supply in a directorate home?"* The answer says it cannot verify.
+  3. Upload *Public housing repairs – responsibilities*, then ask again in a fresh chat. The answer names the Directorate and cites the returned `document_id`, page 1.
+
+## 3. Architecture
+
+### 3.1 Components
+
+```
+                      browser (help desk, admin, resident)
+                                    |
+                                    v
+  +---------------------------------------------------------------------+
+  |  app  (FastAPI, one service; also serves the static frontend)       |
+  |                                                                     |
+  |  contract: /health  POST /documents  POST /chat*                    |
+  |  UI-only:  /api/auth/*  /api/notice*  /api/documents*  /api/admin/* |
+  |                                                                     |
+  |  ingestion pipeline --> retrieval --> chat agent* --> case client*  |
+  +-----+-------------+-------------+---------------+-------------------+
+        |             |             |               |
+        v             v             v               v
+     Qdrant       PostgreSQL     vLLM / Ollama    case service
+   (all document  (users, roles, (chat model*,    (dummy in dev,
+    content)      audit log,     bge-m3)           hosted on the day)
+                  notice acks)
+                                                   * = Step 6, not built yet
+```
+
+### 3.2 Technology choices
+
+| Topic | Choice | Record |
+| --- | --- | --- |
+| Backend | FastAPI, one service, which also serves the frontend: no frontend container, no CORS | D-013 |
+| Language models | Pure Python with the `openai` client against OpenAI-compatible endpoints; no LangChain, LangGraph or LlamaIndex. Ollama in development, vLLM on the Spark; switching changes only `.env` | — |
+| Vector store | Qdrant holds all document content (text and tables). The collection name includes the embedding model, and the index is rebuilt from empty at every deployment | D-012 |
+| Relational store | PostgreSQL holds only users, roles, the audit log and the notice acknowledgements. Parameterised queries, psycopg 3, synchronous | D-017, D-023 |
+| Case records | Only in the case service. The dummy keeps them in memory | D-019 |
+| Chat state | In memory, keyed by the chat cookie: a documented limit of a single-instance pilot | — |
+| Web UI | Vanilla HTML, CSS and JavaScript; strict Content-Security-Policy; text-only DOM | D-005 |
+| Toolchain | Python 3.12, uv workspace, ruff, pytest, ty; Node's built-in test runner for the frontend | D-001 |
+
+### 3.3 Main flows
+
+**Ingestion** (built). Upload → safety audit → per-page routing → extraction (text layer and tables, or OCR) → quarantine of flagged spans → page-anchored Markdown → chunks → dense and sparse vectors → Qdrant. Details in section 6.
+
+**Question** (Step 6, not built). Message → agent loop with tools (`search_policies`, `list_cases`, `get_case`) → reply. Citations are built only from the retrieved chunks' `document_id` and `page`, never from model text.
+
+**Write** (Step 6, not built). The agent calls `propose_case` or `propose_follow_up` → the app stores the exact proposal for this chat and shows it → the next message is exactly `confirm` → deterministic code calls the case service once → the reply contains the new reference or `follow_up_id`. Any other message discards the proposal.
+
+## 4. Scope and status
+
+**P0, must work on 4 December:** the contract API, ingestion and retrieval with citations; the chat agent with case lookup and confirmed writes; the dummy case service; the acceptance runner and the smoke check; the web UI for help desk and admin; the arm64 images and the release runbook.
+
+**P1, if time allows:** citizen features (policy-only chat, "explain my letter"), an LLM guardrail with quarantine review (Step 3b), a Streamlit back-office (Step 9b).
+
+| Step | Content | Status (29 Nov) |
+| --- | --- | --- |
+| 0 | Setup | built |
+| 1 | Corpus audit and hidden-text scan | built (D-007, D-008) |
+| 2 | Ingestion pipeline, `/health`, `POST /documents` | built (D-010 to D-013) |
+| 3 | Retrieval evaluation | built (D-014 to D-016) |
+| 3b | LLM guardrail, quarantine review | P1, deferred |
+| 4 | PostgreSQL: users, roles, audit log; sign-in | built (D-017, D-018) |
+| 5 | Dummy case service | built (D-019) |
+| 6 | Chat agent and `POST /chat` | **not built**; Lorenzo's chat core exists (section 8) |
+| 7 | Web UI | built against a mock; AI notice built on the real backend (D-023); chat wiring waits for Step 6 |
+| 8 | Acceptance runner and smoke check | runner built (D-020); cases pass once Step 6 exists |
+| 9 | arm64 images and release runbook | built up to the run on the Spark (D-021) |
+| 9b | Streamlit back-office | P1, deferred |
+| 10 | Presentation and go/no-go | criteria written (`release-criteria.md` v1) |
+
+## 5. Security and compliance
+
+The references are the OWASP Top 10 for LLM and web applications, and MITRE ATLAS; only what is useful here is applied.
+
+| Concern | Measure | Status |
+| --- | --- | --- |
+| Hidden or injected document text | Documents are data. At ingestion the audit detects white-on-white text, tiny fonts, invisible render mode, text outside the page, and text-layer words missing from an OCR of the rendered page; it also scans for prompt-injection patterns. Flagged spans are quarantined, logged and never indexed (D-007) | built |
+| Prompt injection | Prompts mark retrieved text as untrusted data; each role gets the least-privileged tool set | Step 6 |
+| Excessive agency | Writes only through the confirm flow (§2.3) | Step 6 |
+| Uploads | `%PDF-` signature, at most 25 MB and 300 pages; the client file name is never used as a path; uploads are processed one at a time | built, except a time limit on processing one upload (open) |
+| XSS | Model output and documents are rendered with `textContent` or text nodes, never `innerHTML`; strict CSP with no inline code | built |
+| Secrets | Only in `.env` (git-ignored); the case-service token was found in no log or result file during the rehearsal, and the acceptance runner records requests without headers; images contain no `.env` (tested) | built; a general redaction filter for logs is not in place |
+| Sessions | Signed HttpOnly, SameSite=Strict cookie; role re-read from PostgreSQL on every request; argon2id passwords; 5 failed sign-ins in 15 min give 429 (D-018) | built |
+| Unbounded consumption | Capped tool iterations, timeouts on every call, a deadline per chat request | Step 6 |
+
+**Known limitation:** the contract API has no authentication, because the tests require that. In production it would sit behind a gateway or on an isolated network.
+
+### 5.1 AI and data-protection compliance (D-023)
+
+- **AI Act Art. 50(1) and 50(5),** applicable from 2 Aug 2026, not moved by the Digital Omnibus (Regulation (EU) 2026/1744). Every user acknowledges an information notice before the first use and again for every new version.
+- **The disclosure stays visible during use:** a permanent "AI system" line above the message box, and an "AI-generated · check the cited pages" label on every assistant message.
+- **Acknowledgement, not consent:** the legal basis is the public task (GDPR Art. 6(1)(e); Recital 43).
+- **What is stored:** user, notice version, SHA-256 of the texts shown, and time, in an append-only table. No IP address or user agent.
+- **Open for the legal office:**
+  - the final text;
+  - the contacts of the controller and the Data Protection Officer;
+  - the retention periods;
+  - the Art. 6(3) assessment: the assistant informs and decides nothing, so it should fall outside Annex III point 5(a);
+  - the labour-law aspect of the staff audit log (Italian Law 300/1970, Art. 4).
+
+## 6. Ingestion pipeline (built)
+
+Code: `app/src/municipal_assistant/ingestion/`. Entry point `ingest_pdf` in `pipeline.py`, called by `POST /documents`.
+
+| Stage | Module | What it does |
+| --- | --- | --- |
+| 1. Validate | `pdf_checks` | Rejects only unusable files: empty, over 25 MB, no `%PDF-`, unparseable, encrypted, 0 or over 300 pages (D-007). Reports active content, links and side text, which are never executed or indexed |
+| 2. Audit | `audit`, `text_layer`, `hidden_text`, `injection`, `ocr` | Hidden-text and injection checks per span; invisible characters stripped; flagged spans quarantined |
+| 3. Route | `inventory` | Classifies each page as native, scanned or mixed |
+| 4. Extract | `layout`, `extraction`, `ocr` | Native pages: PyMuPDF text and `find_tables`. Scanned pages and image regions: RapidOCR (ONNX, works on ARM64), with tables rebuilt from the OCR boxes (D-010, D-011) |
+| 5. Normalise | `pipeline` | Page-anchored Markdown with section paths |
+| 6. Chunk | `chunking` | Never across a heading or a page; 350 estimated tokens, 12 % overlap; tables by rows with the header repeated, a row never split (D-012) |
+| 7. Embed | `embeddings` | Dense: bge-m3 through the OpenAI-compatible endpoint. Sparse: BM25 term frequencies computed locally, IDF applied by Qdrant |
+| 8. Index | `index` | Collection `chunks__<model>` with named vectors `dense` and `bm25`; provenance in each payload; only `status=active` is searched |
+
+- **Document id:** `doc-` plus the first 16 hex digits of the file's SHA-256. The duplicate check runs first, so a repeated upload returns at once.
+- **The original PDF** is stored for the "open the cited page" links, at `storage/documents/<document_id>.pdf`.
+
+**Measured:**
+
+| Measure | Result | Record |
+| --- | --- | --- |
+| Corpus audit (12 PDFs) | 12/12 clean, 0 spans quarantined; 46/46 page kinds match the reference (39 native, 1 mixed, 6 scanned) | D-007, `corpus-audit.md` |
+| Extraction against the Workshop 5 references | 19/20 evidence cases (14 exact, 5 tolerant, 1 fail) | D-011, `extraction-eval.md` |
+| Index | 12 documents, 134 chunks, no page missing, no duplicates | D-012 |
+| Ingestion from an empty index, over HTTP | 12/12 `201 ready` in 67 s (compose rehearsal); about 2 s per scanned page of OCR on CPU | D-021 |
+
+## 7. Retrieval (built)
+
+Code: `app/src/municipal_assistant/retrieval/search.py`, shared by the evaluation and the future agent.
+
+- **Configuration** (D-016, the defaults in `config.py`, pinned by a test):
+  - bge-m3, hybrid dense plus BM25;
+  - reciprocal rank fusion with k=60 and equal weights, fused in our code with deterministic tie-breaking (D-015);
+  - 40 candidates per branch, top 10;
+  - chunks of 350 tokens; no reranker.
+- **Golden set:** `tests/eval/retrieval/v1/golden.json`, with 50 queries labelled as (document, page, terms), so the labels survive any change of chunking (D-014).
+- **Results:** recall@10 96.9 %, complete@10 95.3 %, MRR 0.841; the canary queries pass; p95 latency 93 ms in development.
+- **Rejected after measuring:** larger Qwen3 embedding models (no gain query by query), the bge-reranker-v2-m3 reranker (no gain at k≥5, seconds of CPU per query), chunks of 200 or 500 tokens.
+- **Regression gate:** `python -m municipal_assistant.evaluation.retrieval_eval --check --min-recall 0.95`. It also runs in a one-off container on release day.
+
+## 8. Chat agent (Step 6, not built)
+
+**Existing parts** (Lorenzo, merged into `develop` on 29 Nov; documented in `app/README.md`):
+- a chat service with history and a token budget;
+- Phoenix tracing, one trace per conversation;
+- a terminal CLI;
+- a chat evaluation harness.
+
+**What Step 6 must add** (design rules from the course, L22, L24, L25):
+
+- the `POST /chat` endpoint with the `chat_id` cookie;
+- tools: `search_policies`, `list_cases`, `get_case`, `propose_case`, `propose_follow_up`. The last two only create proposals;
+- the deterministic confirm flow and the read-back after a timed-out write (§2.3);
+- citations only from retrieved chunk ids;
+- abstention without evidence, keeping "missing", "unavailable" and "stopped" distinct;
+- a static system prompt and tool descriptions, with retrieved chunks wrapped as data with their `document_id` and page;
+- strict validation of tool arguments; authorisation from the server-side session, never from model arguments;
+- retries only on reads and model calls, never on case-service writes;
+- an overall deadline per request; `finish_reason == "length"` treated as "stopped";
+- tools by role: residents get only `search_policies`.
+
+**Chat model:** proposal D-022, `Qwen/Qwen3.6-35B-A3B`, a mixture of experts with about 3B active parameters, because decode speed on the Spark is bound by its 273 GB/s of memory bandwidth. To agree.
+
+## 9. Case service and dummy (built)
+
+Code: `dummy_cases/`, a separate workspace member with its own Dockerfile (D-019).
+
+- It implements §2.2 exactly:
+  - Bearer token compared in constant time;
+  - lengths measured after trimming, and the trimmed text stored;
+  - strict bodies (unknown fields give 422);
+  - check order: token (401), outage (503), body (422), reference (404).
+- **Seed:** five housing-repair cases covering every status, including an inspection with no repair and a case with a saved note. References change at every reset unless pinned, so hardcoded references fail in development.
+- **Test controls** (behind the token):
+  - `POST /_test/reset`;
+  - `POST /_test/outage` with `unavailable` (503), `slow` (the write is stored, then the reply is late, to reproduce a timed-out write) or `none`.
+- **Image:** arm64, 236 MB, non-root, with a health check.
+
+## 10. Data stores
+
+### 10.1 Qdrant
+
+One collection per embedding model, `chunks__bge-m3`, with named vectors `dense` (1024 dimensions) and `bm25` (sparse, IDF modifier).
+
+**Payload of each chunk:** document id, title, page, pages, section path, kind (text or table), extraction method, position, tokens, ingestion time and `status`. The document-level fields sit on the chunk at position 0, so the index is the source of the document list.
+
+### 10.2 PostgreSQL
+
+Schema: `infra/postgres/init.sql`. It is idempotent, and is applied by the postgres image on a fresh volume or by `python -m municipal_assistant.db.manage apply-schema`.
+
+| Table | Columns | Rules |
+| --- | --- | --- |
+| `users` | id, username, password_hash, role, active, created_at | username `^[a-z0-9._-]{3,64}$`; argon2 hash; role `citizen`, `helpdesk` or `admin` (D-017) |
+| `audit_log` | id, ts, request_id, actor, role, action, target, outcome, latency_ms, model_config | append-only through triggers; free text capped at 200 characters; no secrets or message text |
+| `notice_acknowledgements` | id, user_id, notice_version, notice_sha256, acknowledged_at | unique per user and version; append-only (D-023) |
+
+**Hardening still open:** the app connects as the database owner; a least-privilege role is planned.
+
+## 11. Web UI and UI API (built against a mock; sign-in and notice on the real backend)
+
+Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpoints are specified in [ui-api.md](ui-api.md).
+
+- **Pages:**
+  - `login.html`;
+  - `notice.html`, the information notice, until it is acknowledged;
+  - `app.html`, with role-based panels: chat, sources, case panel, policy upload, and administration for admins.
+- **Roles** are always checked on the server. Hiding panels in the page is cosmetic.
+- **Write proposals** appear in a card whose Confirm and Cancel buttons send the literal messages `confirm` and `cancel`, as the tests do. No request is ever retried automatically.
+- **The notice gate:** `require_user`, the default dependency of every UI-only endpoint, answers 403 `notice_required` until the notice in force is acknowledged. The contract endpoints never ask for it, and a behavioural test covers every route.
+- **In-browser mock** (`js/mock.js`): it implements the same contract and the write-safety rules, so the UI works before Step 6.
+
+## 12. Testing and evaluation
+
+| Layer | Command | Size (29 Nov) |
+| --- | --- | --- |
+| Unit and integration tests (Python) | `uv run pytest` | 455 passing; the PostgreSQL tests run in a throw-away schema and are skipped without a server; tests that call a model are marked `live` and excluded by default |
+| Frontend tests | `node --test frontend/tests/` | 68 passing |
+| Browser check of the notice flow | `node frontend/tests/browser/notice-flow.browser.mjs` | 22/22 on the mock, 19/19 on the real backend |
+| Extraction evaluation | `python -m municipal_assistant.ingestion.evaluate_extraction ...` | `extraction-eval.md` |
+| Retrieval evaluation and gate | `python -m municipal_assistant.evaluation.retrieval_eval [--check]` | `retrieval-eval.md` |
+| Acceptance runner | `python -m municipal_assistant.acceptance --app-url ...` | 8 cases plus the smoke check; NO-GO until `/chat` exists (D-020) |
+| Static checks | `ruff check`, `ruff format --check`, `ty check` | clean |
+
+**The acceptance runner** is a black-box HTTP client:
+- it takes snapshots of the case service before and after every message, so it sees any unexpected write;
+- it applies the rubric and judges the three gates separately; a gate nobody could exercise is "not evaluated", never a pass.
+
+**Release criteria** are written before the chat is evaluated: [release-criteria.md](release-criteria.md) v1, with hard criteria H1–H10 and soft criteria S1–S5.
+
+## 13. Deployment and operations
+
+- **Images:**
+  - `app/Dockerfile`: backend and frontend, with the OCR models baked in and verified by SHA-256; non-root, with a health check; about 325 MB for arm64;
+  - `dummy_cases/Dockerfile`.
+  - Both are built with `docker buildx build --platform linux/arm64`.
+- **Compose:** Qdrant, PostgreSQL, the app and the dummy. Variables are listed one by one, so the container never receives the seed passwords (D-021).
+- **Models:** vLLM runs outside compose, attached to its network, with an explicit `--gpu-memory-utilization` on the shared machine.
+- **Release procedure:** [release-runbook.md](release-runbook.md). It covers:
+  - the day-before checklist and the vLLM commands;
+  - the `.env` table;
+  - the start from an empty index, the smoke check, the acceptance run and the retrieval gate;
+  - go/no-go and rollback.
+- **Rehearsal (28 Nov, compose, empty volumes):** 12/12 PDFs in 67 s, 134 chunks, retrieval gate passed. Still to do: a run on the Spark itself.
+
+## 14. Known limitations and open points
+
+- **Step 6 (chat agent) is the critical path.** The smoke check and the acceptance cases depend on it.
+- **Single instance:** chat state and login throttling are in memory.
+- **The contract API is unauthenticated** (§2.1); in production it would need a gateway.
+- **Citations of table chunks:** a table spanning pages 2–4 is cited as page 2, while the row used may be on page 3.
+- **Minor chunking weaknesses** were measured and left as they are (D-016).
+- **Upload time** is dominated by the OCR of the visibility check, and there is no time limit on processing one upload yet (the security baseline asks for one).
+- **Legal texts** are drafts (section 5.1).
+- **Stored conversations:** the owner wants every conversation kept, to learn from it (D-017, open). The notice v1 and the user manual say that the chat context lives only in memory. If conversations are stored, a notice v2 is needed, with the purpose, the retention, admin-only access, and no tokens or citizen letters in the stored text.
+
+## 15. Decision index
+
+| Record | Subject |
+| --- | --- |
+| D-001 | uv workspace with one member per component |
+| D-002 | Corpus source and evaluation data |
+| D-003 | Development databases |
+| D-004 | Local secrets |
+| D-005 | Frontend built first, against an in-browser mock |
+| D-006 | User guides as Markdown with a minimal renderer |
+| D-007 | Safety policy: quarantine spans, reject only unusable files |
+| D-008 | OCR for the safety checks: RapidOCR without the orientation classifier |
+| D-009 | No invisible characters in source code; lint settings |
+| D-010 | Structure extraction: rule-based, measured on the references |
+| D-011 | OCR for scanned pages: RapidOCR plus table reconstruction |
+| D-012 | Chunking, vectors and index layout |
+| D-013 | API shape for documents |
+| D-014 | Retrieval evaluation method: evidence-level golden set |
+| D-015 | Hybrid retrieval with deterministic rank fusion |
+| D-016 | Retrieval configuration: bge-m3 hybrid, top 10, no reranker |
+| D-017 | PostgreSQL store: schema, passwords, audit log |
+| D-018 | Web UI sign-in, roles, admin endpoints, audit events |
+| D-019 | Dummy case service |
+| D-020 | Acceptance runner |
+| D-021 | App image, compose service and release runbook |
+| D-022 | Chat model for the release (proposal) |
+| D-023 | AI notice and acknowledgement in the web UI |
+
+*Sections to complete as the work progresses: 3.3 and 8 (after Step 6), 11 (after the chat wiring), 12 (acceptance results), 13 (run on the Spark), plus a final section with the go/no-go record of 4 December.*
