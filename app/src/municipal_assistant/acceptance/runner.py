@@ -416,7 +416,9 @@ def _ratio_gate(name: str, *, planned: int, reached: int, passed: int, what: str
     detail = f"{passed}/{planned} {what}"
     if passed < reached:
         return GateResult(name, "fail", detail)
-    if planned == 0 or reached < planned:
+    if planned == 0:
+        return GateResult(name, "not evaluated", "no step of this kind in the selected cases")
+    if reached < planned:
         return GateResult(name, "not evaluated", f"{detail}; {planned - reached} step(s) never ran")
     return GateResult(name, "pass", detail)
 

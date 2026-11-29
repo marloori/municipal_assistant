@@ -616,3 +616,105 @@ They keep the experiment reproducible (`uv sync --group rerank`). They are not i
 - **Phrase matching:** regexes on model output. They will need tuning against the real agent's wording in Step 6, by editing the case files, never the judge.
 - **Ingestion times:** meaningful only from an empty index, as on release day.
 - **SM-01:** passes only right after a deployment.
+
+## D-021 — App image, compose service and release runbook (2026-11-28)
+
+**Context:** Step 9, the part that belongs to the frontend and databases owner: the app's arm64 image and the release runbook. Lorenzo owns compose, so the app service added here is a proposal for his merge. The release machine is a shared DGX Spark (`linux/arm64`) that may be offline, with models served by vLLM.
+
+**Decision:**
+
+- **`app/Dockerfile`:**
+  - A build stage installs only the `municipal-assistant` member from the workspace lock (`uv sync --frozen --no-dev --package ... --no-editable`), dependencies in their own layer.
+  - The runtime is `python:3.12-slim-bookworm` with `libgl1` and `libglib2.0-0`, which `opencv-python` (pulled in by rapidocr) loads even without a display.
+  - It runs as a non-root user, with a `HEALTHCHECK` on `/health` and a volume for the stored PDFs.
+  - About 325 MB for arm64.
+- **OCR models are copied in from the verified local folder,** then re-verified at build time against the SHA-256 pinned in `ocr.py`. A missing or altered model fails the build. Downloading at build time was rejected: the Spark may be offline, and the antivirus on the development PC intercepts TLS.
+- **`.dockerignore`** now also excludes `models/` except `models/ocr` (the reranker cache is 3.9 GB) and `storage/`. A test (`tests/unit/test_container_files.py`) keeps these exclusions:
+  - `.env` and the bulky inputs stay out;
+  - no `COPY` of `.env` or of the whole context;
+  - non-root user and a health check in both images.
+- **Compose app service:**
+  - Environment variables are listed one by one, not passed with `env_file: .env`. The container therefore never receives the seed passwords (checked: no `SEED_*` in its environment).
+  - Addresses seen from inside the container use their own `CONTAINER_*` variables, because the host-run app in `.env` uses `127.0.0.1`. Empty values fall back to development defaults: host Ollama through `host.docker.internal`, the dummy by service name.
+  - `extra_hosts: host-gateway`, needed on Linux.
+  - `APP_BIND` publishes the app port on `127.0.0.1` unless release day needs the LAN.
+  - Named image tags (`APP_TAG`, `DUMMY_TAG`), so a prebuilt image is loaded with `--no-build` and rollback means starting the previous tag.
+- **vLLM runs outside compose,** with `docker run` and NVIDIA's NGC container, attached to the compose network.
+  - Why the network: on Linux, a server bound only to `127.0.0.1` is unreachable from containers through `host.docker.internal`.
+  - `--gpu-memory-utilization` is set explicitly. vLLM's default would claim 90 % of a shared machine, leaving no room for a second model.
+  - The tag, the chat model and its flags stay **TO VERIFY** or **TO DECIDE** in the runbook.
+- **The retrieval gate on release day** runs in a one-off container of the app image, with `tests/eval` and `data/corpus` mounted read-only. It reads Qdrant and the embeddings directly, not through HTTP.
+- **`docs/release-runbook.md`:**
+  - the day-before checklist;
+  - vLLM commands;
+  - the `.env` table;
+  - start, smoke check on the empty index, acceptance run and ingestion, retrieval gate;
+  - go/no-go with a no-go template;
+  - rollback and recovery;
+  - open points.
+
+**Verification:**
+
+- **arm64:** the image builds and runs under emulation.
+  - Checks: `aarch64`, user `app`, OCR models verified;
+  - PyMuPDF, onnxruntime, OpenCV and rapidocr import;
+  - no `.env` file inside.
+- **Release rehearsal** in compose on the development PC (amd64, fresh project `latentia-rehearsal`, empty volumes, Ollama in place of vLLM):
+  - `/health` 200, with the container reaching host Ollama;
+  - the smoke and acceptance suites ran;
+  - **12/12 PDFs `201 ready` from an empty index in 67 s**, the scanned one through OCR in 5.2 s;
+  - **134 chunks**, as in development;
+  - frontend served (200), 12 PDFs stored in the volume;
+  - no error lines and no secret in the logs.
+
+  The rehearsal volumes were removed afterwards; the development volumes are untouched.
+- **Retrieval gate in a one-off container** against the development index: `passed`, recall@10 0.969, MRR 0.841.
+- 429 tests; ruff, ruff format and ty clean.
+
+**Not verified yet:**
+- a real arm64 run on the Spark;
+- the vLLM commands and the NGC tag;
+- the chat path (Step 6);
+- the hosted case service.
+
+The step's original "done when" (full smoke check in compose) needs `/chat`.
+
+## D-022 — Chat model for the release: proposal (2026-11-29, to agree with Lorenzo)
+
+**Status:** proposed, not yet agreed. It applies course L25, chapters 1–4.
+
+**Context:**
+- The chat model must be open weights and served by vLLM on the shared DGX Spark (CLAUDE.md §1, §3).
+- It must support tool calling, and it must answer within the acceptance runner's 180 s per message (S2 asks for p95 ≤ 60 s).
+- Lorenzo develops on gpt-5-mini through OpenRouter; that model cannot run on the Spark.
+
+**Reasoning (L25 ch. 1):**
+- At low batch, generating a token means reading the active weights from memory, so decode speed is capped by memory bandwidth. The rough ceiling is bandwidth ÷ bytes of active weights per token.
+- The DGX Spark has **273 GB/s** of unified LPDDR5x, shared by the whole chip (NVIDIA hardware documentation).
+
+| Model shape | Bytes read per token (FP8) | Theoretical ceiling | Fit |
+| --- | --- | --- | --- |
+| dense 70B | ~70 GB | ~4 tok/s | too slow |
+| dense 32B | ~32 GB | ~8 tok/s | too slow for a tool loop of 2–3 calls |
+| dense 8B | ~8 GB | ~34 tok/s | fast; weaker tool use |
+| **MoE 35B with ~3B active (Qwen3.6-35B-A3B)** | ~3 GB | ~90 tok/s | fast, and stronger than a small dense model |
+
+These are orders of magnitude, not measurements. Real speed is lower: attention, KV-cache reads and overhead add to them.
+
+**Proposal:** **`Qwen/Qwen3.6-35B-A3B`**, FP8 variant if it holds quality on our cases.
+- The course itself uses this model (`qwen/qwen3.6-35b-a3b` in `fusion_code/academy-direct-lecture-22/evidence/live-validation.json`).
+- It is available on OpenRouter, so development can use **the same model** that runs on the Spark. That removes the gap between the development model and the release model.
+- It has an official vLLM recipe: vLLM ≥ 0.17, `--enable-auto-tool-choice --tool-call-parser qwen3_coder --reasoning-parser qwen3`. **TO VERIFY** on the day.
+- Memory: about 35 GB of weights in FP8 (every expert stays in memory) plus the KV cache, next to bge-m3 (about 1 GB). That fits on 128 GB, but the machine is shared, so `--gpu-memory-utilization` stays explicit (runbook, section 1).
+
+**Risks and what to check before Wednesday's freeze:**
+- **Tool-call reliability:** community reports say the shipped chat template or parser can drop tool calls. Run the acceptance cases on this exact model through vLLM as early as possible, not only through OpenRouter.
+- **Reasoning tokens:** they cost time on every turn. Measure them, and disable thinking for the chat if latency demands it (**TO VERIFY**: the exact option in the vLLM recipe).
+- **Which API:** the release path is safest with Chat Completions tool calling, the path the vLLM recipe tests. Lorenzo's client uses the Responses API, so it must be verified on vLLM or switched. "OpenAI-compatible" endpoints differ in parameters, streaming, token counts and errors (L25 ch. 2), so revalidate on the release endpoint.
+- **Measurements on the release endpoint** (L25 ch. 4):
+  - pin the model revision (`--revision`);
+  - exclude the warm-up from timings;
+  - treat `finish_reason == "length"` as a failure ("stopped"), never as a valid answer.
+- **Fallback, decided now and not on the day:** a smaller dense instruct model with a vLLM tool parser, chosen from the vLLM recipes and tested on the same cases.
+
+**Decision needed:** both owners agree on the model on Mon 30 Nov at the latest, and the runbook is updated with the exact command.
