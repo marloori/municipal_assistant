@@ -57,6 +57,7 @@ from municipal_assistant.evaluation.scorers import (
     phoenix_urgency_level_matches,
 )
 from municipal_assistant.evaluation.task import EvaluationTask
+from municipal_assistant.llm.client import LLMConfigurationError
 from municipal_assistant.prompts.loader import load_prompt
 from municipal_assistant.tracing import (
     record_error,
@@ -351,6 +352,9 @@ def main(argv: list[str] | None = None) -> int:
                 concurrency=args.concurrency,
             )
         )
+    except LLMConfigurationError as exc:
+        print(f"Error [configuration]: {exc}", file=sys.stderr)
+        return 2
     except ChatError as exc:
         print(f"Error [{exc.kind}]: {exc.user_message}", file=sys.stderr)
         return 2

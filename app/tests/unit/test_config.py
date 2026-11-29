@@ -19,12 +19,34 @@ def test_api_key_is_never_rendered() -> None:
     assert settings.openai_api_key.get_secret_value() == "sk-or-secret-value"
 
 
-def test_missing_api_key_is_a_config_error(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_settings_load_without_an_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The whole app reads Settings: a missing OpenRouter key must not stop the
+    # parts that never call it (Ollama, vLLM, ingestion, the database).
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     from municipal_assistant.config import Settings
 
-    with pytest.raises(ValidationError, match="OPENAI_API_KEY"):
-        Settings(_env_file=None)
+    settings = Settings(_env_file=None)
+    assert settings.openai_api_key.get_secret_value() == ""
+
+
+def test_chat_client_needs_a_key_for_openrouter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    from municipal_assistant.config import Settings
+    from municipal_assistant.llm.client import LLMClient, LLMConfigurationError
+
+    with pytest.raises(LLMConfigurationError, match="OPENAI_API_KEY"):
+        LLMClient(Settings(_env_file=None))
+
+
+def test_local_endpoints_need_no_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://127.0.0.1:11434/v1")  # Ollama
+    from municipal_assistant.config import Settings
+    from municipal_assistant.llm.client import LLMClient
+
+    LLMClient(Settings(_env_file=None))  # does not raise
 
 
 def test_environment_overrides_and_empty_values(

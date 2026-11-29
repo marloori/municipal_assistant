@@ -1,0 +1,224 @@
+"""FastAPI application: contract endpoints, document endpoints and the static frontend.
+
+Run (development):
+    uv run uvicorn --factory municipal_assistant.api.app:create_app --host 127.0.0.1 --port 8000
+
+Contract endpoints are unauthenticated, as the Delivery Pack requires (CLAUDE.md
+section 2.1); they read the session only to record who acted. The UI endpoints
+check roles on the server (api/auth.py, api/admin.py). Every response carries
+an X-Request-ID, which is also the request id of its audit records.
+"""
+
+import logging
+import re
+import time
+import uuid
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated
+
+import httpx
+import openai
+from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
+
+from municipal_assistant.api import admin, auth
+from municipal_assistant.api.auth import (
+    AuthConfig,
+    optional_user,
+    record_event,
+    require_roles,
+    require_user,
+)
+from municipal_assistant.api.services import Services, build_services
+from municipal_assistant.api.sessions import LoginThrottle, SessionSigner
+from municipal_assistant.config import Settings, get_settings
+from municipal_assistant.db.users import User
+from municipal_assistant.ingestion.pipeline import ingest_pdf
+
+logger = logging.getLogger(__name__)
+
+_DOCUMENT_ID = re.compile(r"^doc-[0-9a-f]{16}$")
+# Failures of the services behind ingestion: reported as 503, details only in the log.
+_SERVICE_ERRORS = (
+    openai.OpenAIError,
+    httpx.HTTPError,
+    ResponseHandlingException,
+    UnexpectedResponse,
+    ConnectionError,
+)
+
+
+class DocumentResponse(BaseModel):
+    """Contract fields (document_id, status) plus details for the back-office."""
+
+    document_id: str
+    status: str
+    title: str = ""
+    chunks: int = 0
+    duplicate: bool = False
+    seconds: dict[str, float] = {}
+
+
+class DocumentSummary(BaseModel):
+    document_id: str
+    title: str
+    pages: int
+    chunks: int
+    ingested_at: str
+    uploaded_by: str
+
+
+def create_app(services: Services | None = None, settings: Settings | None = None) -> FastAPI:
+    """Build the app; tests pass ready-made services, production builds them at start-up.
+
+    Raises:
+        ValueError: SESSION_SECRET is missing or shorter than 32 characters
+            (fail closed: no app with forgeable sessions).
+    """
+    settings = settings or get_settings()
+    auth_config = AuthConfig(
+        signer=SessionSigner(
+            settings.session_secret.get_secret_value(), settings.session_max_age_s
+        ),
+        throttle=LoginThrottle(settings.login_max_failures, settings.login_window_s),
+        cookie_secure=settings.session_cookie_secure,
+    )
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+        if getattr(app.state, "services", None) is None:
+            app.state.services = build_services(settings)
+        yield
+        app.state.services.close()
+
+    app = FastAPI(title="Latentia front-desk assistant", lifespan=lifespan)
+    app.state.services = services
+    app.state.auth = auth_config
+
+    @app.middleware("http")
+    async def request_context(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        # Always a fresh id: a client-supplied one could be forged into the audit log.
+        request.state.request_id = uuid.uuid4().hex
+        request.state.started = time.perf_counter()
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request.state.request_id
+        return response
+
+    app.include_router(auth.router)
+    app.include_router(admin.router)
+
+    def get_services(request: Request) -> Services:
+        return request.app.state.services
+
+    @app.get("/health")
+    def health(request: Request) -> JSONResponse:
+        """200 when every service the app depends on answers; 503 with the reasons otherwise."""
+        problems = get_services(request).readiness_problems()
+        if problems:
+            return JSONResponse(
+                status_code=503, content={"status": "unavailable", "problems": problems}
+            )
+        return JSONResponse(content={"status": "ok"})
+
+    @app.post("/documents", status_code=201, response_model=DocumentResponse)
+    def upload_document(request: Request, file: Annotated[UploadFile, File()]) -> DocumentResponse:
+        """Index one PDF synchronously; answer only once it is searchable.
+
+        Sync on purpose: FastAPI runs it in a worker thread, so CPU-bound OCR
+        does not block the event loop. Unauthenticated (contract); a signed-in
+        uploader is recorded as `uploaded_by` and in the audit log.
+        """
+        services = get_services(request)
+        user = optional_user(request)
+
+        def audit(outcome: str, target: str | None = None) -> None:
+            record_event(
+                request,
+                "upload_document",
+                outcome,
+                user=user,
+                target=target,
+                model_config=services.model_config or None,
+            )
+
+        data = file.file.read(services.limits.max_bytes + 1)
+        if len(data) > services.limits.max_bytes:
+            audit("rejected:too_large")
+            raise HTTPException(
+                413, f"The file is larger than {services.limits.max_bytes // (1024 * 1024)} MB."
+            )
+        try:
+            with services.ingest_lock:
+                result = ingest_pdf(
+                    data,
+                    file.filename or "upload.pdf",  # display name only, never a path
+                    ocr=services.ocr,
+                    embedder=services.embedder,
+                    index=services.index,
+                    uploaded_by=user.username if user else "api",
+                    max_tokens=services.max_tokens,
+                    overlap_share=services.overlap_share,
+                )
+                if result.status == "ready":
+                    services.store_pdf(result.document_id, data)
+        except _SERVICE_ERRORS as error:
+            logger.exception("Ingestion failed: %s", type(error).__name__)
+            audit("error:service_unavailable")
+            raise HTTPException(
+                503, "The indexing service is unavailable; the document was not indexed."
+            ) from error
+        if result.status != "ready":
+            audit("rejected", result.document_id)
+            raise HTTPException(422, result.message)
+        audit("duplicate" if result.duplicate else "ready", result.document_id)
+        return DocumentResponse(
+            document_id=result.document_id,
+            status="ready",
+            title=result.title,
+            chunks=result.chunks,
+            duplicate=result.duplicate,
+            seconds=result.seconds,
+        )
+
+    @app.get("/api/documents", response_model=list[DocumentSummary])
+    def list_documents(
+        request: Request, user: Annotated[User, Depends(require_user)]
+    ) -> list[DocumentSummary]:
+        """Indexed documents (titles of public policies), for any signed-in user."""
+        return [
+            DocumentSummary(
+                document_id=record.document_id,
+                title=record.title,
+                pages=record.pages,
+                chunks=record.chunks,
+                ingested_at=record.ingested_at,
+                uploaded_by=record.uploaded_by,
+            )
+            for record in get_services(request).index.list_documents()
+        ]
+
+    @app.get("/api/documents/{document_id}/pdf")
+    def document_pdf(
+        request: Request,
+        document_id: str,
+        user: Annotated[User, Depends(require_roles("helpdesk", "admin"))],
+    ) -> FileResponse:
+        """The original PDF, so staff can open the cited page (#page=N)."""
+        if not _DOCUMENT_ID.match(document_id):
+            raise HTTPException(404, "Document not found.")
+        path = get_services(request).pdf_path(document_id)
+        if not path.is_file():
+            raise HTTPException(404, "Document not found.")
+        return FileResponse(path, media_type="application/pdf")
+
+    frontend = Path(settings.frontend_dir)
+    if frontend.is_dir():
+        app.mount("/", StaticFiles(directory=frontend, html=True), name="frontend")
+    return app
