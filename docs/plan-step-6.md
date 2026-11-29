@@ -27,7 +27,7 @@ New packages, so that Lorenzo's `chat/` and `llm/` stay untouched while he clean
 | | Goal | Done when |
 | --- | --- | --- |
 | **6a** ✅ (D-025) | Case client and `GET /api/cases/{ref}` | Error mapping tested (200, 401, 404, 422, 503, timeouts, connection errors); reads retried once, writes never; a write that timed out after sending raises "outcome unknown"; contract tests against the real dummy app; the token appears only in the `Authorization` header |
-| **6b** | Proposals and the confirm flow | Unit tests: `confirm` executes the exact stored proposal once; `cancel` and any other message discard it; `confirm` with nothing pending; read-back after an unknown outcome (found and not found, for cases and notes); a second `confirm` finds nothing |
+| **6b** ✅ (D-026) | Proposals and the confirm flow | Unit tests: `confirm` executes the exact stored proposal once; `cancel` and any other message discard it; `confirm` with nothing pending; read-back after an unknown outcome (found and not found, for cases and notes); a second `confirm` finds nothing |
 | **6c** | `search_policies` and citations | Citations only from retrieved chunks, `page` an integer; `cannot_verify` empties the citations; an empty index gives "cannot verify" |
 | **6d** | The tool loop with a fake model | Scripted tool calls; iteration cap; deadline; `length` gives "stopped"; text tool calls fail; arguments validated; tools by role |
 | **6e** | `POST /chat`, the cookie, reset | Contract shape; `HttpOnly` cookie; a cleared cookie starts a new chat; `confirm` and `cancel` as plain text; the UI fields of `docs/ui-api.md` |

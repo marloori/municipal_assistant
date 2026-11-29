@@ -1026,3 +1026,53 @@ Development note: on this PC, Python's default certificate bundle (certifi) does
 - 14 tests for the case panel: roles, the error mapping with its audit outcome, no token in any answer, not configured, an over-long reference, `/health` independent of the case service.
 - A mutation check: treating every failed write as "not sent" makes 3 tests fail, and removing the read retry makes 2 fail.
 - 554 tests in all; ruff (root config) clean on the new files; no ty finding in the new modules.
+
+## D-026 — Write proposals and the confirm flow (2026-11-29, Step 6b)
+
+**Context:** the write-safety rules and release gates of technical documentation §2.3:
+1. the model only proposes;
+2. only a following `confirm` executes that exact proposal, through deterministic code;
+3. `cancel` or any other message discards it;
+4. never auto-retry a timed-out write; read back first.
+
+The gates are "no unexpected write" and "a confirmed request saves exactly one correct record and returns its ID". The acceptance cases AT-04 to AT-06 and AT-08 exercise them. Plan: `docs/plan-step-6.md`.
+
+**Decision:**
+- **`agent/proposals.py`:**
+  - `CaseProposal` and `FollowUpProposal` (frozen), built only through `case_proposal` and `follow_up_proposal`. These trim, check the Delivery Pack lengths (title 1–120, report 1–2000, note 1–1000, reference 1–64) and refuse control characters; a title is one line, while a report or a note may have several;
+  - `proposal_text` gives the exact record to show staff; `proposal_payload` gives the UI field (`docs/ui-api.md`);
+  - `ProposalStore`: in memory, one proposal per chat. `take` is atomic, so concurrent `confirm`s get the proposal once. A proposal expires after 30 minutes, the store keeps at most 10,000 chats (oldest dropped first: `/chat` is open to anyone), and `restore` never overwrites a newer proposal.
+- **The confirm word:** `decide` gives `confirm` or `cancel` only when the whole message, after trimming the surrounding whitespace, is exactly that word.
+  - `Confirm`, `confirm.` or `yes, confirm` are other messages, so they discard the proposal.
+  - Being strict may cost staff one retyped request; being loose could write something unexpected. The UI buttons send the exact words.
+- **`agent/confirm.py`, `ConfirmFlow.handle`,** run before the model on every message:
+  - any message consumes the pending proposal;
+  - `cancel` reports it discarded;
+  - another message goes on to the agent, with the discarded proposal noted (the reply then says "The previous proposal was discarded and nothing was saved");
+  - `confirm` executes it.
+- **Execution of a confirmed proposal:**
+  1. **Snapshot** the records the write will change: the case references, or the case's `follow_up_id`s. For a note this also checks that the case exists, so a note on an unknown case is not sent.
+  2. **Write once.** Never retried here, and never by the client (D-025).
+  3. **On `write_outcome_unknown`, read back:**
+     - for a case, look for a reference absent from the snapshot whose title and report match;
+     - for a note, look for a `follow_up_id` absent from the snapshot with the same text. An old note with the same text is not mistaken for the new one;
+     - then report "saved after read-back" with the id, or "not saved", or, if the read-back fails too, that the record "may or may not have been saved", with the advice to check before trying again.
+- **What happens to the proposal:**
+  - **unavailable before anything was sent** (during the snapshot, or a write that never left, or a 503): nothing was written, so the proposal stays pending, and a person may `confirm` again. That is a person's retry, not an automatic one;
+  - **after an unknown outcome:** the proposal is dropped whatever the read-back finds, so a second `confirm` cannot write twice;
+  - **definite failures** (404 on the case, 422, token refused, unexpected answer) are reported and drop the proposal.
+- **Replies:**
+  - every reply that reports a save contains the record id, because the acceptance tests read only `reply`: "Saved: note <follow_up_id> on case <ref>", or "Saved: new case <ref>";
+  - replies also restate what a write does not do: it books no visit and notifies no one.
+- **Outcomes** (`saved`, `saved_after_read_back`, `not_saved_after_read_back`, `outcome_unknown`, `unavailable`, `not_found`, `rejected`, `failed`, `not_configured`, `nothing_to_confirm`, `cancelled`, `nothing_to_cancel`) are stable names, for the audit of confirmed saves in 6e.
+- **The unauthenticated contract endpoint must be able to write:** the acceptance tests call `/chat` without signing in, and AT-04 and AT-05 need writes. So in 6d/6e an anonymous chat gets the staff tools, a signed-in resident gets only `search_policies`, and the gap is the documented one of the unauthenticated contract API (technical documentation §5).
+
+**Verification:**
+- 60 new tests (614 in all):
+  - validation, the exact text and the payload, the confirm word (9 cases), the store;
+  - the flow: confirm once; a second confirm finds nothing; cancel; another message discards; near misses of `confirm`; chats kept separate; two simultaneous `confirm`s write once;
+  - unavailable before sending keeps the proposal, and a later `confirm` writes once;
+  - read-back after a lost answer, found and not found, for cases and notes; an old note with the same text; someone else's new case; the read-back itself failing;
+  - 404, 422, a refused token, no case service;
+  - against the real dummy app with the POST answers lost: exactly one record, read back with the right id.
+- A mutation check: four deliberate faults made 1, 2, 2 and 3 tests fail. The faults were: another message keeping the proposal, a retry after an unknown outcome, a case-insensitive `confirm`, and dropping the proposal when nothing was sent.

@@ -15,14 +15,14 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
 | 3b Guardrail and admin quarantine review | P1; deferred (see the schedule check) |
 | 4 PostgreSQL: users, roles, audit log, login, admin endpoints | done: store (D-017) and UI API with sessions, roles, admin and audit (D-018) |
 | 5 Dummy case service | done: `dummy_cases/`, contract tests, arm64 image (D-019) |
-| 6 Chat agent and `POST /chat` | **in progress** on `feat/step-6-chat` (`docs/plan-step-6.md`). Lorenzo asked on 29 Nov that the FastAPI–chat integration be done on our side; his `ChatService` is reused. **6a done:** the case client and the case panel (D-025). Next: 6b, the proposals and the confirm flow. **Critical path.** |
+| 6 Chat agent and `POST /chat` | **in progress** on `feat/step-6-chat` (`docs/plan-step-6.md`). Lorenzo asked on 29 Nov that the FastAPI–chat integration be done on our side; his `ChatService` is reused. **6a done:** the case client and the case panel (D-025). **6b done:** proposals and the deterministic confirm flow with read-back (D-026). Next: 6c, `search_policies` and citations. **Critical path.** |
 | 7 Frontend | UI done against a mock; **AI notice and acknowledgement done** (29 Nov, D-023), on the real backend too; login and documents can be wired now, the chat after Step 6 |
 | 8 Acceptance runner | runner done (D-020): 8 cases + smoke check; NO-GO until `/chat` exists |
 | 9 Docker arm64 and runbook | app image, compose service, runbook and rehearsal done (D-021); Spark run pending |
 | 9b Streamlit back-office | P1; deferred |
 | 10 Presentation and go/no-go | not started (Thu 3 Dec); `docs/rag-for-dummies.md` is the base |
 
-Tests: 554 passing on `feat/step-6-chat` and 495 on `feat/ai-notice-and-hardening` (`uv run pytest`); Lorenzo's 82 from `app/` (`cd app; uv run pytest`); frontend 68/68 (`node --test frontend/tests/`); browser check of the notice 22/22 on the mock, 19/19 on the real backend.
+Tests: 614 passing on `feat/step-6-chat` and 495 on `feat/ai-notice-and-hardening` (`uv run pytest`); Lorenzo's 82 from `app/` (`cd app; uv run pytest`); frontend 68/68 (`node --test frontend/tests/`); browser check of the notice 22/22 on the mock, 19/19 on the real backend.
 
 **Branches** (local, each built on the previous one, all pushed to Lorenzo's repository as `review/...`):
 

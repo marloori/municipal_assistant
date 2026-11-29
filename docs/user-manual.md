@@ -89,7 +89,10 @@ You can also type a reference in **Case reference** and press **Look up**.
 3. Read it carefully.
    - **Confirm and save** saves exactly that text, once. The chat then shows the new note number or case reference.
    - **Cancel** discards it. Writing any other message discards it too.
+   - If you type instead of pressing the button, write exactly `confirm`. "Confirm", "confirm." or "yes, confirm" count as other messages, and they discard the proposal without saving it.
 4. Nothing is saved without your confirmation. Saving does not book a visit or tell the resident anything.
+
+If the case system is down when you confirm, nothing is saved, and the proposal stays ready: confirm again later, or cancel. A proposal you leave unanswered expires after 30 minutes.
 
 If the confirmation gets no clear answer (for example the network drops), the screen says the record **may or may not** have been saved. **Check the Case panel before trying again,** so the same note is not saved twice. The assistant never retries a save by itself.
 
@@ -125,7 +128,10 @@ You can always use the front desk or the phone line instead of the assistant.
 | "The case service is unavailable... This does not mean the case is missing." | The case system did not answer | Try again later; do not tell the resident the case does not exist |
 | "Case ... was not found in the case list." | The reference does not exist | Check the reference with the resident |
 | "The previous proposal was discarded and nothing was saved." | You wrote something else instead of confirming | Ask again if you still want to save it |
-| "The record may or may not have been saved" | The confirmation got no clear answer | Look at the Case panel before trying again |
+| "The record may or may not have been saved" | The confirmation got no clear answer, and the assistant could not check | Look at the Case panel before trying again |
+| "…did not confirm the save in time, so I read … back: … is stored" | The answer was lost, but the assistant checked: the record is saved | Nothing; the reference or note number is in the message |
+| "The case service is unavailable, so nothing was saved… The proposal is still pending" | The case system was down when you confirmed | Confirm again later, or cancel |
+| "There is nothing to confirm" | No proposal is waiting (it was cancelled, discarded or expired) | Ask again if you still want to save something |
 | "Saved: note ... on case ..." / "Saved: new case ..." | The save worked | Give the reference to the resident if useful |
 | "Too many failed sign-in attempts" | 5 wrong passwords in 15 minutes | Wait, or ask an administrator |
 | "Processing this document took longer than … seconds" | The document was too slow to read, usually a very long scan. Nothing was added | Split it into smaller files, or ask an administrator |
