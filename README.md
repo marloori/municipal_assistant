@@ -2,38 +2,54 @@
 
 A front-desk assistant for the Civic Services of Latentia (a fictional municipality). Staff can ask questions about municipal policy documents and get answers with page citations. They can check the real status of a housing-repair case, and after explicit confirmation, leave a note or open a new case in the case service.
 
-Project brief, requirements and step plan: [CLAUDE.md](CLAUDE.md). Design decisions: [docs/decisions.md](docs/decisions.md).
+- **Project brief, requirements and step plan:** [CLAUDE.md](CLAUDE.md).
+- **Where the work stands:** [docs/status.md](docs/status.md).
+- **Design decisions:** [docs/decisions.md](docs/decisions.md).
+- **Release day:** [docs/release-runbook.md](docs/release-runbook.md).
+- **The whole pipeline in plain words:** [docs/rag-for-dummies.md](docs/rag-for-dummies.md).
 
-**Status:** Step 0 (repository skeleton) is done.
+**Status (28 Nov 2026):** done:
+- the safety audit;
+- ingestion with OCR and `POST /documents`;
+- hybrid retrieval with its evaluation;
+- users, roles and the audit log;
+- the dummy case service;
+- the acceptance runner;
+- the arm64 images.
+
+Still to build: the chat agent and `POST /chat` (Step 6), then the frontend wiring (Step 7). Release: Friday 4 December 2026.
 
 ## Prerequisites
 
 - [uv](https://docs.astral.sh/uv/). It installs Python 3.12 by itself.
 - Docker Desktop with the WSL 2 backend. Its buildx builder is used for the `linux/arm64` images.
+- [Ollama](https://ollama.com/) with `bge-m3` for embeddings in development (vLLM on release day).
 
 ## Quick start
 
 ```powershell
-uv sync                                  # create .venv with the app and the dev tools
-Copy-Item .env.example .env              # then replace every "change-me"
-docker compose up -d qdrant postgres     # databases, bound to 127.0.0.1
-uv run pytest                            # tests (model-calling tests excluded)
-uv run ruff check . ; uv run ruff format --check . ; uv run ty check
+uv sync                                    # .venv with the app, the dummy case service and the dev tools
+Copy-Item .env.example .env                # then replace every "change-me"
+uv run python -m municipal_assistant.ingestion.ocr prepare   # once: download and verify the OCR models
+docker compose up -d qdrant postgres       # databases, bound to 127.0.0.1
+uv run python -m dummy_cases               # dummy case service on 127.0.0.1:8001
+uv run uvicorn --factory municipal_assistant.api.app:create_app --host 127.0.0.1 --port 8000
+uv run python -m municipal_assistant.acceptance --app-url http://127.0.0.1:8000   # acceptance cases
 ```
 
-`docker compose ps` should show both services as `healthy`.
+Checks: `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`, `uv run ty check` and `node --test frontend/tests/`. The whole stack also runs in containers: `docker compose up -d --build app dummy_cases`.
 
 ## Layout
 
 | Path | Content |
 | --- | --- |
-| `app/` | FastAPI backend (`src/municipal_assistant/`) |
+| `app/` | FastAPI backend (`src/municipal_assistant/`) and its Dockerfile |
 | `frontend/src/` | HTML, CSS and JavaScript served by the backend |
-| `dummy_cases/` | Dummy case service used in development |
+| `dummy_cases/` | Dummy case service used in development (own Dockerfile) |
 | `dashboard/` | Observability dashboard (later) |
 | `infra/postgres/` | SQL run on the first database start |
 | `data/corpus/` | The 12 policy PDFs. Read-only; checksums in `data/corpus.sha256` |
 | `data/eval/` | Evaluation questions. Never indexed |
-| `tests/` | Unit and acceptance tests |
+| `tests/` | Unit, integration and retrieval-evaluation tests; acceptance cases in `tests/acceptance/` |
 | `docs/` | Project documentation |
 | `context/` | Inputs: client emails, Delivery Pack, design sketch |
