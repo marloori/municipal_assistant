@@ -9,6 +9,7 @@ resolution-markers = [
 
 [manifest]
 members = [
+    "dummy-cases",
     "latentia-workspace",
     "municipal-assistant",
 ]
@@ -593,6 +594,23 @@ wheels = [
 ]
 
 [[package]]
+name = "dummy-cases"
+version = "0.1.0"
+source = { editable = "dummy_cases" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "pydantic-settings" },
+    { name = "uvicorn" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.115,<1" },
+    { name = "pydantic-settings", specifier = ">=2.6,<3" },
+    { name = "uvicorn", specifier = ">=0.32,<1" },
+]
+
+[[package]]
 name = "email-validator"
 version = "2.4.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1171,6 +1189,7 @@ name = "latentia-workspace"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "dummy-cases" },
     { name = "municipal-assistant" },
 ]
 
@@ -1186,7 +1205,10 @@ rerank = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "municipal-assistant", editable = "app" }]
+requires-dist = [
+    { name = "dummy-cases", editable = "dummy_cases" },
+    { name = "municipal-assistant", editable = "app" },
+]
 
 [package.metadata.requires-dev]
 dev = [

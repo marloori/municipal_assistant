@@ -38,6 +38,19 @@ services:
       timeout: 3s
       retries: 20
 
+  dummy_cases:
+    # Step 5. Built from the repository root because the uv workspace lives there.
+    build:
+      context: .
+      dockerfile: dummy_cases/Dockerfile
+    environment:
+      CASE_SERVICE_TOKEN: ${CASE_SERVICE_TOKEN:?set CASE_SERVICE_TOKEN in .env}
+      DUMMY_CASES_REFERENCE_START: ${DUMMY_CASES_REFERENCE_START:-}
+      DUMMY_CASES_TEST_CONTROLS: ${DUMMY_CASES_TEST_CONTROLS:-true}
+    ports:
+      - "127.0.0.1:8001:8001"
+    # The image has its own HEALTHCHECK on /health.
+
 volumes:
   qdrant_data:
   pg_data:

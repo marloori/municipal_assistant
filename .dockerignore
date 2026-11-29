@@ -1,0 +1,25 @@
+# Images are built from the repository root (the uv workspace and its single lock file live
+# here), so this file decides what every build can see. Send only what images need, and never
+# secrets. Each component's Dockerfile copies the parts it uses.
+
+# Secrets and local state
+.env
+.env.*
+!.env.example
+.git
+.venv
+**/.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+**/node_modules
+
+# Inputs and outputs that no image needs (the corpus is uploaded through POST /documents)
+fusion_code
+context
+output
+data
+docs
+tests
+frontend/tests

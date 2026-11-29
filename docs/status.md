@@ -1,8 +1,8 @@
 # Project status and where to resume
 
-**Updated: 2026-11-26 19:30 (Thursday). Release: Friday 4 December 2026.**
+**Updated: 2026-11-28 (Saturday). Release: Friday 4 December 2026.**
 
-This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-018).
+This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-019).
 
 ## Where we are
 
@@ -14,19 +14,20 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
 | 3 Retrieval evaluation | done: bge-m3 hybrid, k=10, recall@10 96.9 %; gate `--check --min-recall 0.95` (D-014 to D-016) |
 | 3b Guardrail and admin quarantine review | P1, after Step 3 |
 | 4 PostgreSQL: users, roles, audit log, login, admin endpoints | done: store (D-017) and UI API with sessions, roles, admin and audit (D-018) |
-| 5 Dummy case service | not started; proposed for Lorenzo |
+| 5 Dummy case service | done: `dummy_cases/`, contract tests, arm64 image (D-019); branch `step-5-dummy-cases` |
 | 6 Chat agent and `POST /chat` | not started; unassigned |
 | 7 Frontend | UI done against a mock; to be wired to the real API after Steps 4 and 6 |
 | 8 Acceptance runner | not started; unassigned |
 | 9 Docker arm64 and runbook | not started (first build was due by 30 Nov) |
 | 9b Streamlit back-office | P1; proposed for Lorenzo |
 
-Tests: 290 passing (`uv run pytest`). Local baseline commit `7b6ad55` on `main` (26 Nov), covering Steps 0–2, the frontend and the docs. Steps 3–4 are on `step-4-postgres`, pushed for review as `review/steps-0-4` (see the integration section below).
+Tests: 370 passing (`uv run pytest`). Local baseline commit `7b6ad55` on `main` (26 Nov), covering Steps 0–2, the frontend and the docs. Steps 3–4 are on `step-4-postgres`, pushed for review as `review/steps-0-4` (see the integration section below). Step 5 is on `step-5-dummy-cases`, branched from `step-4-postgres`.
 
 ## How to resume (commands, from `D:\fusionlab`)
 
 ```
 docker compose up -d qdrant postgres
+uv run python -m dummy_cases   # dummy case service on 127.0.0.1:8001, or: docker compose up -d dummy_cases
 uv run uvicorn --factory municipal_assistant.api.app:create_app --host 127.0.0.1 --port 8000
 uv run python -m municipal_assistant.ingestion.ingest_corpus data/corpus --app-url http://127.0.0.1:8000
 uv run pytest ; uv run ruff check . ; uv run ty check
@@ -76,16 +77,39 @@ uv run pytest ; uv run ruff check . ; uv run ty check
   - a least-privilege database role for the app;
   - `SESSION_COOKIE_SECURE=true` if the UI is ever served over HTTPS.
 
-## Integration with Lorenzo's repository (meeting on 27 Nov)
+## Step 5, dummy case service: done (28 Nov)
+
+- `dummy_cases/` is a second uv workspace member, with its own Dockerfile and README (D-019).
+- Five seed cases cover every status. References change at every reset unless `DUMMY_CASES_REFERENCE_START` is set.
+- Test controls (token required):
+  - `POST /_test/reset`;
+  - `POST /_test/outage` with `unavailable` (503), `slow` (stores the write, then replies late) or `none`.
+- 80 tests. The arm64 image builds in about 22 s and was checked in a container.
+- **For Step 6:** trim the title, report and note before showing the proposal, because the service stores trimmed text. Rely on status codes only, not on error bodies.
+
+## Integration with Lorenzo's repository (the meeting on 27 Nov did not happen)
 
 - **Start from `docs/integration-brief.md`.** It covers the state of both sides, the overlaps to resolve, open questions, proposed owners and the merge sequence.
+- **Lorenzo's `feat/multi-turn-chat` on 28 Nov:**
+  - one trace per conversation in Phoenix;
+  - a chat evaluation harness: 10 Workshop 2 cases on field extraction and urgency, with Phoenix experiments;
+  - a JSON output contract (`answer`, `fields`, `urgency_level`).
+
+  Three points to raise with him:
+  - neither of his branches contains our work;
+  - his branch's `CLAUDE.md` has committed merge-conflict markers (lines 72–111);
+  - his golden set does not measure the release gates (citations, "cannot verify", confirm flow), and his schema has no citations.
 - This work is pushed to `github.com/marloori/municipal_assistant` as the review branch `review/steps-0-4`, a copy of the local `step-4-postgres`. Its history is unrelated to his `develop`; the local remote is `origin`.
 - **PostgreSQL ownership and contract:** read the handover notes at the end of `docs/journal/2026-11-26.md` before touching the database. They say who does what (a proposal until CLAUDE.md is updated), what must stay intact for sign-in, roles and the audit log, and how to add chat history.
 - **The owner wants every conversation stored**, to see what a real product would produce. Design it in Step 6: retention, admin-only access, no tokens in the text, citizen letters still never stored.
 
 ## Next steps (to agree with the owner)
 
-- **Step 4** (FD): PostgreSQL users, roles and audit log, login. Planned in parallel and not started.
+- **Step 8** (FD, proposed on 28 Nov): the acceptance runner. It tests the app over HTTP, so it does not depend on how `/chat` is built.
+  - The upload, smoke and unsupported-question cases can pass today.
+  - The chat cases are written against the contract and fail until `/chat` exists.
+- **Step 9** (FD part): the arm64 Dockerfile of the app, with the OCR models inside. The first build was due by 30 Nov.
+- **Then, P1:** the Streamlit back-office, starting from the pages on our own data. The Phoenix page waits until Lorenzo's span schema settles.
 - **Step 6** (unassigned): the chat agent.
   - `search_policies` = `Retriever(index, embedder, RetrievalConfig.from_settings(settings))`.
   - Citations come from the hits' `document_id` and `page`; mind the table chunks that span pages (below).
