@@ -22,7 +22,7 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
 | 9b Streamlit back-office | P1; deferred |
 | 10 Presentation and go/no-go | not started (Thu 3 Dec); `docs/rag-for-dummies.md` is the base |
 
-Tests: 494 passing on `feat/hardening` (`uv run pytest`), 455 on `feat/ai-notice`; Lorenzo's 82 from `app/` (`cd app; uv run pytest`); frontend 68/68 (`node --test frontend/tests/`); browser check of the notice 22/22 on the mock, 19/19 on the real backend.
+Tests: 494 passing on `feat/ai-notice-and-hardening` (`uv run pytest`); Lorenzo's 82 from `app/` (`cd app; uv run pytest`); frontend 68/68 (`node --test frontend/tests/`); browser check of the notice 22/22 on the mock, 19/19 on the real backend.
 
 **Branches** (local, each built on the previous one, all pushed to Lorenzo's repository as `review/...`):
 
@@ -33,11 +33,23 @@ Tests: 494 passing on `feat/hardening` (`uv run pytest`), 455 on `feat/ai-notice
 | `step-5-dummy-cases` | `review/step-5-dummy-cases` | + Step 5 |
 | `step-8-acceptance` | `review/step-8-acceptance` | + Step 8 |
 | `step-9-docker` | `review/step-9-docker` | + Step 9: **everything, read this one** |
-| `ai-notice` | (not pushed) | + AI notice and acknowledgement (D-023) and `CLAUDE.md` untracked (`de120e2`), docs and model comparison (`fe9b17b`), on top of `step-9-docker`. Superseded by `feat/ai-notice` |
-| **`feat/hardening`** | (not pushed) | **Work here.** Built on `feat/ai-notice`: the time limit on processing one upload, and the redaction of secrets in every log record (D-024). A separate branch, so that it can be reviewed as its own pull request after the AI notice |
-| `feat/ai-notice` | (not pushed) | Ready for review. Built from `develop` `782f468`, which holds Steps 0–9 and Lorenzo's chat core, plus our three commits cherry-picked without conflicts: `7ca3206` (plan), `a996d40` (D-023), `33e13f1` (docs, D-022). No upstream is set, so a plain `git push` cannot reach `develop` |
+| `ai-notice` | (not pushed) | Old base, built on `step-9-docker` before the integration. Superseded by the branch below; kept only as a record |
+| **`feat/ai-notice-and-hardening`** | (not pushed) | **Work here; one pull request into `develop`.** Built from `develop` `782f468` (Steps 0–9 and Lorenzo's chat core). No upstream is set, so a plain `git push` cannot reach `develop`. Its commits are listed below |
 
-**Integration check of `feat/ai-notice` (29 Nov, evening):**
+The six commits of `feat/ai-notice-and-hardening`, oldest first:
+
+| Commit | Topic |
+| --- | --- |
+| `7ca3206` | plan for the AI notice |
+| `a996d40` | AI notice and acknowledgement (D-023); `CLAUDE.md` untracked |
+| `33e13f1` | technical documentation, user manual, chat-model comparison (D-022) |
+| `7b587f0` | references to `CLAUDE.md` repointed to the technical documentation |
+| `f1dba8e` | integration check and journal |
+| `89baf39` | time limit on one upload, redaction of secrets in logs (D-024) |
+
+The first three were cherry-picked without conflicts from the old `ai-notice`. Before that, this work lived on two branches, `feat/ai-notice` and `feat/hardening`. They were merged into one branch on 29 Nov to keep a single pull request; `feat/hardening` already contained every commit of `feat/ai-notice`.
+
+**Integration check of the branch on `develop` (29 Nov, evening):**
 - Our tests: 455 passed. Frontend: 68/68.
 - Lorenzo's tests live in `app/tests/`. The root `uv run pytest` does not collect them (`testpaths = ["tests"]`). They need `app/pytest.ini` and the `dev` group of `app/pyproject.toml`: `cd app; uv run pytest` gives 82 passed, 7 deselected. Running them that way installs his dev group into the shared `.venv`; `uv sync` at the root removes it again.
 - **Two ruff conventions:**
