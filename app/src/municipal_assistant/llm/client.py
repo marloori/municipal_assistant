@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from time import perf_counter
 from typing import Any
+from urllib.parse import urlparse
 
 import openai
 from openai import AsyncOpenAI
@@ -57,6 +58,19 @@ class LLMEmptyResponseError(LLMError):
     kind = "empty_response"  # call succeeded but produced no text
 
 
+class LLMConfigurationError(LLMError):
+    kind = "configuration"  # e.g. no API key for an endpoint that needs one
+
+
+# The OpenAI SDK requires some key; local servers (Ollama, vLLM) ignore it.
+_PLACEHOLDER_KEY = "not-needed"
+
+
+def _requires_api_key(base_url: str) -> bool:
+    host = urlparse(base_url).hostname or ""
+    return host == "openrouter.ai" or host.endswith(".openrouter.ai")
+
+
 @dataclass(frozen=True)
 class LLMResult:
     """Text plus the metadata L2 ch2 says to always log."""
@@ -83,8 +97,14 @@ class LLMResult:
 class LLMClient:
     def __init__(self, settings: Settings, client: AsyncOpenAI | None = None) -> None:
         self._settings = settings
+        key = settings.openai_api_key.get_secret_value()
+        if client is None and not key and _requires_api_key(settings.openai_base_url):
+            raise LLMConfigurationError(
+                f"OPENAI_API_KEY is not set, but {settings.openai_base_url} "
+                "requires one. Add it to the .env file at the repository root."
+            )
         self._client = client or AsyncOpenAI(
-            api_key=settings.openai_api_key.get_secret_value(),
+            api_key=key or _PLACEHOLDER_KEY,
             base_url=settings.openai_base_url,
             timeout=settings.llm_timeout_seconds,
             max_retries=settings.llm_max_retries,

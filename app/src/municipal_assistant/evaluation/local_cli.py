@@ -20,6 +20,7 @@ from municipal_assistant.evaluation.scorers import (
     urgency_level_matches,
 )
 from municipal_assistant.evaluation.task import EvaluationTask
+from municipal_assistant.llm.client import LLMConfigurationError
 from municipal_assistant.prompts.loader import load_prompt
 
 EVALUATORS = {
@@ -44,7 +45,7 @@ async def _run() -> dict:
 def main() -> int:
     try:
         result = asyncio.run(_run())
-    except ValidationError as exc:
+    except (ValidationError, LLMConfigurationError) as exc:
         print(f"Error [configuration]: {exc}", file=sys.stderr)
         return 2
     except ChatError as exc:

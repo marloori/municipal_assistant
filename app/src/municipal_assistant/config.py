@@ -40,7 +40,9 @@ class Settings(BaseSettings):
 
     # --- OpenRouter (OpenAI-compatible Responses API) ---------------------------
     # Names follow the interface expected by the OpenAI SDK, as in the course.
-    openai_api_key: SecretStr = Field(alias="OPENAI_API_KEY")
+    # Optional here, so the app starts on endpoints that need no key (Ollama,
+    # vLLM). The chat client refuses to start against OpenRouter without one.
+    openai_api_key: SecretStr = Field(default=SecretStr(""), alias="OPENAI_API_KEY")
     openai_base_url: str = Field(
         default="https://openrouter.ai/api/v1", alias="OPENAI_BASE_URL"
     )

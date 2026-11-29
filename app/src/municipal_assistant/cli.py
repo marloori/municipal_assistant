@@ -18,6 +18,7 @@ from pydantic import ValidationError
 
 from municipal_assistant.chat.service import ChatError, ChatReply, ChatService
 from municipal_assistant.config import Settings, get_settings
+from municipal_assistant.llm.client import LLMConfigurationError
 
 HELP = "Commands: /new (new session), /history, /exit"
 
@@ -150,6 +151,9 @@ def main(argv: list[str] | None = None) -> int:
         provider = setup_tracing(settings)
     try:
         return asyncio.run(_run(args, settings))
+    except LLMConfigurationError as exc:
+        print(f"Configuration error: {exc}", file=sys.stderr)
+        return 2
     except KeyboardInterrupt:
         return 130
     finally:
