@@ -253,7 +253,12 @@ Our pipeline must work **without** those curated annotations, because unseen PDF
 - `fusion_code/` is read-only reference: course solutions, written in pure Python by design. Reuse its patterns and cite the source file when adapting. Never import from it.
 - Never modify `data/corpus/`. Generated artefacts go to git-ignored folders.
 - When choosing between alternatives (OCR engine, embedding model, chunking, hybrid search, reranker), measure them on the same corpus and questions. Record the results and the choice in `docs/decisions.md`.
-- Course summaries: Google Drive `FUSIONLAB/RIASSUNTONE` (lectures 1–21).
+- Course summaries: Google Drive `FUSIONLAB/RIASSUNTONE` (lectures 1–26 and RAI 1–4; full chapters in `FUSIONLAB/MODULE 5/`). For the remaining steps:
+  - L22 ch. 3–8: threat model, prompt and tool hardening, output filter, red-teaming;
+  - L23 ch. 10–12: release criteria and governance;
+  - L24 ch. 4 and 6: retries, timeouts, logging;
+  - L25 ch. 1–4: memory bandwidth, KV cache, vLLM;
+  - RAI 1–4: EU AI Act transparency, human oversight, release evidence.
 - **End of day:** write `docs/journal/YYYY-MM-DD.md` covering goal, work done, decisions, verification, open problems, next steps and topics to study. The official documentation will be assembled later from these journals and `docs/decisions.md`.
 - Git: commit only when the user asks.
   - The remote `origin` is Lorenzo's repository `github.com/marloori/municipal_assistant`.
@@ -447,6 +452,15 @@ Dates are targets. FD = frontend & databases owner.
   - Citations are built only from retrieved chunk IDs; the model never invents a `document_id` or a page.
   - The agent abstains when evidence is missing, and keeps "missing", "unavailable" and "stopped" distinguishable.
   - Tools depend on the role; `citizen` gets only `search_policies`.
+  - Design rules (course L22 ch. 4–7, L24 ch. 4, L25 ch. 4):
+    - the system prompt and the tool descriptions are static: no user, document or tool text in them;
+    - retrieved chunks enter as data, wrapped with `document_id` and page;
+    - tool arguments are validated strictly (types, lengths, no extra fields);
+    - authorisation comes from the server-side session (chat cookie, role, stored proposal), never from model arguments;
+    - retry only transient errors, on reads and model calls; never retry a case-service write; with your own retries, set the SDK's `max_retries=0`;
+    - an overall deadline per chat request;
+    - `finish_reason == "length"` is "stopped", not an answer;
+    - the token and system-prompt fragments never reach the reply.
   - *Done when:* unit tests with a fake LLM cover confirm, cancel, an unrelated message while a proposal is pending, and a write timeout; the smoke check passes locally on Ollama.
   - State on 28 Nov:
     - Lorenzo's `feat/multi-turn-chat` has the chat service core: history, token budget, Phoenix tracing, a CLI. It has no retrieval, tools, `/chat` endpoint or confirm flow yet.
@@ -492,6 +506,7 @@ Dates are targets. FD = frontend & databases owner.
     - `docs/release-runbook.md`;
     - rehearsal in compose from an empty index: 12/12 PDFs in 67 s, 134 chunks, retrieval gate passed in a container;
     - the full smoke check waits for `/chat` (Step 6).
+  - Chat model: proposal D-022 (29 Nov, to agree), `Qwen/Qwen3.6-35B-A3B`. It is a MoE with about 3B active parameters, chosen because decode on the Spark is bound by its 273 GB/s memory bandwidth.
 
 - [ ] **Step 9b — Streamlit back-office and dashboard** (P1: after the P0 flow works) [proposed: Lorenzo]
   - One Streamlit app for administrators. It logs in through `/api/auth/login` as an admin and only calls the API: no direct access to Qdrant or PostgreSQL.
@@ -508,4 +523,8 @@ Dates are targets. FD = frontend & databases owner.
 
 - [ ] **Step 10 — Presentation and go/no-go** (Thu 3 Dec)
   - Two slides: a walkthrough of the repair enquiry, then the test command, the baseline results and one piece of evidence.
-  - The go/no-go criteria are the release gates (§2.3).
+  - The go/no-go criteria are the release gates (§2.3). In full, they are `docs/release-criteria.md` v1, written on 29 Nov before the chat was evaluated:
+    - hard criteria H1–H10, which allow no exception;
+    - soft criteria S1–S5;
+    - fail-closed rules;
+    - a decision-record template.

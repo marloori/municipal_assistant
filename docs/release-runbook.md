@@ -25,7 +25,7 @@ How to deploy the Latentia assistant on the shared DGX Spark, check it and decid
 - [ ] **vLLM container:** pull the newest `nvcr.io/nvidia/vllm` tag from the [NGC catalog](https://catalog.ngc.nvidia.com/orgs/nvidia/containers/vllm) and write it down here: `VLLM_TAG=__________` (**TO VERIFY**). NVIDIA's [Spark playbook](https://build.nvidia.com/spark/vllm/instructions) uses this container, and some containers need NGC credentials.
 - [ ] **Model weights in the Hugging Face cache on the Spark**, so nothing downloads during the slot:
   - the embedding model `BAAI/bge-m3`;
-  - the chat model: **TO DECIDE** in Step 6 (open weights, tool calling supported by vLLM). Take the tested launch flags, the tool-call parser included, from the vLLM Recipes linked in NVIDIA's playbook.
+  - the chat model: **TO DECIDE** in Step 6. Proposal D-022: `Qwen/Qwen3.6-35B-A3B` (FP8 variant if it holds quality), with the flags from its official vLLM recipe (vLLM ≥ 0.17). Pin the revision.
 - [ ] **A `.env` written on the Spark** (section 2), with fresh random secrets. It is never copied into an image or a chat.
 - [ ] **Free memory:** the Spark is shared. Check with `nvidia-smi` and `free -g` how much of the 128 GB unified memory is free, and size `--gpu-memory-utilization` below.
 
@@ -57,8 +57,9 @@ Run them on the compose network, so the app reaches them by name.
      --gpus all --ipc=host -p 127.0.0.1:8200:8000 \
      -v $HOME/.cache/huggingface:/root/.cache/huggingface \
      nvcr.io/nvidia/vllm:$VLLM_TAG \
-     vllm serve <CHAT_MODEL> --gpu-memory-utilization 0.55 \
+     vllm serve <CHAT_MODEL> --revision <REV> --gpu-memory-utilization 0.55 \
        --enable-auto-tool-choice --tool-call-parser <PARSER>
+   # proposal D-022: <CHAT_MODEL>=Qwen/Qwen3.6-35B-A3B(-FP8), <PARSER>=qwen3_coder, plus --reasoning-parser qwen3 (TO VERIFY)
    ```
 
 4. Check that both servers answer:

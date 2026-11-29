@@ -2,7 +2,7 @@
 
 **Updated: 2026-11-28 evening (Saturday). Release: Friday 4 December 2026.**
 
-This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-021).
+This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-022).
 
 ## Where we are
 
@@ -66,6 +66,10 @@ Tests: 429 passing (`uv run pytest`); frontend 48/48 (`node --test frontend/test
 | Fri 4 | release | release |
 
 - **Defer all P1 work** unless every P0 is green on Wednesday: Step 3b guardrail, Step 9b Streamlit, citizen features.
+- **New on 29 Nov:**
+  - `docs/release-criteria.md` v1, written before evaluating the chat: hard H1–H10, soft S1–S5, fail-closed rules, decision record, and what can be checked now;
+  - chat-model proposal D-022, `Qwen/Qwen3.6-35B-A3B`;
+  - course lectures 22–26 and RAI 1–4 mapped to the project (CLAUDE.md, section 7).
 - **Decisions needed:**
   - the Step 6 split (Sun);
   - the integration method and time (Sun);

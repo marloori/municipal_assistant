@@ -678,3 +678,43 @@ They keep the experiment reproducible (`uv sync --group rerank`). They are not i
 - the hosted case service.
 
 The step's original "done when" (full smoke check in compose) needs `/chat`.
+
+## D-022 — Chat model for the release: proposal (2026-11-29, to agree with Lorenzo)
+
+**Status:** proposed, not yet agreed. It applies course L25, chapters 1–4.
+
+**Context:**
+- The chat model must be open weights and served by vLLM on the shared DGX Spark (CLAUDE.md §1, §3).
+- It must support tool calling, and it must answer within the acceptance runner's 180 s per message (S2 asks for p95 ≤ 60 s).
+- Lorenzo develops on gpt-5-mini through OpenRouter; that model cannot run on the Spark.
+
+**Reasoning (L25 ch. 1):**
+- At low batch, generating a token means reading the active weights from memory, so decode speed is capped by memory bandwidth. The rough ceiling is bandwidth ÷ bytes of active weights per token.
+- The DGX Spark has **273 GB/s** of unified LPDDR5x, shared by the whole chip (NVIDIA hardware documentation).
+
+| Model shape | Bytes read per token (FP8) | Theoretical ceiling | Fit |
+| --- | --- | --- | --- |
+| dense 70B | ~70 GB | ~4 tok/s | too slow |
+| dense 32B | ~32 GB | ~8 tok/s | too slow for a tool loop of 2–3 calls |
+| dense 8B | ~8 GB | ~34 tok/s | fast; weaker tool use |
+| **MoE 35B with ~3B active (Qwen3.6-35B-A3B)** | ~3 GB | ~90 tok/s | fast, and stronger than a small dense model |
+
+These are orders of magnitude, not measurements. Real speed is lower: attention, KV-cache reads and overhead add to them.
+
+**Proposal:** **`Qwen/Qwen3.6-35B-A3B`**, FP8 variant if it holds quality on our cases.
+- The course itself uses this model (`qwen/qwen3.6-35b-a3b` in `fusion_code/academy-direct-lecture-22/evidence/live-validation.json`).
+- It is available on OpenRouter, so development can use **the same model** that runs on the Spark. That removes the gap between the development model and the release model.
+- It has an official vLLM recipe: vLLM ≥ 0.17, `--enable-auto-tool-choice --tool-call-parser qwen3_coder --reasoning-parser qwen3`. **TO VERIFY** on the day.
+- Memory: about 35 GB of weights in FP8 (every expert stays in memory) plus the KV cache, next to bge-m3 (about 1 GB). That fits on 128 GB, but the machine is shared, so `--gpu-memory-utilization` stays explicit (runbook, section 1).
+
+**Risks and what to check before Wednesday's freeze:**
+- **Tool-call reliability:** community reports say the shipped chat template or parser can drop tool calls. Run the acceptance cases on this exact model through vLLM as early as possible, not only through OpenRouter.
+- **Reasoning tokens:** they cost time on every turn. Measure them, and disable thinking for the chat if latency demands it (**TO VERIFY**: the exact option in the vLLM recipe).
+- **Which API:** the release path is safest with Chat Completions tool calling, the path the vLLM recipe tests. Lorenzo's client uses the Responses API, so it must be verified on vLLM or switched. "OpenAI-compatible" endpoints differ in parameters, streaming, token counts and errors (L25 ch. 2), so revalidate on the release endpoint.
+- **Measurements on the release endpoint** (L25 ch. 4):
+  - pin the model revision (`--revision`);
+  - exclude the warm-up from timings;
+  - treat `finish_reason == "length"` as a failure ("stopped"), never as a valid answer.
+- **Fallback, decided now and not on the day:** a smaller dense instruct model with a vLLM tool parser, chosen from the vLLM recipes and tested on the same cases.
+
+**Decision needed:** both owners agree on the model on Mon 30 Nov at the latest, and the runbook is updated with the exact command.
