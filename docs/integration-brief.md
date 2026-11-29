@@ -29,12 +29,12 @@ Written on 26 Nov 2026 for Lorenzo and for the Claude session on his machine. It
   - frontend built against a mock.
 - 290 tests; ruff and ty clean.
 - Not started:
-  - Step 5: dummy case service;
   - Step 6: chat agent and `POST /chat`;
   - Step 8: acceptance runner;
   - Step 9: arm64 images and runbook;
   - Step 10: slides.
 - Step 7, the frontend wiring to the real chat, waits for Step 6.
+- Added after this brief was first pushed: **Step 5, the dummy case service**, on branch `step-5-dummy-cases` (D-019, `dummy_cases/README.md`).
 
 **`feat/multi-turn-chat`** (Lorenzo):
 - a multi-turn chat service with a token budget and summarisation of old turns;
@@ -78,7 +78,7 @@ Small item: the Phoenix endpoint uses `localhost`. On Windows `127.0.0.1` avoids
 | PostgreSQL from now on, starting with chat history | Lorenzo |
 | Chat service, `POST /chat` (Step 6) | Lorenzo (started). The policy-search tool and the citations reuse `retrieval/search.py`; its owner helps. |
 | Case tools and the confirm flow (Step 6) | to agree |
-| Dummy case service (Step 5) | to agree |
+| Dummy case service (Step 5) | done on 28 Nov by the frontend and databases owner (branch `step-5-dummy-cases`, D-019) |
 | Frontend wiring to `/chat` (Step 7) | frontend and databases owner |
 | Acceptance runner (Step 8) | to agree |
 | Compose and runbook (Step 9) | Lorenzo; each owner writes the Dockerfile of their component |
