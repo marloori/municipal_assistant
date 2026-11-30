@@ -9,6 +9,11 @@ The UI endpoints check roles on the server (api/auth.py, api/admin.py), and requ
 information notice to be acknowledged first (api/notice.py, D-023). Every
 response carries an X-Request-ID, which is also the request id of its audit
 records.
+
+Tracing (docs/tracing.md): with TRACE_ENABLED=true (or `municipal-assistant-serve
+--trace`), spans go to Phoenix from start-up to shutdown. Chat turns and uploads
+answer with an X-Trace-Id as well; their spans carry the X-Request-ID as
+`request.id`, so a trace and its audit records can be matched both ways.
 """
 
 import logging
@@ -25,6 +30,8 @@ import openai
 from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from openinference.instrumentation import suppress_tracing
+from opentelemetry import trace
 from pydantic import BaseModel
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
@@ -42,6 +49,7 @@ from municipal_assistant.api.auth import (
 from municipal_assistant.api.notice import Notice, load_notice
 from municipal_assistant.api.services import Services, build_services
 from municipal_assistant.api.sessions import LoginThrottle, SessionSigner
+from municipal_assistant.api.trace_context import traced_upload
 from municipal_assistant.config import Settings, get_settings
 from municipal_assistant.db.users import User
 from municipal_assistant.ingestion.deadline import Deadline
@@ -50,6 +58,13 @@ from municipal_assistant.log_redaction import (
     ensure_app_log_handler,
     install_log_redaction,
     secret_values,
+)
+from municipal_assistant.tracing import (
+    ConversationAnchors,
+    set_attributes,
+    set_payload,
+    setup_tracing,
+    shutdown_tracing,
 )
 
 logger = logging.getLogger(__name__)
@@ -116,15 +131,35 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-        if getattr(app.state, "services", None) is None:
-            app.state.services = build_services(settings)
-        yield
-        app.state.services.close()
+        # Before the services: the OpenAI clients they create are then instrumented.
+        provider = setup_tracing(settings) if settings.trace_enabled else None
+        if provider is not None:
+            logger.info(
+                "Tracing to Phoenix project %r at %s",
+                settings.phoenix_project_name,
+                settings.phoenix_collector_endpoint,
+            )
+        try:
+            if getattr(app.state, "services", None) is None:
+                app.state.services = build_services(settings)
+            yield
+            app.state.services.close()
+        finally:
+            if provider is not None:
+                shutdown_tracing(provider)
 
-    app = FastAPI(title="Latentia front-desk assistant", lifespan=lifespan)
+    app = FastAPI(
+        title="Latentia front-desk assistant",
+        lifespan=lifespan,
+        # FastAPI's own OpenTelemetry spans (on by default once a provider exists) would make
+        # every request a separate trace, Docker's /health probes and static files included,
+        # and split a chat across traces. The app's spans carry the request id instead.
+        telemetry={"tracing": False, "metrics": False, "logs": False},
+    )
     app.state.services = services
     app.state.auth = auth_config
     app.state.notice = notice if notice is not None else load_notice(Path(settings.frontend_dir))
+    app.state.conversations = ConversationAnchors()  # one trace per web chat (tracing on)
 
     @app.middleware("http")
     async def request_context(
@@ -149,7 +184,9 @@ def create_app(
     @app.get("/health")
     def health(request: Request) -> JSONResponse:
         """200 when every service the app depends on answers; 503 with the reasons otherwise."""
-        problems = get_services(request).readiness_problems()
+        # Probed every few seconds by Docker: its embedding check must not flood Phoenix.
+        with suppress_tracing():
+            problems = get_services(request).readiness_problems()
         if problems:
             return JSONResponse(
                 status_code=503, content={"status": "unavailable", "problems": problems}
@@ -157,13 +194,34 @@ def create_app(
         return JSONResponse(content={"status": "ok"})
 
     @app.post("/documents", status_code=201, response_model=DocumentResponse)
-    def upload_document(request: Request, file: Annotated[UploadFile, File()]) -> DocumentResponse:
+    def upload_document(
+        request: Request, response: Response, file: Annotated[UploadFile, File()]
+    ) -> DocumentResponse:
         """Index one PDF synchronously; answer only once it is searchable.
 
         Sync on purpose: FastAPI runs it in a worker thread, so CPU-bound OCR
         does not block the event loop. Unauthenticated (contract); a signed-in
         uploader is recorded as `uploaded_by` and in the audit log.
         """
+        data = file.file.read(get_services(request).limits.max_bytes + 1)
+        with traced_upload(request, response, len(data)) as span:
+            set_payload(span, "document.file_name", file.filename)
+            result = _upload(request, file.filename, data)
+            set_attributes(
+                span,
+                {
+                    "document.id": result.document_id,
+                    "document.title": result.title,
+                    "document.status": result.status,
+                    "document.duplicate": result.duplicate,
+                    "document.chunks": result.chunks,
+                }
+                | {f"document.{stage}_s": seconds for stage, seconds in result.seconds.items()},
+            )
+            return result
+
+    def _upload(request: Request, file_name: str | None, data: bytes) -> DocumentResponse:
+        """The work of `upload_document`; every refusal is an HTTPException (red span)."""
         services = get_services(request)
         user = optional_user(request)
 
@@ -177,19 +235,22 @@ def create_app(
                 model_config=services.model_config or None,
             )
 
-        data = file.file.read(services.limits.max_bytes + 1)
         if len(data) > services.limits.max_bytes:
             audit("rejected:too_large")
             raise HTTPException(
                 413, f"The file is larger than {services.limits.max_bytes // (1024 * 1024)} MB."
             )
         try:
+            waiting = time.perf_counter()
             with services.ingest_lock:
                 # Counted from here: time spent waiting for the lock is not processing.
                 deadline = Deadline(services.ingest_max_s)
+                trace.get_current_span().set_attribute(
+                    "document.lock_wait_s", round(time.perf_counter() - waiting, 2)
+                )
                 result = ingest_pdf(
                     data,
-                    file.filename or "upload.pdf",  # display name only, never a path
+                    file_name or "upload.pdf",  # display name only, never a path
                     ocr=services.ocr,
                     embedder=services.embedder,
                     index=services.index,

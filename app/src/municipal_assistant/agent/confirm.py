@@ -26,6 +26,11 @@ is always dropped, so a second `confirm` cannot write twice.
 
 Every reply that reports a save contains the record's id (the `follow_up_id`, or
 the new case reference): the acceptance tests read only the reply.
+
+Tracing (docs/tracing.md): a `confirm` or `cancel` is a `chat.confirm` span with the
+decision, the proposal kind and the outcome; the case-service calls are its children,
+and a read-back is a `chat.confirm.read_back` span. Outcomes where the service failed
+or the save is uncertain are red. A message for the agent opens no span here.
 """
 
 import logging
@@ -49,6 +54,7 @@ from municipal_assistant.cases.client import (
     WriteOutcomeUnknown,
 )
 from municipal_assistant.cases.models import Case, CaseSummary, FollowUp
+from municipal_assistant.tracing import get_tracer, mark_failed, set_attributes, set_chain_kind
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +79,12 @@ Outcome = Literal[
     "cancelled",
     "nothing_to_cancel",
 ]
+
+
+# Outcomes shown red in Phoenix: the case service failed, or the save is uncertain.
+FAILED_OUTCOMES = frozenset(
+    {"outcome_unknown", "unavailable", "rejected", "failed", "not_configured"}
+)
 
 
 class CaseService(Protocol):
@@ -129,6 +141,31 @@ class ConfirmFlow:
         proposal = self._store.take(chat_id)  # any message consumes the pending proposal
         if decision == "other":
             return PassThrough(discarded=proposal)
+        with get_tracer().start_as_current_span("chat.confirm") as span:
+            set_chain_kind(span)
+            set_attributes(
+                span,
+                {
+                    "confirm.decision": decision,
+                    "confirm.proposal": proposal.kind if proposal else "none",
+                    "case.reference": _reference(proposal) if proposal else None,
+                },
+            )
+            result = self._decide(chat_id, decision, proposal)
+            set_attributes(
+                span,
+                {
+                    "confirm.outcome": result.outcome,
+                    "confirm.write_kind": result.write_result.kind if result.write_result else None,
+                    "confirm.write_id": result.write_result.id if result.write_result else None,
+                    "confirm.still_pending": result.pending is not None,
+                },
+            )
+            if result.outcome in FAILED_OUTCOMES:
+                mark_failed(span, f"confirm:{result.outcome}")
+            return result
+
+    def _decide(self, chat_id: str, decision: str, proposal: Proposal | None) -> Handled:
         if decision == "cancel":
             if proposal is None:
                 return Handled(
@@ -224,6 +261,15 @@ class ConfirmFlow:
     def _read_back_case(
         self, proposal: CaseProposal, before: set[str], cases: CaseService
     ) -> Handled:
+        with get_tracer().start_as_current_span("chat.confirm.read_back") as span:
+            set_chain_kind(span)
+            result = self._read_back_case_records(proposal, before, cases)
+            span.set_attribute("confirm.outcome", result.outcome)
+            return result
+
+    def _read_back_case_records(
+        self, proposal: CaseProposal, before: set[str], cases: CaseService
+    ) -> Handled:
         try:
             new = [s for s in cases.list_cases() if s.case_reference not in before]
             matches = [
@@ -259,6 +305,15 @@ class ConfirmFlow:
         )
 
     def _read_back_note(
+        self, proposal: FollowUpProposal, before: set[UUID], cases: CaseService
+    ) -> Handled:
+        with get_tracer().start_as_current_span("chat.confirm.read_back") as span:
+            set_chain_kind(span)
+            result = self._read_back_note_records(proposal, before, cases)
+            span.set_attribute("confirm.outcome", result.outcome)
+            return result
+
+    def _read_back_note_records(
         self, proposal: FollowUpProposal, before: set[UUID], cases: CaseService
     ) -> Handled:
         reference = proposal.case_reference

@@ -88,6 +88,12 @@ services:
       CHAT_DEADLINE_S: ${CHAT_DEADLINE_S:-}
       CHAT_MODEL_TIMEOUT_S: ${CHAT_MODEL_TIMEOUT_S:-}
       CHAT_EXTRA_BODY: ${CHAT_EXTRA_BODY:-}
+      # Tracing (docs/tracing.md). Off by default; with TRACE_ENABLED=true the spans go to the
+      # `phoenix` service below (`--profile observability`), or to CONTAINER_PHOENIX_COLLECTOR_ENDPOINT.
+      TRACE_ENABLED: ${TRACE_ENABLED:-false}
+      TRACE_HIDE_PAYLOADS: ${TRACE_HIDE_PAYLOADS:-false}
+      PHOENIX_PROJECT_NAME: ${PHOENIX_PROJECT_NAME:-municipal-assistant}
+      PHOENIX_COLLECTOR_ENDPOINT: ${CONTAINER_PHOENIX_COLLECTOR_ENDPOINT:-http://phoenix:6006/v1/traces}
     extra_hosts:
       # Built into Docker Desktop; needed on Linux (the DGX Spark) to reach vLLM on the host.
       - "host.docker.internal:host-gateway"
@@ -102,7 +108,22 @@ services:
         condition: service_healthy
     # The image has its own HEALTHCHECK on /health.
 
+  phoenix:
+    # Traces of the chat, the agent, retrieval and ingestion (docs/tracing.md). Optional:
+    #   docker compose --profile observability up -d phoenix
+    # Same version as the `arize-phoenix` dev dependency; images for amd64 and arm64.
+    # Bound to 127.0.0.1: traces may hold messages and case data (TRACE_HIDE_PAYLOADS).
+    image: arizephoenix/phoenix:version-22.1.0
+    profiles: ["observability"]
+    environment:
+      PHOENIX_WORKING_DIR: /mnt/data
+    ports:
+      - "127.0.0.1:${PHOENIX_PORT:-6006}:6006"  # UI and OTLP over HTTP (/v1/traces)
+    volumes:
+      - phoenix_data:/mnt/data
+
 volumes:
   qdrant_data:
   pg_data:
   app_storage:
+  phoenix_data:

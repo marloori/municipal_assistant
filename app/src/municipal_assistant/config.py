@@ -91,7 +91,10 @@ class Settings(BaseSettings):
     # Most recent turns always kept verbatim when summarising.
     keep_recent_turns: int = Field(default=4, ge=0, alias="KEEP_RECENT_TURNS")
 
-    # --- Tracing (L2 ch5, enabled with --trace) ----------------------------------
+    # --- Tracing (L2 ch5; docs/tracing.md) -----------------------------------------
+    # The API traces when this is true (`municipal-assistant-serve --trace` sets it);
+    # the terminal chat, the evaluation and the acceptance runner use `--trace`.
+    trace_enabled: bool = Field(default=False, alias="TRACE_ENABLED")
     phoenix_project_name: str = Field(
         default="municipal-assistant", alias="PHOENIX_PROJECT_NAME"
     )

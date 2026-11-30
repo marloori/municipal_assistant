@@ -3,13 +3,21 @@
 Stages: safety audit (Step 1), structure extraction (2a, 2b), chunking,
 dense and sparse embeddings, Qdrant upsert (2c). `ingest_pdf` is what the
 `POST /documents` endpoint calls.
+
+Tracing (docs/tracing.md): under the endpoint's `ingestion.document` span, each stage
+is a span: `ingestion.extract` (audit, OCR and structure), `ingestion.chunk`,
+`ingestion.embed` (the embedding calls are its children) and `ingestion.index`.
+A stage that runs out of time ends red with the `DeadlineExceeded` exception.
 """
 
 import hashlib
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import PurePath
+
+from opentelemetry import trace
 
 from municipal_assistant.ingestion.audit import DocumentAudit, audit_pdf
 from municipal_assistant.ingestion.chunking import chunk_document, chunk_quality
@@ -18,6 +26,7 @@ from municipal_assistant.ingestion.embeddings import DenseEmbedder, sparse_docum
 from municipal_assistant.ingestion.extraction import DocumentContent, PageInput, build_content
 from municipal_assistant.ingestion.index import ChunkIndex, DocumentRecord
 from municipal_assistant.ingestion.ocr import OcrEngine
+from municipal_assistant.tracing import get_tracer, set_attributes, set_chain_kind
 
 
 @dataclass
@@ -150,8 +159,13 @@ def _ingest_new(
     deadline: Deadline | None,
 ) -> IngestResult:
     """The work of `ingest_pdf` for a file that is not indexed yet."""
+    tracer = get_tracer()
+    trace.get_current_span().set_attribute("document.id", document_id)
     started = time.perf_counter()
-    extraction = extract_pdf(data, file_name, ocr, deadline)
+    with tracer.start_as_current_span("ingestion.extract") as span:
+        set_chain_kind(span)
+        extraction = extract_pdf(data, file_name, ocr, deadline)
+        _record_audit(span, extraction)
     extracted = time.perf_counter()
     if extraction.content is None:
         message = (
@@ -161,30 +175,46 @@ def _ingest_new(
         )
         return IngestResult(document_id, "rejected", message, audit=extraction.audit)
     content = extraction.content
-    chunks = chunk_document(document_id, content, max_tokens, overlap_share)
+    with tracer.start_as_current_span("ingestion.chunk") as span:
+        set_chain_kind(span)
+        chunks = chunk_document(document_id, content, max_tokens, overlap_share)
+        set_attributes(
+            span,
+            {
+                "chunk.count": len(chunks),
+                "chunk.max_tokens": max_tokens,
+                "chunk.overlap_share": overlap_share,
+            },
+        )
     if not chunks:
         return IngestResult(
             document_id, "rejected", "No readable text was found.", audit=extraction.audit
         )
 
-    if deadline is not None:
-        deadline.check("embedding")
-    dense = embedder.embed_documents([chunk.embed_text for chunk in chunks])
+    with tracer.start_as_current_span("ingestion.embed") as span:
+        set_chain_kind(span)
+        span.set_attribute("embedding.texts", len(chunks))
+        if deadline is not None:
+            deadline.check("embedding")
+        dense = embedder.embed_documents([chunk.embed_text for chunk in chunks])
     embedded = time.perf_counter()
-    if deadline is not None:
-        deadline.check("indexing")  # the last check: nothing has been written yet
-    sparse = [sparse_document_vector(chunk.embed_text) for chunk in chunks]
-    index.ensure_collection(len(dense[0]))
-    record = DocumentRecord(
-        document_id=document_id,
-        title=content.title,
-        pages=content.page_count,
-        chunks=len(chunks),
-        ingested_at=datetime.now(UTC).isoformat(timespec="seconds"),
-        uploaded_by=uploaded_by,
-        sha256=sha256,
-    )
-    index.add_document(record, chunks, dense, sparse)
+    with tracer.start_as_current_span("ingestion.index") as span:
+        set_chain_kind(span)
+        if deadline is not None:
+            deadline.check("indexing")  # the last check: nothing has been written yet
+        sparse = [sparse_document_vector(chunk.embed_text) for chunk in chunks]
+        index.ensure_collection(len(dense[0]))
+        record = DocumentRecord(
+            document_id=document_id,
+            title=content.title,
+            pages=content.page_count,
+            chunks=len(chunks),
+            ingested_at=datetime.now(UTC).isoformat(timespec="seconds"),
+            uploaded_by=uploaded_by,
+            sha256=sha256,
+        )
+        index.add_document(record, chunks, dense, sparse)
+        set_attributes(span, {"index.points": len(chunks), "index.dimensions": len(dense[0])})
     indexed = time.perf_counter()
     return IngestResult(
         document_id,
@@ -200,3 +230,23 @@ def _ingest_new(
         quality=chunk_quality(chunks, content, max_tokens),
         audit=extraction.audit,
     )
+
+
+def _record_audit(span: trace.Span, extraction: ExtractionResult) -> None:
+    """The safety audit's verdict on the extract span: pages by kind, OCR, findings."""
+    audit = extraction.audit
+    kinds = Counter(str(page.inventory.kind) for page in audit.pages)
+    set_attributes(
+        span,
+        {
+            "audit.status": audit.status,
+            "audit.pages": audit.page_count,
+            "audit.ocr_ran": audit.ocr_ran,
+            "audit.findings": len(audit.all_findings()),
+            "audit.quarantined_spans": sum(len(p.quarantined_span_ids) for p in audit.pages),
+            "audit.seconds": round(audit.seconds, 2),
+        }
+        | {f"audit.pages.{kind}": count for kind, count in kinds.items()},
+    )
+    if extraction.content is None:
+        span.set_attribute("audit.rejected", True)
