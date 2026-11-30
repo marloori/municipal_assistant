@@ -9,14 +9,16 @@ A front-desk assistant for the Civic Services of Latentia (a fictional municipal
 - **Release day:** [docs/release-runbook.md](docs/release-runbook.md).
 - **The whole pipeline in plain words:** [docs/rag-for-dummies.md](docs/rag-for-dummies.md).
 
-**Status (28 Nov 2026):** done:
+**Status (30 Nov 2026):** done:
 - the safety audit;
 - ingestion with OCR and `POST /documents`;
 - hybrid retrieval with its evaluation;
 - users, roles and the audit log;
 - the dummy case service;
 - the acceptance runner;
-- the arm64 images.
+- the arm64 images;
+- vLLM serve commands and probes for local deployment (see
+  docs/releas-runbook.md for details).
 
 Still to build: the chat agent and `POST /chat` (Step 6), then the frontend wiring (Step 7). Release: Friday 4 December 2026.
 
