@@ -22,61 +22,223 @@ How to deploy the Latentia assistant on the shared DGX Spark, check it and decid
   Keep the previous good tag's tar too: it is the rollback.
 - [ ] **On the Spark:** the repository is cloned at the release commit. The tar is copied over (scp or USB) and loaded with `docker load -i latentia-$TAG.tar`.
   - Building on the Spark instead also works when it has network: `docker compose build`, native arm64.
-- [ ] **vLLM container:** pull the newest `nvcr.io/nvidia/vllm` tag from the [NGC catalog](https://catalog.ngc.nvidia.com/orgs/nvidia/containers/vllm) and write it down here: `VLLM_TAG=__________` (**TO VERIFY**). NVIDIA's [Spark playbook](https://build.nvidia.com/spark/vllm/instructions) uses this container, and some containers need NGC credentials.
-- [ ] **Model weights in the Hugging Face cache on the Spark**, so nothing downloads during the slot:
-  - the embedding model `BAAI/bge-m3`;
-  - the chat model: **TO DECIDE** in Step 6. Proposal D-022: `Qwen/Qwen3.6-35B-A3B` (FP8 variant if it holds quality), with the flags from its official vLLM recipe (vLLM ≥ 0.17). Pin the revision.
+- [ ] **vLLM container:** pick the newest `nvcr.io/nvidia/vllm` tag from the [NGC catalog](https://catalog.ngc.nvidia.com/orgs/nvidia/containers/vllm) and write it down here: `VLLM_TAG=__________` (**TO VERIFY**). NVIDIA's [Spark playbook](https://build.nvidia.com/spark/vllm/instructions) uses this container; some tags need NGC credentials (`docker login nvcr.io`). It must be vLLM ≥ 0.17 (Qwen3.6 recipe, D-022).
+- [ ] **Pin the four model revisions** and write them down here. On any machine with network:
+
+  ```bash
+  for repo in BAAI/bge-m3 Qwen/Qwen3.6-35B-A3B-FP8 RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic \
+              mistralai/Ministral-3-14B-Instruct-2512; do
+    uv run --no-project --with huggingface_hub python -c \
+      "from huggingface_hub import HfApi; import sys; print(sys.argv[1], HfApi().model_info(sys.argv[1]).sha)" "$repo"
+  done
+  ```
+
+  Revisions read on 30 Nov (all four repositories are public, none is gated). Rerun the loop the day before; if a revision changed, decide whether to keep the pinned one.
+
+  ```bash
+  export EMBED_REV=5617a9f61b028005a4858fdac845db406aefb181
+  export QWEN_REV=c653bba46dfa06e9658dcc0b0dc87fe4685f14a2
+  export GEMMA_REV=ed35d7abe5d940da41b4ff06eb482feb0be8cb44
+  export MINISTRAL_REV=d5c22c88d8d86ab6a1eb7a0a804720a111810dee
+  ```
+
+  | Model | Role | Repository size |
+  | --- | --- | --- |
+  | `BAAI/bge-m3` | embeddings | 4.6 GB (weights about 2.3 GB, plus other formats) |
+  | `Qwen/Qwen3.6-35B-A3B-FP8` | chat, main (D-022) | 37.5 GB |
+  | `RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic` | chat, fallback 1 | 28.7 GB |
+  | `mistralai/Ministral-3-14B-Instruct-2512` | chat, fallback 2 | 31.5 GB (two formats) |
+
+- [ ] **Weights and the vLLM image reach the Spark without the slot's network.** The Spark is available only on Friday morning (D-022), and about 100 GB of weights plus the image would take long on an unknown link. Prepare **plan B on an external SSD (≥ 150 GB)**:
+
+  ```bash
+  export HF_HOME=/media/ssd/hf      # the SSD: becomes the Spark's cache, copied or mounted as is
+  for spec in "BAAI/bge-m3 $EMBED_REV" "Qwen/Qwen3.6-35B-A3B-FP8 $QWEN_REV" \
+              "RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic $GEMMA_REV" \
+              "mistralai/Ministral-3-14B-Instruct-2512 $MINISTRAL_REV"; do
+    set -- $spec; uvx --from huggingface_hub hf download "$1" --revision "$2"
+  done
+  docker pull --platform linux/arm64 nvcr.io/nvidia/vllm:$VLLM_TAG
+  docker save nvcr.io/nvidia/vllm:$VLLM_TAG -o /media/ssd/vllm-$VLLM_TAG.tar
+  ```
+
+  On the Spark, if its network is fast, download the same way, **bge-m3 and Qwen first** (the slot needs only those); start the fallbacks in the background.
 - [ ] **A `.env` written on the Spark** (section 2), with fresh random secrets. It is never copied into an image or a chat.
-- [ ] **Free memory:** the Spark is shared. Check with `nvidia-smi` and `free -g` how much of the 128 GB unified memory is free, and size `--gpu-memory-utilization` below.
+- [ ] **Free memory:** the Spark is shared. Check how much of the 128 GB unified memory is free (checklist A) and size `--gpu-memory-utilization` in section 1.
+
+## 0b. On the Spark: checklist for the first 45 minutes
+
+The Spark is seen for the first time on Friday morning (D-022), so nothing about it is rehearsed. Work down this list in order; every item has a command, what to expect, and what to do if it fails. Paste the shared settings of section 1, step 1, first. Tick each box in a copy of this file and keep it with the evidence.
+
+**A. The machine (5 min)**
+
+- [ ] **A1 Architecture and GPU:** `uname -m` prints `aarch64`; `nvidia-smi` shows the GB10 GPU and a driver version. The memory columns may read "Not Supported" on unified memory (**TO VERIFY**): use A2 for memory.
+- [ ] **A2 Free memory and other users:** `free -g` (column *available*) and `docker ps --format '{{.Names}}  {{.Image}}'`.
+  - ≥ 50 GB available: the main model (section 1, step 4).
+  - 35–50 GB: fallback 1, Gemma (step 5). Less than 35 GB: fallback 2, Ministral (step 6), and tell the organisers.
+- [ ] **A3 Docker, Compose and GPUs in containers:** `docker compose version` prints v2 (the plugin is a separate package on some systems), then `docker run --rm --gpus all "$VLLM_IMAGE" nvidia-smi -L` lists the GPU. If the image is missing: `docker load -i vllm-$VLLM_TAG.tar` from the SSD.
+- [ ] **A4 Disk:** `df -h "$HF_HOME" /var/lib/docker`: about 120 GB free if the weights still have to be downloaded or copied.
+- [ ] **A5 Ports free:** `ss -ltn | grep -E ':(8000|8100|8200|5432|6333|6334)\b'` prints nothing. The app reaches the databases and vLLM over the compose network, so only these host ports can clash. If 5432 is taken, set `POSTGRES_PORT` in `.env`; for any other, agree a change with whoever holds it.
+
+**B. Software (10 min)**
+
+- [ ] **B1 Release commit:** `git describe --tags --exact-match` prints the release tag; `git status --short` prints nothing.
+- [ ] **B2 Our images are arm64:** `docker image inspect --format '{{.Architecture}}' latentia-app:$TAG latentia-dummy-cases:$TAG` prints `arm64` twice. If missing: `docker load -i latentia-$TAG.tar`.
+- [ ] **B3 vLLM version:** `docker run --rm "$VLLM_IMAGE" vllm --version` is 0.17 or newer (the Qwen3.6 recipe). Older: look for a newer NGC tag before going on.
+- [ ] **B4 Parser names in this vLLM:**
+
+  ```bash
+  docker run --rm "$VLLM_IMAGE" vllm serve --help=all 2>/dev/null \
+    | grep -A6 -E -- '--(tool-call|reasoning)-parser'
+  ```
+
+  The lists must contain `qwen3_coder`, `qwen3` and `mistral`. Write down the Gemma 4 tool parser as `GEMMA_PARSER=________`. If `qwen3_coder` is missing, try `hermes` for Qwen, and let the probe decide.
+- [ ] **B5 Weights at the pinned revisions** (the servers run offline):
+
+  ```bash
+  for pair in "BAAI/bge-m3 $EMBED_REV" "Qwen/Qwen3.6-35B-A3B-FP8 $QWEN_REV" \
+              "RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic $GEMMA_REV" \
+              "mistralai/Ministral-3-14B-Instruct-2512 $MINISTRAL_REV"; do
+    set -- $pair; d="$HF_HOME/hub/models--${1//\//--}/snapshots/$2"
+    [ -d "$d" ] && echo "ok       $1" || echo "MISSING  $1"
+  done
+  ```
+
+  bge-m3 and Qwen must be `ok` before going on; the fallbacks can finish downloading in the background (section 0).
+
+**C. Configuration (5 min)**
+
+- [ ] **C1 `.env` complete:** `docker compose config -q && echo complete` names any missing required variable. Never run `docker compose config` **without** a filter where others can see the screen: it prints the resolved secrets.
+- [ ] **C2 The app points at the servers:**
+
+  ```bash
+  docker compose config | grep -E '^\s+(LLM_BASE_URL|LLM_MODEL|EMBEDDING_BASE_URL|EMBEDDING_MODEL|CHAT_EXTRA_BODY):'
+  ```
+
+  Expected: `http://vllm-chat:8000/v1`, `http://vllm-embed:8000/v1`, the served ids of section 1, and the `CHAT_EXTRA_BODY` that matches the chat model (section 2).
+
+**D. The model servers (15 min)**
+
+- [ ] **D1 Start them:** section 1, steps 3 and 4 (or the fallback), then wait for step 7's `ready`. Watch `docker logs -f vllm-chat` for errors; the out-of-memory remedies are in section 1, step 2.
+- [ ] **D2 Served names:** `curl -s 127.0.0.1:8100/v1/models` and `curl -s 127.0.0.1:8200/v1/models` list exactly `BAAI/bge-m3` and the chat id.
+- [ ] **D3 Model probe**, through the app's own code, with the app's environment, on the compose network:
+
+  ```bash
+  APP_TAG=$TAG docker compose run --rm --no-deps \
+    -v "$PWD/infra/vllm:/srv/infra/vllm:ro" app python /srv/infra/vllm/probe_models.py
+  ```
+
+  It must end with `All model checks passed.` (a `WARN` on latency is allowed; note it). On a `FAIL`:
+
+  | Check | Likely cause | Action |
+  | --- | --- | --- |
+  | `config` | `LLM_MODEL` or `CHAT_EXTRA_BODY` in `.env` | fix `.env` (C2) |
+  | `embed` | wrong model or server down | D2; `docker logs vllm-embed` |
+  | `answer` | structured output refused, or `length` | the server log names the problem; `length` usually means thinking is on |
+  | `thinking` | the reasoning switch has no effect | check `CHAT_EXTRA_BODY` against the model card's chat-template option |
+  | `read_tool` / `write_tool` "written as text" | wrong or missing tool parser | try the other candidate parser (B4); if none works, the next fallback model |
+
+**E. The app (5 min)**
+
+- [ ] **E1 Start it:** section 3; `/health` must answer 200.
+- [ ] **E2 Smoke check:** section 4, on the empty index.
+
+**F. Decision at about minute 45**
+
+- Main model: probe and smoke passed → continue with section 5.
+- Otherwise fallback 1, then fallback 2, repeating D and E with each. A fallback is a model change: write it into the `--model-config` of every run.
+- None passes: no-go, explained with the template of section 7, quoting the probe's output.
 
 ## 1. Start the model servers (vLLM)
 
-Run them on the compose network, so the app reaches them by name.
+Both servers run in the NVIDIA vLLM container on the compose network, so the app reaches them by name (`vllm-embed`, `vllm-chat`). The loopback ports are only for the checks. **Only one chat model runs at a time** next to bge-m3: a fallback means stopping the main model first.
 
-1. Create the network: start the databases first.
-
-   ```bash
-   export COMPOSE_PROJECT_NAME=latentia   # unique on a shared machine; volumes are named after it
-   docker compose up -d qdrant postgres
-   ```
-
-2. Start the embedding server. bge-m3 is small, about 1.1 GB in fp16; vLLM's default would take 90 % of the memory.
+1. **Shared settings** for every command below (paste once per shell):
 
    ```bash
-   docker run -d --name vllm-embed --network ${COMPOSE_PROJECT_NAME}_default \
-     --gpus all --ipc=host -p 127.0.0.1:8100:8000 \
-     -v $HOME/.cache/huggingface:/root/.cache/huggingface \
-     nvcr.io/nvidia/vllm:$VLLM_TAG \
-     vllm serve BAAI/bge-m3 --gpu-memory-utilization 0.08
+   cd ~/latentia                               # the repository, at the release commit
+   export COMPOSE_PROJECT_NAME=latentia        # compose.yaml also says name: latentia
+   export VLLM_IMAGE=nvcr.io/nvidia/vllm:$VLLM_TAG
+   export HF_HOME=$HOME/.cache/huggingface     # or the plan-B SSD path
+   export EMBED_REV=... QWEN_REV=... GEMMA_REV=... MINISTRAL_REV=...   # section 0
+   VLLM_RUN=(docker run -d --network ${COMPOSE_PROJECT_NAME}_default
+     --gpus all --ipc=host --ulimit memlock=-1 --ulimit stack=67108864
+     -v "$HF_HOME":/root/.cache/huggingface -e HF_HUB_OFFLINE=1)
    ```
 
-3. Start the chat server. Use the model and flags decided in Step 6 (**TO DECIDE**, **TO VERIFY**).
+   - `HF_HUB_OFFLINE=1`: a missing or wrong revision fails at once, instead of starting a 37 GB download in the slot.
+   - Start the databases first: `docker compose up -d qdrant postgres` creates the network.
+
+2. **Memory.** `--gpu-memory-utilization` is a share of the **whole** 128 GB, and each server reserves its share at start-up. About 50–60 GB are expected to be free (D-022).
+
+   | Server | Weights | Share | Reserved | Left for KV cache and graphs |
+   | --- | --- | --- | --- | --- |
+   | bge-m3 | ~2.3 GB | 0.05 | 6.4 GB | plenty |
+   | Qwen3.6-35B-A3B-FP8 | 37.5 GB | 0.33 | 42 GB | ~4.5 GB: enough for 16k tokens × a few sequences |
+   | Gemma 4 26B-A4B FP8 | 28.7 GB | 0.30 | 38 GB | ~9 GB |
+   | Ministral 3 14B (FP8 load) | ~16 GB | 0.22 | 28 GB | ~12 GB |
+
+   If the chat server stops at start-up with an out-of-memory or "free memory … less than desired" error: add `--enforce-eager` (no CUDA graphs: slower, smaller), then `--kv-cache-dtype fp8`, then raise the share by 0.02 if memory allows. With less than about 45 GB free, Qwen does not fit: go to fallback 1.
+
+3. **Embedding server** (bge-m3, 1024 dimensions):
 
    ```bash
-   docker run -d --name vllm-chat --network ${COMPOSE_PROJECT_NAME}_default \
-     --gpus all --ipc=host -p 127.0.0.1:8200:8000 \
-     -v $HOME/.cache/huggingface:/root/.cache/huggingface \
-     nvcr.io/nvidia/vllm:$VLLM_TAG \
-     vllm serve <CHAT_MODEL> --revision <REV> --gpu-memory-utilization 0.55 \
-       --enable-auto-tool-choice --tool-call-parser <PARSER>
-   # proposal D-022: <CHAT_MODEL>=Qwen/Qwen3.6-35B-A3B(-FP8), <PARSER>=qwen3_coder, plus --reasoning-parser qwen3 (TO VERIFY)
+   "${VLLM_RUN[@]}" --name vllm-embed -p 127.0.0.1:8100:8000 "$VLLM_IMAGE" \
+     vllm serve BAAI/bge-m3 --revision "$EMBED_REV" \
+       --runner pooling --max-model-len 8192 --gpu-memory-utilization 0.05
    ```
 
-4. Check that both servers answer:
-   - `curl -s 127.0.0.1:8100/v1/models` lists `BAAI/bge-m3`;
-   - `curl -s 127.0.0.1:8200/v1/models` lists the chat model.
+   `--runner pooling` needs a recent vLLM; an older one spells it `--task embed`. bge-m3 rejects the `dimensions` parameter, and the app never sends it.
 
-   Then embed one word:
+4. **Chat server, main model** (D-022: Qwen3.6-35B-A3B in FP8, thinking off):
 
    ```bash
-   curl -s 127.0.0.1:8100/v1/embeddings -H 'Content-Type: application/json' \
-     -d '{"model":"BAAI/bge-m3","input":["health check"]}' | head -c 200
+   "${VLLM_RUN[@]}" --name vllm-chat -p 127.0.0.1:8200:8000 "$VLLM_IMAGE" \
+     vllm serve Qwen/Qwen3.6-35B-A3B-FP8 --revision "$QWEN_REV" \
+       --max-model-len 16384 --gpu-memory-utilization 0.33 --max-num-seqs 8 \
+       --enable-auto-tool-choice --tool-call-parser qwen3_coder --reasoning-parser qwen3
    ```
 
-Notes:
-- **Runner:** vLLM picks the embedding runner for bge-m3 by itself; `--runner pooling` is optional ([vLLM pooling models](https://docs.vllm.ai/en/stable/models/pooling_models/embed/)).
-- **No `dimensions` parameter:** bge-m3 rejects it, and the app never sends it.
-- **Why not `127.0.0.1` alone:** on Linux, a server bound only to `127.0.0.1` is not reachable from containers through `host.docker.internal`. That is why vLLM joins the compose network. The loopback ports are only for the checks above.
+   `.env`: `LLM_MODEL=Qwen/Qwen3.6-35B-A3B-FP8` and `CHAT_EXTRA_BODY='{"chat_template_kwargs": {"enable_thinking": false}}'`.
+
+5. **Fallback 1, Gemma 4 26B-A4B FP8** (`docker rm -f vllm-chat` first):
+
+   ```bash
+   "${VLLM_RUN[@]}" --name vllm-chat -p 127.0.0.1:8200:8000 "$VLLM_IMAGE" \
+     vllm serve RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic --revision "$GEMMA_REV" \
+       --max-model-len 16384 --gpu-memory-utilization 0.30 --max-num-seqs 8 \
+       --enable-auto-tool-choice --tool-call-parser "$GEMMA_PARSER"
+   ```
+
+   `GEMMA_PARSER` is **TO VERIFY**: take the Gemma 4 name from the parser list (checklist B4). `.env`: `LLM_MODEL=RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic`, `CHAT_EXTRA_BODY='{}'`.
+
+6. **Fallback 2, Ministral 3 14B** (`docker rm -f vllm-chat` first):
+
+   ```bash
+   "${VLLM_RUN[@]}" --name vllm-chat -p 127.0.0.1:8200:8000 "$VLLM_IMAGE" \
+     vllm serve mistralai/Ministral-3-14B-Instruct-2512 --revision "$MINISTRAL_REV" \
+       --tokenizer-mode mistral --config-format mistral --load-format mistral \
+       --max-model-len 16384 --gpu-memory-utilization 0.22 --max-num-seqs 8 \
+       --enable-auto-tool-choice --tool-call-parser mistral
+   ```
+
+   `.env`: `LLM_MODEL=mistralai/Ministral-3-14B-Instruct-2512`, `CHAT_EXTRA_BODY='{}'`. Its write tools broke on Ollama (D-022): the probe's `write_tool` check is the one to watch.
+
+7. **Wait until both are ready**, then run the model probe (checklist D):
+
+   ```bash
+   until curl -sf 127.0.0.1:8100/health && curl -sf 127.0.0.1:8200/health; do sleep 10; done; echo ready
+   ```
+
+   Loading Qwen takes minutes. `docker logs -f vllm-chat` shows progress; note the line with the KV-cache size and the maximum concurrency for 16,384 tokens.
+
+Why these flags:
+- **`--max-model-len 16384`:** the app's `CONTEXT_WINDOW` is 16,000 and `MAX_OUTPUT_TOKENS` 1,500 (the defaults). `compose.yaml` does **not** forward either variable to the app container, so the defaults always apply there: the server must accept at least 16,000 tokens. A larger value only costs KV cache.
+- **`--enable-auto-tool-choice` plus `--tool-call-parser`:** the app sends `tool_choice: "auto"` (D-029). Without both flags, vLLM rejects the request or returns the tool call as plain text, which the agent stops.
+- **`--reasoning-parser qwen3`** keeps any thinking text out of the answer; thinking itself is switched off per request by `CHAT_EXTRA_BODY`.
+- **`--max-num-seqs 8`:** the acceptance runner sends one message at a time; a few staff at most use the UI. Fewer sequences means smaller CUDA-graph and KV reservations.
+- **No `--api-key`:** the servers are not published to the LAN (ports bound to 127.0.0.1, the app reaches them on the compose network). Any value works for `LLM_API_KEY` and `EMBEDDING_API_KEY`.
+- **Model names:** the served name is the Hugging Face id, so the acceptance report's `--model-config` and `LLM_MODEL` name exactly the checkpoint.
 
 ## 2. Environment on the Spark (`.env`)
 
@@ -86,14 +248,14 @@ Notes:
 | `EMBEDDING_MODEL` | `BAAI/bge-m3` (the served name; the Qdrant collection is named after it, so the index starts empty) |
 | `EMBEDDING_API_KEY`, `LLM_API_KEY` | any value (vLLM without `--api-key`; the servers are not published to the LAN) |
 | `CONTAINER_LLM_BASE_URL` | `http://vllm-chat:8000/v1` |
-| `LLM_MODEL` | the chat model's served name |
+| `LLM_MODEL` | the chat model's served name, which is its Hugging Face id (section 1): `Qwen/Qwen3.6-35B-A3B-FP8`, or the fallback's |
 | `CONTAINER_CASE_SERVICE_URL` | the hosted case service URL, sent privately on the day |
 | `CASE_SERVICE_URL`, `CASE_SERVICE_TOKEN` | the same URL, and the team token sent privately. The token goes only here, never in a prompt, a log, the browser or an image |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | fresh values |
 | `SESSION_SECRET` | 32+ random characters: `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
 | `APP_BIND` | the Spark's LAN address if the tests run from a laptop; `127.0.0.1` if they run on the Spark |
-| `CONTEXT_WINDOW` | the chat model's real window: the same number as vLLM's `--max-model-len` for it, or smaller (D-031). With 16000 or more the defaults fit; with less, lower `RETRIEVED_CONTEXT_BUDGET` too, or the app refuses to start |
-| `CHAT_EXTRA_BODY` | the switch that turns reasoning off on vLLM, as JSON in single quotes, e.g. `'{"chat_template_kwargs": {"enable_thinking": false}}'` for Qwen (to verify on the Spark; Lorenzo's `vllm serve` notes). Empty means Ollama's `{"reasoning_effort": "none"}` |
+| `CONTEXT_WINDOW`, `MAX_OUTPUT_TOKENS` | **leave unset.** `compose.yaml` does not forward them to the app container, so the app always runs with 16,000 and 1,500 there; vLLM's `--max-model-len 16384` matches (section 1). To change them, first add both to the `app` service's `environment` in `compose.yaml` (D-031) |
+| `CHAT_EXTRA_BODY` | the reasoning switch, JSON in single quotes. **Qwen:** `'{"chat_template_kwargs": {"enable_thinking": false}}'`. **Gemma, Ministral:** `'{}'`. Never leave it empty on the Spark: empty means Ollama's `{"reasoning_effort": "none"}`. The probe's `thinking` check proves the switch works |
 | `INGEST_MAX_S` | empty (180 s per upload, D-024). If the first uploads on the Spark are much slower than on the development PC (slowest corpus file there: 29.8 s), raise it before the acceptance run, and keep it under the runner's 600 s upload timeout |
 
 The laptop that runs the tests needs only `CASE_SERVICE_URL` and `CASE_SERVICE_TOKEN` in its own `.env`.
@@ -161,7 +323,7 @@ Read the "Release gates" table at the top of `report.md`.
 | Problem | Action |
 | --- | --- |
 | The new app image misbehaves | `docker load -i latentia-<previous>.tar`, then `APP_TAG=<previous> docker compose up -d --no-build app`. Rerun sections 4–5. The index and the database stay. |
-| The chat model fails or runs out of memory | `docker rm -f vllm-chat`, start it again with a smaller model or less memory, set `LLM_MODEL`, then `docker compose up -d --no-build app` to recreate the app with the new value. |
+| The chat model fails or runs out of memory | `docker rm -f vllm-chat`; start the next fallback (section 1, steps 5–6); set `LLM_MODEL` and `CHAT_EXTRA_BODY` for it (section 2); run the probe (checklist D3); then `APP_TAG=$TAG docker compose up -d --no-build app` to recreate the app with the new values. |
 | The embedding server is down | `/health` answers 503. Restart `vllm-embed`. A different embedding model means a new, empty collection: re-run section 5 to ingest. |
 | Any doubt about the data | `docker compose down -v` deletes the index, the database and the stored PDFs of this project, and nothing else. Then restart from section 1. Only from an empty start do the ingestion times count. |
 | Nothing works in the slot | No-go, explained with the template above. Use the evidence from the last good run (the rehearsal) to show what was done. |
@@ -174,7 +336,8 @@ Read the "Release gates" table at the top of `report.md`.
 
 ## Open points before 4 December
 
-- **TO DECIDE:** the chat model and its tool-call parser (Step 6), and its memory share next to bge-m3 on a shared Spark.
-- **TO VERIFY:** the NGC vLLM tag; whether the chosen vLLM serves the API the chat client uses (Chat Completions or Responses) with tool calls.
-- **Not rehearsed yet:** a real arm64 run on the Spark with vLLM; the chat path (not built); the hosted case service.
-- **Compose:** Lorenzo owns `compose.yaml`; this runbook follows the version on the `step-9-docker` branch.
+- **Decided (D-022):** Qwen3.6-35B-A3B FP8 with thinking off; fallbacks Gemma 4 26B-A4B FP8, then Ministral 3 14B; tool calls through Chat Completions. The commands are in section 1, the revisions in section 0.
+- **TO VERIFY on the Spark** (checklist): the NGC vLLM tag and its version (B3); the Gemma 4 tool-parser name (B4); how vLLM's start-up memory check behaves on shared unified memory (D1); whether `nvidia-smi` reports memory (A1); that the Qwen thinking switch works through `chat_template_kwargs` (probe `thinking`).
+- **Before Thursday:** fill the SSD for plan B (section 0); test `infra/vllm/probe_models.py` once against OpenRouter or Ollama with the release environment, so its only unknown on Friday is the server.
+- **Not rehearsed:** a real arm64 run on the Spark with vLLM; the hosted case service.
+- **Compose:** Lorenzo owns `compose.yaml`. It does not forward `CONTEXT_WINDOW` or `MAX_OUTPUT_TOKENS` to the app (section 2); forward them only together with a matching `--max-model-len`.
