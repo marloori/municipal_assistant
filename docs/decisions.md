@@ -1468,3 +1468,21 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
   - a model copies the form of what it sees, so text written by code for people does not belong in its context;
   - scope every rule to the turn it is about;
   - a single green run proves little.
+
+## D-034 — One trace shape for every path, in one Phoenix project (2026-11-30)
+
+**Context:**
+- Only the terminal chat (`chat/service.py`) and the evaluation were traced. The web path the release runs (`POST /chat`: the agent, its tools, retrieval, the case service, the confirm flow) and ingestion sent nothing, and the API had no switch to turn tracing on.
+- FastAPI 0.165 emits its own request spans as soon as a tracer provider exists. Each request would be a separate trace, Docker's `/health` probes included.
+
+**Decision** (docs/tracing.md):
+- **One switch per entry point, one module:** `tracing.setup_tracing()` for every entry point (idempotent); `TRACE_ENABLED=true` or `municipal-assistant-serve --trace` for the API; `--trace` for the terminal chat and the acceptance runner. One Phoenix project for live traffic; the evaluation keeps its own experiments and `evaluators` project.
+- **A web chat is one trace,** like a terminal conversation: an anchor `chat.conversation` per `chat_id` (`ConversationAnchors`), one `chat.turn` per request, `chat.conversation.end` on New chat. Under a turn: `agent.run` with its two phases, one TOOL span per tool call, `retrieval.search` (RETRIEVER, with the passages), `case_service` client spans, and `chat.confirm` with its read-back. Uploads are `ingestion.document` with one span per stage.
+- **Correlation:** chat and upload responses carry `X-Trace-Id`, and spans carry `request.id` (the audit log's `X-Request-ID`). The acceptance runner sends a `traceparent`, so each case is one trace including the app's spans.
+- **Privacy:** the chat cookie is a capability, so spans carry only its hash as `session.id`; no headers or bodies of the case service; embedding vectors never exported; `TRACE_HIDE_PAYLOADS` also drops messages, replies, tool arguments and results, and `user.id`.
+- **Not traced:** `/health` (`suppress_tracing`) and FastAPI's own spans (`telemetry=` off; FastAPI ≥ 0.165 is now the floor).
+
+**Consequences and limits:**
+- With tracing off, the spans go to OpenTelemetry's no-op provider, and `ConversationAnchors` keeps nothing.
+- Conversation anchors live in memory, like the chats. After a restart, a chat continues in a new trace with the same `session.id`.
+- **Open:** the golden-set evaluation still measures `ChatService` (the terminal chat), not the agent that serves `/chat`. Pointing it at the agent is a separate change (its answer format differs: D-032).

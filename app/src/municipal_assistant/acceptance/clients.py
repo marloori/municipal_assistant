@@ -3,6 +3,9 @@
 Every request is recorded as an `Exchange` for the report: kind, path, status, time and
 error class. Headers and bodies are not recorded, so the case-service token cannot reach
 the results folder.
+
+With `--trace`, every request carries the W3C `traceparent` of the current case span, so
+the app's spans for the case (its chats and uploads) land in the case's trace.
 """
 
 import time
@@ -13,6 +16,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import httpx
+from opentelemetry.propagate import inject
 
 ExchangeKind = Literal["health", "upload", "chat", "case_read", "case_control"]
 ClientFactory = Callable[[], httpx.Client]
@@ -201,6 +205,10 @@ def _send(
     path: str,
     **kwargs: Any,
 ) -> Response:
+    headers = dict(kwargs.pop("headers", None) or {})
+    inject(headers)  # nothing unless tracing is on and a case span is current
+    if headers:
+        kwargs["headers"] = headers
     started = time.perf_counter()
     try:
         with recorder.record(kind, method, path) as status:

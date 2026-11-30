@@ -61,6 +61,15 @@ def test_environment_overrides_and_empty_values(
     assert settings.context_window == 32000
 
 
+def test_api_tracing_is_off_unless_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TRACE_ENABLED", raising=False)
+    assert make_settings().trace_enabled is False
+    monkeypatch.setenv(
+        "TRACE_ENABLED", "true"
+    )  # what `municipal-assistant-serve --trace` sets
+    assert make_settings().trace_enabled is True
+
+
 def test_output_buffer_must_leave_room_for_input() -> None:
     with pytest.raises(ValidationError, match="CONTEXT_WINDOW"):
         make_settings(CONTEXT_WINDOW=1000, MAX_OUTPUT_TOKENS=900, CONTEXT_MARGIN=100)

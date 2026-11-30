@@ -6,6 +6,10 @@
 The case service is read from CASE_SERVICE_URL and CASE_SERVICE_TOKEN (environment or .env):
 the runner reads it to verify writes and, with the dummy, to simulate an outage.
 Exit code: 0 GO, 1 NO-GO, 2 configuration error. Results go to tests/acceptance/results/.
+
+With `--trace`, the run is one Phoenix trace (PHOENIX_* settings, docs/tracing.md):
+`acceptance.run`, one `acceptance.case AT-xx` per case, and under each case the app's
+own spans (chat turns, uploads) when the app traces too.
 """
 
 import argparse
@@ -16,7 +20,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
-from pydantic import SecretStr
+from opentelemetry import trace
+from opentelemetry.context import Context
+from pydantic import SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from municipal_assistant.acceptance.cases import CaseSetError, Suite, load_suite
@@ -27,8 +33,23 @@ from municipal_assistant.acceptance.clients import (
     Recorder,
 )
 from municipal_assistant.acceptance.report import RunResult, write_results
-from municipal_assistant.acceptance.runner import GateResult, Runner, judge_gates, verdict
+from municipal_assistant.acceptance.runner import (
+    CaseResult,
+    GateResult,
+    Runner,
+    judge_gates,
+    verdict,
+)
+from municipal_assistant.config import get_settings
 from municipal_assistant.log_redaction import install_log_redaction, secret_values
+from municipal_assistant.tracing import (
+    get_tracer,
+    mark_failed,
+    set_attributes,
+    set_chain_kind,
+    setup_tracing,
+    shutdown_tracing,
+)
 
 DEFAULT_CASES = Path("tests/acceptance/cases/v1")
 DEFAULT_CORPUS = Path("data/corpus")
@@ -73,13 +94,46 @@ def run_suite(
     if not specs:
         preflight.append(f"no `{suite}` case selected in {cases_dir}")
 
+    tracer = get_tracer()
+    root = tracer.start_span("acceptance.run", context=Context())
+    set_chain_kind(root)
+    set_attributes(
+        root,
+        {"acceptance.suite": suite, "acceptance.cases_version": config.version, "app.url": app_url},
+    )
+    root.end()  # an anchor, as for chats: each case shows up as soon as it ends
+    run_context = trace.set_span_in_context(root, Context())
+
     results = []
     if not preflight:
         runner = Runner(app, case_service, corpus_dir, config)
-        results = [runner.run_case(spec) for spec in specs]
+        for spec in specs:
+            with tracer.start_as_current_span(
+                f"acceptance.case {spec.id}", context=run_context
+            ) as span:
+                set_chain_kind(span)
+                result = runner.run_case(spec)
+                _record_case(span, result)
+            results.append(result)
         gates = judge_gates(specs, results, suite)
     else:
         gates = [GateResult("Pre-flight", "fail", "; ".join(preflight))]
+    with tracer.start_as_current_span("acceptance.run.end", context=run_context) as span:
+        set_chain_kind(span)
+        outcome = verdict(results, gates)
+        set_attributes(
+            span,
+            {
+                "acceptance.verdict": outcome,
+                "acceptance.cases": len(results),
+                "acceptance.failed_cases": [r.id for r in results if r.outcome == "fail"] or None,
+                "acceptance.preflight_problems": preflight or None,
+            },
+        )
+        for gate in gates:
+            span.add_event(f"gate {gate.status}", {"gate": gate.name, "detail": gate.detail})
+        if outcome != "GO":
+            mark_failed(span, "acceptance:no_go", outcome)
     return RunResult(
         suite=suite,
         cases_version=config.version,
@@ -93,7 +147,7 @@ def run_suite(
         preflight_problems=preflight,
         cases=results,
         gates=gates,
-        verdict=verdict(results, gates),
+        verdict=outcome,
         exchanges=recorder.exchanges,
     )
 
@@ -109,7 +163,28 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model-config", default="", help="free text recorded in the report")
     parser.add_argument("--chat-timeout", type=float, default=180.0)
     parser.add_argument("--upload-timeout", type=float, default=600.0)
+    parser.add_argument(
+        "--trace",
+        action="store_true",
+        help="send the run's spans to Phoenix (PHOENIX_COLLECTOR_ENDPOINT); start the app "
+        "with tracing too to see its spans under each case",
+    )
     args = parser.parse_args(argv)
+    provider = None
+    if args.trace:
+        try:
+            provider = setup_tracing(get_settings())
+        except ValidationError as error:
+            print(f"Configuration error (tracing settings):\n{error}", file=sys.stderr)
+            return 2
+    try:
+        return _main(args)
+    finally:
+        if provider is not None:
+            shutdown_tracing(provider)
+
+
+def _main(args: argparse.Namespace) -> int:
 
     settings = RunnerSettings()
     install_log_redaction(secret_values(settings))  # the case token never reaches a log
@@ -155,6 +230,26 @@ def main(argv: list[str] | None = None) -> int:
         print(f"gate {gate.status:13} {gate.name}: {gate.detail}")
     print(f"{run.verdict}. Report: {report}")
     return 0 if run.verdict == "GO" else 1
+
+
+def _record_case(span: trace.Span, result: CaseResult) -> None:
+    set_attributes(
+        span,
+        {
+            "acceptance.case": result.id,
+            "acceptance.title": result.title,
+            "acceptance.covers": list(result.covers),
+            "acceptance.outcome": result.outcome,
+            "acceptance.seconds": result.seconds,
+            "acceptance.skipped_reason": result.skipped_reason,
+            "case.reference": result.case_reference,
+        },
+    )
+    problems = [*result.problems, *(p for step in result.steps for p in step.problems)]
+    for problem in problems:
+        span.add_event("problem", {"detail": problem})
+    if result.outcome == "fail":
+        mark_failed(span, "acceptance:fail", "; ".join(problems)[:500])
 
 
 def _git_commit() -> str:

@@ -21,12 +21,19 @@ iteration cap; it never reaches the case service.
 
 Case records reach the model like passages: wrapped, escaped, marked as untrusted
 data, with the reminder that an inspection is not a completed repair.
+
+Every call is a TOOL span named after the tool (docs/tracing.md), with `tool.outcome`:
+`ok`, or why the call did not give the model data (`not_allowed`, `invalid_arguments`,
+`unavailable`, `not_found`, `failed`, `budget`, `empty_index`, `no_results`, ...).
+The arguments and the result text are payloads: hidden by TRACE_HIDE_PAYLOADS.
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from openinference.semconv.trace import OpenInferenceSpanKindValues, SpanAttributes
+from opentelemetry import trace
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from municipal_assistant.agent.citations import PassageSet
@@ -47,6 +54,13 @@ from municipal_assistant.cases.client import (
     CaseUnavailable,
 )
 from municipal_assistant.cases.models import NOTE_MAX, REPORT_MAX, TITLE_MAX, Case, observation_text
+from municipal_assistant.tracing import (
+    get_tracer,
+    mark_failed,
+    set_attributes,
+    set_kind,
+    set_payload,
+)
 
 SEARCH = "search_policies"
 LIST_CASES = "list_cases"
@@ -178,18 +192,38 @@ class Toolbox:
 
     def execute(self, call: ToolCall, state: TurnState, allowed: tuple[str, ...]) -> str:
         """Run one tool call and return its result text (an error text for a bad call)."""
+        with get_tracer().start_as_current_span(call.name) as span:
+            set_kind(span, OpenInferenceSpanKindValues.TOOL)
+            set_attributes(
+                span,
+                {
+                    SpanAttributes.TOOL_NAME: call.name,
+                    "tool.call_id": call.id,
+                    "tool.outcome": "ok",
+                },
+            )
+            set_payload(span, SpanAttributes.TOOL_PARAMETERS, call.arguments)
+            set_payload(span, SpanAttributes.INPUT_VALUE, call.arguments)
+            result = self._execute(call, state, allowed)
+            tokens = estimate_tokens(result)
+            set_attributes(span, {"tool.result_tokens": tokens, "context.room_left": state.room()})
+            set_payload(span, SpanAttributes.OUTPUT_VALUE, result)
+        state.retrieved_used += tokens
+        return result
+
+    def _execute(self, call: ToolCall, state: TurnState, allowed: tuple[str, ...]) -> str:
         state.calls.append(call.name)
         if call.name not in allowed:
+            _outcome("not_allowed")
             return (
                 f"Error: there is no tool named {call.name!r}. Use only the tools you were given."
             )
         try:
             arguments = _ARGUMENTS[call.name].model_validate_json(call.arguments or "{}")
         except ValidationError as error:
+            _outcome("invalid_arguments")
             return f"Error: invalid arguments for {call.name}: {_short(error)}. Fix them and call again."
-        result = self._handlers[call.name](arguments, state)
-        state.retrieved_used += estimate_tokens(result)
-        return result
+        return self._handlers[call.name](arguments, state)
 
     # ---------------------------------------------------------------- reads
 
@@ -197,21 +231,27 @@ class Toolbox:
         try:
             outcome = self._search.run(arguments.query, state.passages, state.room())
         except InvalidQuery as error:
+            _outcome("invalid_arguments")
             return f"Error: {error}"
         if outcome.status == "unavailable":
             state.search_unavailable = True
+        if outcome.status != "ok":
+            _outcome(outcome.status)
         return outcome.text
 
     def _list_cases(self, arguments: NoArguments, state: TurnState) -> str:
         if self._cases is None:
             state.case_unavailable = True
+            _outcome("not_configured")
             return _CASES_UNAVAILABLE
         try:
             cases = self._cases.list_cases()
         except CaseUnavailable:
             state.case_unavailable = True
+            _outcome("unavailable")
             return _CASES_UNAVAILABLE
-        except CaseServiceError:
+        except CaseServiceError as error:
+            _outcome("failed", error.kind)
             return _CASES_FAILED
         state.used_case_data = True
         lines = [
@@ -225,12 +265,15 @@ class Toolbox:
 
     def _get_case(self, arguments: CaseArguments, state: TurnState) -> str:
         reference = arguments.case_reference.strip()
+        trace.get_current_span().set_attribute("case.reference", reference)
         if self._cases is None:
             state.case_unavailable = True
+            _outcome("not_configured")
             return _CASES_UNAVAILABLE
         try:
             case = self._cases.get_case(reference)
         except CaseNotFound:
+            _outcome("not_found")
             return (
                 f"No case with reference {_escape(reference)} is in the case list. Ask the staff "
                 "member to check the reference; do not guess another one."
@@ -238,8 +281,10 @@ class Toolbox:
         except CaseUnavailable:
             state.case_unavailable = True
             state.case_reference = reference
+            _outcome("unavailable")
             return _CASES_UNAVAILABLE
-        except CaseServiceError:
+        except CaseServiceError as error:
+            _outcome("failed", error.kind)
             return _CASES_FAILED
         state.used_case_data = True
         state.case_reference = case.case_reference
@@ -247,32 +292,41 @@ class Toolbox:
         room = state.room()
         if room is not None and estimate_tokens(record) > room:
             record = render_case(case, SHORT_RECORD_ITEMS)  # the newest items only
+            _outcome("ok_shortened")
+        trace.get_current_span().set_attribute("case.status", case.status)
         return record
 
     # ---------------------------------------------------------------- proposals (no writes)
 
     def _propose_case(self, arguments: ProposeCaseArguments, state: TurnState) -> str:
         if state.proposal is not None:
+            _outcome("second_proposal")
             return _ONE_PROPOSAL
         try:
             state.proposal = case_proposal(arguments.title, arguments.report)
         except ProposalInvalid as error:
+            _outcome("invalid_arguments")
             return f"Error: {error}"
+        _outcome("proposed")
         return _PROPOSED
 
     def _propose_follow_up(self, arguments: ProposeFollowUpArguments, state: TurnState) -> str:
         if state.proposal is not None:
+            _outcome("second_proposal")
             return _ONE_PROPOSAL
         try:
             proposal = follow_up_proposal(arguments.case_reference, arguments.note)
         except ProposalInvalid as error:
+            _outcome("invalid_arguments")
             return f"Error: {error}"
+        trace.get_current_span().set_attribute("case.reference", proposal.case_reference)
         # The reference comes from the model: check that the case exists before showing staff a
         # proposal. If the service is unavailable, the proposal stands; confirm checks again.
         if self._cases is not None:
             try:
                 self._cases.get_case(proposal.case_reference)
             except CaseNotFound:
+                _outcome("not_found")
                 return (
                     f"No case with reference {_escape(proposal.case_reference)} is in the case "
                     "list, so no note was proposed. Ask the staff member to check the reference."
@@ -281,6 +335,7 @@ class Toolbox:
                 pass
         state.proposal = proposal
         state.case_reference = proposal.case_reference
+        _outcome("proposed")
         return _PROPOSED
 
 
@@ -319,6 +374,21 @@ _PROPOSED = (
     "Nothing has been saved: do not say that it was saved."
 )
 _ONE_PROPOSAL = "Error: only one proposal per turn; the first one stands."
+
+
+# Outcomes shown red in Phoenix: the tool could not do its job. "not_found", "no_results"
+# and the like are answers, not faults.
+_FAILED_OUTCOMES = frozenset(
+    {"not_allowed", "invalid_arguments", "unavailable", "not_configured", "failed"}
+)
+
+
+def _outcome(outcome: str, detail: str = "") -> None:
+    """Record why a tool call ended as it did, on the current tool span."""
+    span = trace.get_current_span()
+    span.set_attribute("tool.outcome", outcome)
+    if outcome in _FAILED_OUTCOMES:
+        mark_failed(span, f"tool:{outcome}", detail or outcome)
 
 
 def _escape(text: str) -> str:

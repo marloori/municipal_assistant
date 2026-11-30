@@ -16,7 +16,7 @@ dependencies = [
     "pydantic-settings>=2.16.3",
     "tiktoken>=0.14.0",
     "argon2-cffi>=25.1,<26",
-    "fastapi>=0.115,<1",
+    "fastapi>=0.165,<1",
     "itsdangerous>=2.2,<3",
     "onnxruntime>=1.20,<2",
     "psycopg[binary,pool]>=3.2,<4",
@@ -31,6 +31,7 @@ dependencies = [
 municipal-assistant = "municipal_assistant.cli:main"
 municipal-assistant-eval = "municipal_assistant.evaluation.local_cli:main"
 municipal-assistant-phoenix-eval = "municipal_assistant.evaluation.phoenix_cli:main"
+municipal-assistant-serve = "municipal_assistant.serve:main"
 
 [dependency-groups]
 dev = [

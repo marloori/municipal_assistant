@@ -80,7 +80,7 @@ chat.conversation                 root, one per session
 
 To find conversations with failures, look for a red `chat.conversation.end` or red `chat.turn` spans. The root itself is never red, because it is sent before any turn runs. If the process is killed, the tree is still complete, but has no end span.
 
-Outside the CLI (the future HTTP API, one request per turn), each turn is its own trace; Phoenix's **Sessions** view still groups them by `session.id`.
+The web API (one request per turn) builds the same tree per chat, with the agent, its tools, retrieval and the case service under each turn: see [docs/tracing.md](../docs/tracing.md) for the whole span tree, the `TRACE_ENABLED` switch and `municipal-assistant-serve --trace`.
 
 ### Span contents
 

@@ -1415,7 +1415,7 @@ dev = [
 requires-dist = [
     { name = "argon2-cffi", specifier = ">=25.1,<26" },
     { name = "arize-phoenix-otel", specifier = ">=0.17.3" },
-    { name = "fastapi", specifier = ">=0.115,<1" },
+    { name = "fastapi", specifier = ">=0.165,<1" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "itsdangerous", specifier = ">=2.2,<3" },
     { name = "onnxruntime", specifier = ">=1.20,<2" },

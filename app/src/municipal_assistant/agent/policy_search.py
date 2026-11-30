@@ -10,20 +10,39 @@ Three outcomes besides results, kept distinct for the reply and the logs:
 - **no results:** the documents do not cover the question;
 - **unavailable:** the index or the embedding service did not answer. The answer is
   still "cannot verify", never an answer from memory, but the log says why.
+
+Traced as a RETRIEVER span, `retrieval.search` (docs/tracing.md): the query, the
+retrieval settings, the timings per stage, and the passages the model was given
+(chunk id, score, label, document, page, text). The embedding call is a child span.
 """
 
+import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 import httpx
 import openai
+from openinference.semconv.trace import (
+    DocumentAttributes,
+    OpenInferenceSpanKindValues,
+    SpanAttributes,
+)
+from opentelemetry.trace import Span
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
 from municipal_assistant.agent.citations import Passage, PassageSet, render_results
 from municipal_assistant.agent.estimate import estimate_tokens
+from municipal_assistant.ingestion.index import SearchHit
 from municipal_assistant.retrieval.search import RetrievalResult
+from municipal_assistant.tracing import (
+    get_tracer,
+    record_error,
+    set_attributes,
+    set_kind,
+    set_payload,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +99,27 @@ class PolicySearch:
         query = " ".join(query.split())
         if not 1 <= len(query) <= QUERY_MAX:
             raise InvalidQuery(f"query must be 1-{QUERY_MAX} characters.")
+        with get_tracer().start_as_current_span("retrieval.search") as span:
+            set_kind(span, OpenInferenceSpanKindValues.RETRIEVER)
+            set_payload(span, SpanAttributes.INPUT_VALUE, query)
+            config = getattr(self._searcher, "config", None)
+            set_attributes(
+                span,
+                {
+                    "retrieval.k": self._k,
+                    "retrieval.max_tokens": max_tokens,
+                    "retrieval.mode": getattr(config, "mode", None),
+                    "retrieval.fusion": getattr(config, "fusion", None),
+                    "retrieval.candidates": getattr(config, "candidates", None),
+                },
+            )
+            outcome = self._run(query, passages, max_tokens, span)
+            span.set_attribute("retrieval.status", outcome.status)
+            return outcome
+
+    def _run(
+        self, query: str, passages: PassageSet, max_tokens: int | None, span: Span
+    ) -> SearchOutcome:
         try:
             if not self._index_exists():
                 logger.info("search_policies: the index is empty")
@@ -87,7 +127,13 @@ class PolicySearch:
             result = self._searcher.search(query, self._k)
         except _SERVICE_ERRORS as error:
             logger.warning("search_policies unavailable: %s", type(error).__name__)
+            record_error(span, error, "retrieval_unavailable")
             return SearchOutcome("unavailable", _UNAVAILABLE)
+        set_attributes(
+            span,
+            {f"retrieval.{stage}_ms": round(s * 1000) for stage, s in result.seconds.items()}
+            | {"retrieval.hits": len(result.hits)},
+        )
         hits = list(result.hits)
         if max_tokens is not None:
             kept, used = [], _HEADER_TOKENS + estimate_tokens(query)
@@ -98,12 +144,14 @@ class PolicySearch:
                 kept.append(hit)
                 used += cost
             left_out, hits = len(hits) - len(kept), kept
+            span.set_attribute("retrieval.left_out", left_out)
             if left_out and not hits:
                 logger.info("search_policies: no room left in this turn (%d hits)", left_out)
                 return SearchOutcome("budget", _NO_ROOM)
         else:
             left_out = 0
         found = passages.add((hit.chunk_id, hit.payload) for hit in hits)
+        _record_documents(span, hits, found)
         logger.info(
             "search_policies: %d passages, %d left out (%s)", len(found), left_out, _timings(result)
         )
@@ -132,6 +180,32 @@ _UNAVAILABLE = (
     "search_policies: the document search is unavailable right now. "
     "Say that you cannot verify the answer. Do not answer from memory."
 )
+
+
+def _record_documents(span: Span, hits: Sequence[SearchHit], found: Sequence[Passage]) -> None:
+    """The passages given to the model, best first, as OpenInference retrieval documents."""
+    if not span.is_recording():
+        return
+    scores = {hit.chunk_id: hit.score for hit in hits}
+    prefix = SpanAttributes.RETRIEVAL_DOCUMENTS
+    for i, passage in enumerate(found):
+        metadata = {
+            "label": passage.label,
+            "document_id": passage.document_id,
+            "title": passage.title,
+            "page": passage.page,
+            "section": passage.section,
+        }
+        set_attributes(
+            span,
+            {
+                f"{prefix}.{i}.{DocumentAttributes.DOCUMENT_ID}": passage.chunk_id,
+                f"{prefix}.{i}.{DocumentAttributes.DOCUMENT_SCORE}": scores.get(passage.chunk_id),
+                f"{prefix}.{i}.{DocumentAttributes.DOCUMENT_CONTENT}": passage.text,
+                f"{prefix}.{i}.{DocumentAttributes.DOCUMENT_METADATA}": json.dumps(metadata),
+            },
+        )
+    span.set_attribute("retrieval.passages", len(found))
 
 
 def _timings(result: RetrievalResult) -> str:

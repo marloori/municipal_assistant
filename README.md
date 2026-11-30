@@ -8,6 +8,7 @@ A front-desk assistant for the Civic Services of Latentia (a fictional municipal
 - **Design decisions:** [docs/decisions.md](docs/decisions.md).
 - **Release day:** [docs/release-runbook.md](docs/release-runbook.md).
 - **The whole pipeline in plain words:** [docs/rag-for-dummies.md](docs/rag-for-dummies.md).
+- **Tracing with Phoenix** (chat, agent, retrieval, ingestion, acceptance runs): [docs/tracing.md](docs/tracing.md).
 
 **Status (30 Nov 2026):** done:
 - the safety audit;
@@ -18,7 +19,7 @@ A front-desk assistant for the Civic Services of Latentia (a fictional municipal
 - the acceptance runner;
 - the arm64 images;
 - vLLM serve commands and probes for local deployment (see
-  docs/releas-runbook.md for details).
+  docs/release-runbook.md for details).
 
 Still to build: the chat agent and `POST /chat` (Step 6), then the frontend wiring (Step 7). Release: Friday 4 December 2026.
 

@@ -21,15 +21,21 @@ leaves (connection refused, no free connection) wrote nothing, so it is
 "unavailable". Once the request may have reached the service (a timeout while
 waiting for the answer, a dropped connection, a 5xx other than 503, or a 201 whose
 body cannot be read), the outcome is unknown.
+
+Tracing: every attempt is a `case_service <METHOD> <route>` span (docs/tracing.md) with
+the route template, the case reference, the status code, the latency and the error
+kind. Headers and bodies are never recorded, so the token cannot reach a span.
 """
 
 import logging
+import re
 import time
 from collections.abc import Callable
 from typing import Any, NoReturn
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import httpx
+from opentelemetry.trace import Span, SpanKind
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from municipal_assistant.cases.models import (
@@ -40,6 +46,7 @@ from municipal_assistant.cases.models import (
     CaseSummary,
     FollowUp,
 )
+from municipal_assistant.tracing import get_tracer, mark_failed, set_attributes
 
 logger = logging.getLogger(__name__)
 
@@ -180,7 +187,28 @@ class CaseClient:
             ) from error.__cause__
 
     def _send(self, method: str, path: str, body: dict[str, str] | None = None) -> Any:
-        started = time.perf_counter()
+        route, reference = _route(path)
+        with get_tracer().start_as_current_span(
+            f"case_service {method} {route}", kind=SpanKind.CLIENT, record_exception=False
+        ) as span:
+            set_attributes(
+                span,
+                {"http.request.method": method, "http.route": route, "case.reference": reference},
+            )
+            started = time.perf_counter()
+            try:
+                return self._exchange(method, path, body, started, span)
+            except CaseServiceError as error:
+                mark_failed(span, f"case_service:{error.kind}", str(error))
+                raise
+            finally:
+                span.set_attribute(
+                    "case_service.latency_ms", round((time.perf_counter() - started) * 1000)
+                )
+
+    def _exchange(
+        self, method: str, path: str, body: dict[str, str] | None, started: float, span: Span
+    ) -> Any:
         try:
             response = self._http.request(method, path, json=body)
         except httpx.TimeoutException as error:
@@ -194,6 +222,7 @@ class CaseClient:
             "Case service %s %s -> %d (%d ms)", method, path, response.status_code, latency_ms
         )
         status = response.status_code
+        span.set_attribute("http.response.status_code", status)
         if status in (200, 201):
             try:
                 return response.json()
@@ -202,6 +231,18 @@ class CaseClient:
                     raise WriteOutcomeUnknown("The write answer could not be read.") from error
                 raise CaseResponseInvalid("The answer is not JSON.") from error
         _raise_for(method, status)
+
+
+_CASE_PATH = re.compile(r"^/cases/(?P<reference>[^/]+)(?P<rest>/follow-ups)?$")
+
+
+def _route(path: str) -> tuple[str, str | None]:
+    """The route template of a path, for span names, and the case reference in it."""
+    match = _CASE_PATH.match(path)
+    if match is None:
+        return path, None
+    route = "/cases/{case_reference}" + (match["rest"] or "")
+    return route, unquote(match["reference"])
 
 
 def _raise_for(method: str, status: int) -> NoReturn:

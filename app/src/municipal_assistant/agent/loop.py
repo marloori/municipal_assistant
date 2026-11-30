@@ -29,6 +29,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from openinference.instrumentation import using_attributes
+from openinference.semconv.trace import SpanAttributes
+from opentelemetry import trace
+from opentelemetry.trace import Span
+
 from municipal_assistant.agent.budget import ContextOverflowError, TurnBudget
 from municipal_assistant.agent.citations import (
     NO_EVIDENCE_REPLY,
@@ -53,6 +58,13 @@ from municipal_assistant.agent.prompt import (
 )
 from municipal_assistant.agent.proposals import Proposal, proposal_text
 from municipal_assistant.agent.tools import STAFF_TOOLS, Toolbox, TurnState, tool_specs, tools_for
+from municipal_assistant.tracing import (
+    get_tracer,
+    mark_failed,
+    set_attributes,
+    set_chain_kind,
+    set_payload,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -158,19 +170,54 @@ class Agent:
         self._clock = clock
 
     def run(self, message: str, history: list[Message], role: str | None) -> AgentReply:
-        """Answer one staff message. `history` holds earlier user and assistant texts."""
-        end = self._clock() + self._deadline_s
+        """Answer one staff message. `history` holds earlier user and assistant texts.
+
+        Traced as `agent.run` (docs/tracing.md): `agent.tools_phase` holds the model
+        calls and the tool spans, `agent.answer_phase` the strict-JSON answer. A turn
+        that stops is red on the phase where it stopped and on `agent.run`.
+        """
         allowed = tools_for(role)
-        specs = tool_specs(allowed)
         state = TurnState()
+        with (
+            get_tracer().start_as_current_span("agent.run") as span,
+            using_attributes(metadata={"agent.role": role or "anonymous"}),
+        ):
+            set_chain_kind(span)
+            set_attributes(
+                span,
+                {
+                    "agent.role": role or "anonymous",
+                    "agent.tools_offered": list(allowed),
+                    "agent.max_iterations": self._max_iterations,
+                    "agent.deadline_s": self._deadline_s,
+                    "context.history_messages": len(history),
+                },
+            )
+            set_payload(span, SpanAttributes.INPUT_VALUE, message)
+            reply = self._run(message, history, allowed, state, span)
+            _record_reply(span, reply, state)
+            return reply
+
+    def _run(
+        self,
+        message: str,
+        history: list[Message],
+        allowed: tuple[str, ...],
+        state: TurnState,
+        span: Span,
+    ) -> AgentReply:
+        end = self._clock() + self._deadline_s
+        specs = tool_specs(allowed)
         iterations = 0
         if self._budget is not None:
             state.retrieved_budget = self._budget.retrieved_tokens
+            span.set_attribute("context.input_budget_tokens", self._budget.input_tokens)
             try:
                 history = self._budget.fit_history(history, message)
             except ContextOverflowError:
                 logger.warning("Turn stopped: stopped:context (the message does not fit)")
                 return AgentReply(_STOPPED_REPLIES["stopped:context"], "stopped:context")
+        span.set_attribute("context.history_kept", len(history))
         messages: list[Message] = [
             {"role": "system", "content": SYSTEM_PROMPT},
             *history,
@@ -184,6 +231,7 @@ class Agent:
 
         def stop(outcome: Outcome) -> AgentReply:
             logger.warning("Turn stopped: %s after %d model calls", outcome, iterations)
+            mark_failed(trace.get_current_span(), outcome)  # the phase where it stopped
             return AgentReply(
                 _STOPPED_REPLIES[outcome],
                 outcome,
@@ -193,40 +241,48 @@ class Agent:
             )
 
         # Phase 1: tools.
-        while True:
-            if iterations >= self._max_iterations:
-                return stop("stopped:iterations")
-            remaining = end - self._clock()
-            if remaining <= 0:
-                return stop("stopped:deadline")
-            if not fits(specs):
-                return stop("stopped:context")
-            try:
-                turn = self._model.complete(
-                    messages, tools=specs, timeout_s=min(self._model_timeout_s, remaining)
-                )
-            except ModelError as error:
-                logger.error("Model call failed: %s", error.kind)
-                return stop("error:model_unavailable")
-            iterations += 1
-            if turn.finish_reason == "length":
-                return stop("stopped:length")
-            if not turn.tool_calls:
-                if turn.content and _TEXT_TOOL_CALL.search(turn.content):
-                    return stop("stopped:tool_call_as_text")
-                if turn.content and state.proposal is None and _TEXT_ACTION.search(turn.content):
-                    # A proposal or a save written as text, with no tool call behind it (D-033).
-                    if nudged:
-                        return stop("stopped:action_as_text")
-                    nudged = True
-                    logger.info("A proposal or a save was written as text; asking for the tool")
-                    messages.append(assistant_message(turn))
-                    messages.append({"role": "user", "content": _ACTION_NUDGE})
-                    continue
-                break
-            messages.append(assistant_message(turn))
-            for call in turn.tool_calls:
-                messages.append(tool_message(call, self._toolbox.execute(call, state, allowed)))
+        with get_tracer().start_as_current_span("agent.tools_phase") as phase:
+            set_chain_kind(phase)
+            while True:
+                if iterations >= self._max_iterations:
+                    return stop("stopped:iterations")
+                remaining = end - self._clock()
+                if remaining <= 0:
+                    return stop("stopped:deadline")
+                if not fits(specs):
+                    return stop("stopped:context")
+                try:
+                    turn = self._model.complete(
+                        messages, tools=specs, timeout_s=min(self._model_timeout_s, remaining)
+                    )
+                except ModelError as error:
+                    logger.error("Model call failed: %s", error.kind)
+                    return stop("error:model_unavailable")
+                iterations += 1
+                if turn.finish_reason == "length":
+                    return stop("stopped:length")
+                if not turn.tool_calls:
+                    if turn.content and _TEXT_TOOL_CALL.search(turn.content):
+                        return stop("stopped:tool_call_as_text")
+                    if (
+                        turn.content
+                        and state.proposal is None
+                        and _TEXT_ACTION.search(turn.content)
+                    ):
+                        # A proposal or a save written as text, with no tool call behind it (D-033).
+                        if nudged:
+                            return stop("stopped:action_as_text")
+                        nudged = True
+                        logger.info("A proposal or a save was written as text; asking for the tool")
+                        phase.add_event("action_as_text.nudge")
+                        messages.append(assistant_message(turn))
+                        messages.append({"role": "user", "content": _ACTION_NUDGE})
+                        continue
+                    break
+                messages.append(assistant_message(turn))
+                for call in turn.tool_calls:
+                    messages.append(tool_message(call, self._toolbox.execute(call, state, allowed)))
+            phase.set_attribute("agent.model_calls", iterations)
 
         if state.proposal is not None:
             return AgentReply(
@@ -239,47 +295,59 @@ class Agent:
             )
 
         # Phase 2: the final answer, as strict JSON.
-        remaining = end - self._clock()
-        if remaining <= 0:
-            return stop("stopped:deadline")
-        messages.append(assistant_message(ModelTurn(content=turn.content or "")))
-        # Without passages in this turn, say so: otherwise the model looked for them in the
-        # history and repeated an earlier policy answer (D-033). Both texts are fixed.
-        final_instruction = (
-            FINAL_INSTRUCTION if len(state.passages) else FINAL_INSTRUCTION_NO_PASSAGES
-        )
-        messages.append({"role": "user", "content": final_instruction})
-        if not fits(None):
-            return stop("stopped:context")
-        try:
-            final = self._model.complete(
-                messages,
-                response_format=answer_response_format(),
-                timeout_s=min(self._model_timeout_s, remaining),
+        with get_tracer().start_as_current_span("agent.answer_phase") as phase:
+            set_chain_kind(phase)
+            remaining = end - self._clock()
+            if remaining <= 0:
+                return stop("stopped:deadline")
+            messages.append(assistant_message(ModelTurn(content=turn.content or "")))
+            # Without passages in this turn, say so: otherwise the model looked for them in the
+            # history and repeated an earlier policy answer (D-033). Both texts are fixed.
+            final_instruction = (
+                FINAL_INSTRUCTION if len(state.passages) else FINAL_INSTRUCTION_NO_PASSAGES
             )
-        except ModelError as error:
-            logger.error("Model call failed: %s", error.kind)
-            return stop("error:model_unavailable")
-        iterations += 1
-        if final.finish_reason == "length":
-            return stop("stopped:length")
-        try:
-            answer = parse_answer(final.content)
-        except InvalidAnswer as error:
-            logger.warning("Invalid final answer: %s", error)
-            return stop("stopped:invalid_answer")
-        result = finalize(answer, state.passages, used_case_data=state.used_case_data)
-        reply = result.reply
-        adjustments = list(result.adjustments)
-        if state.case_unavailable and reply == NO_EVIDENCE_REPLY:
-            # The turn failed on the case service, not on the policy documents: say only that.
-            reply = CASE_UNAVAILABLE_NOTE
-            adjustments.append("case service unavailable: the reply says only that")
-        elif state.case_unavailable and not _UNAVAILABLE_WORDS.search(reply):
-            reply = f"{reply} {CASE_UNAVAILABLE_NOTE}"
-            adjustments.append("case service unavailable: said so")
-        if adjustments:
-            logger.info("Answer adjusted: %s", "; ".join(adjustments))
+            messages.append({"role": "user", "content": final_instruction})
+            if not fits(None):
+                return stop("stopped:context")
+            try:
+                final = self._model.complete(
+                    messages,
+                    response_format=answer_response_format(),
+                    timeout_s=min(self._model_timeout_s, remaining),
+                )
+            except ModelError as error:
+                logger.error("Model call failed: %s", error.kind)
+                return stop("error:model_unavailable")
+            iterations += 1
+            if final.finish_reason == "length":
+                return stop("stopped:length")
+            try:
+                answer = parse_answer(final.content)
+            except InvalidAnswer as error:
+                logger.warning("Invalid final answer: %s", error)
+                return stop("stopped:invalid_answer")
+            result = finalize(answer, state.passages, used_case_data=state.used_case_data)
+            reply = result.reply
+            adjustments = list(result.adjustments)
+            if state.case_unavailable and reply == NO_EVIDENCE_REPLY:
+                # The turn failed on the case service, not on the policy documents: say only that.
+                reply = CASE_UNAVAILABLE_NOTE
+                adjustments.append("case service unavailable: the reply says only that")
+            elif state.case_unavailable and not _UNAVAILABLE_WORDS.search(reply):
+                reply = f"{reply} {CASE_UNAVAILABLE_NOTE}"
+                adjustments.append("case service unavailable: said so")
+            if adjustments:
+                logger.info("Answer adjusted: %s", "; ".join(adjustments))
+            set_attributes(
+                phase,
+                {
+                    "agent.final_instruction": "passages" if len(state.passages) else "no_passages",
+                    "answer.status": answer.status,
+                    "answer.cited_ids": list(answer.cited_ids),
+                    "answer.citations": len(result.citations),
+                    "answer.adjustments": adjustments or None,
+                },
+            )
         return AgentReply(
             reply,
             result.status,
@@ -289,3 +357,25 @@ class Agent:
             tools_called=state.calls,
             adjustments=adjustments,
         )
+
+
+def _record_reply(span: Span, reply: AgentReply, state: TurnState) -> None:
+    """The turn's outcome on `agent.run`: what the agent did, never the case data."""
+    set_attributes(
+        span,
+        {
+            "agent.outcome": reply.outcome,
+            "agent.model_calls": reply.iterations,
+            "agent.tools_called": reply.tools_called or None,
+            "agent.citations": len(reply.citations),
+            "agent.proposal": reply.proposal.kind if reply.proposal else None,
+            "agent.case_reference": reply.case_reference,
+            "agent.adjustments": reply.adjustments or None,
+            "context.passages": len(state.passages),
+            "context.retrieved_tokens_used": state.retrieved_used,
+            "context.retrieved_budget_tokens": state.retrieved_budget,
+        },
+    )
+    set_payload(span, SpanAttributes.OUTPUT_VALUE, reply.reply)
+    if reply.outcome.startswith(("stopped:", "error:")):
+        mark_failed(span, reply.outcome)

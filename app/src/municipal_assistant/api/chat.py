@@ -15,6 +15,9 @@ One turn, in order:
    shown word for word, and executed only by a later `confirm`.
 4. The turn is audited (never its text): `chat` with the agent's outcome, or
    `chat_confirm` with the confirm flow's outcome and the saved record's id.
+
+With tracing on, the turn is a `chat.turn` span in its chat's trace, and the response
+carries `X-Trace-Id` (api/trace_context.py, docs/tracing.md).
 """
 
 import logging
@@ -23,10 +26,11 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from municipal_assistant.agent.confirm import DISCARDED, Handled
+from municipal_assistant.agent.confirm import DISCARDED, FAILED_OUTCOMES, Handled
 from municipal_assistant.agent.proposals import proposal_payload
 from municipal_assistant.api.auth import optional_user, record_event
 from municipal_assistant.api.sessions import CHAT_COOKIE
+from municipal_assistant.api.trace_context import end_conversation, traced_turn
 
 logger = logging.getLogger(__name__)
 
@@ -73,53 +77,75 @@ def chat(request: Request, body: ChatRequest, response: Response) -> ChatRespons
             secure=request.app.state.auth.cookie_secure,
         )
 
-    step = services.confirm_flow().handle(chat_id, body.message)
-    if isinstance(step, Handled):
-        result = ChatResponse(
-            reply=step.reply,
-            citations=[],
-            proposal=proposal_payload(step.pending) if step.pending else None,
-            write_result=step.write_result.payload() if step.write_result else None,
-            case_reference=step.case_reference,
-        )
-        target = step.write_result.id if step.write_result else step.case_reference
-        record_event(
-            request,
-            "chat_confirm",
-            step.outcome,
-            user=user,
-            target=target,
-            model_config=model_config,
-        )
-        remembered = None  # answered by code: kept out of the history (D-033)
-    else:
-        if step.discarded is not None:
-            record_event(request, "chat_confirm", "discarded", user=user, model_config=model_config)
-        history = services.chat_sessions.history(chat_id)
-        answer = services.agent.run(body.message, history, user.role if user else None)
-        reply = f"{DISCARDED} {answer.reply}" if step.discarded is not None else answer.reply
-        if answer.proposal is not None:
-            services.proposals.put(chat_id, answer.proposal)
-        result = ChatResponse(
-            reply=reply,
-            citations=[CitationOut.model_validate(c) for c in answer.contract_citations()],
-            proposal=proposal_payload(answer.proposal) if answer.proposal else None,
-            case_reference=answer.case_reference,
-        )
-        record_event(
-            request,
-            "chat",
-            answer.outcome,
-            user=user,
-            target=answer.case_reference,
-            model_config=model_config,
-        )
-        remembered = None if answer.proposal else reply
-    # Turns answered by code (a proposal, a confirm, a cancel) stay out of the history. Given
-    # their texts, or even neutral notes about them, the model copied their form and wrote a
-    # "proposal" without calling the tool (Step 7b browser check, D-033).
-    if remembered is not None:
-        services.chat_sessions.append(chat_id, body.message, remembered)
+    with traced_turn(request, response, chat_id, user, body.message) as turn:
+        step = services.confirm_flow().handle(chat_id, body.message)
+        if isinstance(step, Handled):
+            result = ChatResponse(
+                reply=step.reply,
+                citations=[],
+                proposal=proposal_payload(step.pending) if step.pending else None,
+                write_result=step.write_result.payload() if step.write_result else None,
+                case_reference=step.case_reference,
+            )
+            target = step.write_result.id if step.write_result else step.case_reference
+            record_event(
+                request,
+                "chat_confirm",
+                step.outcome,
+                user=user,
+                target=target,
+                model_config=model_config,
+            )
+            remembered = None  # answered by code: kept out of the history (D-033)
+            turn.finish(
+                path="confirm",
+                outcome=step.outcome,
+                reply=step.reply,
+                failed=step.outcome in FAILED_OUTCOMES,
+                attributes={"case.reference": step.case_reference},
+            )
+        else:
+            if step.discarded is not None:
+                record_event(
+                    request, "chat_confirm", "discarded", user=user, model_config=model_config
+                )
+                turn.span.add_event("proposal.discarded", {"proposal": step.discarded.kind})
+            history = services.chat_sessions.history(chat_id)
+            answer = services.agent.run(body.message, history, user.role if user else None)
+            reply = f"{DISCARDED} {answer.reply}" if step.discarded is not None else answer.reply
+            if answer.proposal is not None:
+                services.proposals.put(chat_id, answer.proposal)
+            result = ChatResponse(
+                reply=reply,
+                citations=[CitationOut.model_validate(c) for c in answer.contract_citations()],
+                proposal=proposal_payload(answer.proposal) if answer.proposal else None,
+                case_reference=answer.case_reference,
+            )
+            record_event(
+                request,
+                "chat",
+                answer.outcome,
+                user=user,
+                target=answer.case_reference,
+                model_config=model_config,
+            )
+            remembered = None if answer.proposal else reply
+            turn.finish(
+                path="agent",
+                outcome=answer.outcome,
+                reply=reply,
+                failed=answer.outcome.startswith(("stopped:", "error:")),
+                attributes={
+                    "chat.citations": len(answer.citations),
+                    "chat.proposal": answer.proposal.kind if answer.proposal else None,
+                    "case.reference": answer.case_reference,
+                },
+            )
+        # Turns answered by code (a proposal, a confirm, a cancel) stay out of the history. Given
+        # their texts, or even neutral notes about them, the model copied their form and wrote a
+        # "proposal" without calling the tool (Step 7b browser check, D-033).
+        if remembered is not None:
+            services.chat_sessions.append(chat_id, body.message, remembered)
     return result
 
 
@@ -131,6 +157,7 @@ def reset_chat(request: Request) -> Response:
     if chat_id:
         services.chat_sessions.clear(chat_id)
         services.proposals.clear(chat_id)
+        end_conversation(request, chat_id)
     response = Response(status_code=204)
     response.delete_cookie(
         CHAT_COOKIE,
