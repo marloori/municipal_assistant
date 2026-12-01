@@ -6,13 +6,14 @@ root traces. Here the experiment runs only the tasks; the same evaluators then
 run under one parent, in the same spirit as `chat.conversation`:
 
     evaluation.run                      (CHAIN) experiment, prompt and dataset
-    │                                   versions, timing, latency, tokens, cost
-    ├─ evaluation.example extract-001   (CHAIN) case outcome, link to task trace
-    │  ├─ Evaluation: contract_valid    (EVALUATOR)
-    │  ├─ Evaluation: extraction_fields_match
-    │  └─ Evaluation: urgency_level_matches   (not_applicable here)
-    ├─ evaluation.example extract-002 ...
+    │                                   versions, timing, task latency
+    ├─ evaluation.example case-001      (CHAIN) case outcome, link to task trace
+    │  ├─ Evaluation: <scorer 1>        (EVALUATOR)
+    │  └─ Evaluation: <scorer 2>        (not_applicable: skipped, not failed)
+    ├─ evaluation.example case-002 ...
     └─ ...
+
+Used by the agent evaluation (`evaluation/agent/experiments.py`).
 
 Each result is still posted to the experiment (Datasets & Experiments tab),
 with `trace_id` pointing at this trace, so a score opens its evaluation tree.
@@ -41,7 +42,6 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.trace import Span, Status, StatusCode, Tracer
 
 from municipal_assistant.config import Settings
-from municipal_assistant.llm.client import LLMResult
 from municipal_assistant.tracing import record_error, set_attributes, set_chain_kind
 
 EVALUATORS_PROJECT = "evaluators"
@@ -135,7 +135,7 @@ async def score_experiment(
         evaluators={e.name: {"applicable": 0, "passed": 0, "errors": 0} for e in evaluators}
     )
     # Task runs arrive in completion order; score them in dataset order so the
-    # trace always reads extract-001 ... urgency-005.
+    # trace always follows the dataset.
     order = {example_id: i for i, example_id in enumerate(by_id)}
     for run in sorted(task_runs, key=lambda r: order[str(r["dataset_example_id"])]):
         example = by_id[str(run["dataset_example_id"])]
@@ -281,36 +281,6 @@ async def _evaluate(
                 }
             )
     return EvaluatorOutcome(evaluator.name, score, label, applicable, passed, error)
-
-
-def usage_attributes(calls: Sequence[LLMResult]) -> dict[str, int | float | None]:
-    """Token, cost and model-latency totals over every call of the run."""
-
-    def total(values: list[int | None]) -> int | None:
-        known = [v for v in values if v is not None]
-        return sum(known) if known else None
-
-    costs = [c.cost for c in calls if c.cost is not None]
-    latencies = [c.latency_seconds for c in calls]
-    input_tokens = total([c.input_tokens for c in calls])
-    output_tokens = total([c.output_tokens for c in calls])
-    return {
-        "evaluation.llm.calls": len(calls),
-        "evaluation.llm.input_tokens": input_tokens,
-        "evaluation.llm.output_tokens": output_tokens,
-        "evaluation.llm.reasoning_tokens": total([c.reasoning_tokens for c in calls]),
-        "evaluation.llm.total_tokens": (
-            (input_tokens or 0) + (output_tokens or 0)
-            if input_tokens is not None or output_tokens is not None
-            else None
-        ),
-        # OpenRouter's `usage.cost` (credits, USD); None if the provider sent none.
-        "evaluation.llm.cost": round(sum(costs), 6) if costs else None,
-        "evaluation.llm.latency_mean_seconds": (
-            round(statistics.fmean(latencies), 3) if latencies else None
-        ),
-        "evaluation.llm.latency_max_seconds": (round(max(latencies), 3) if latencies else None),
-    }
 
 
 def task_latency_attributes(

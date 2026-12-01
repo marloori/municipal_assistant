@@ -1548,3 +1548,38 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 - `pytest -m live --collect-only tests/smoke` collects the 7 smoke tests.
 - ty no longer reports `phoenix.client` as unresolved; its 11 remaining diagnostics are in older root tests (`TestClient` and `httpx2`, `docs/status.md`).
 
+
+## D-037 — The first terminal chat is removed; the agent is the only chat (2026-12-01)
+
+**Context:**
+- Two chat implementations coexisted. The first, the terminal chat (Lorenzo, merged 29 Nov), was `ChatService` over OpenRouter's Responses API with a JSON output contract, rolling summaries, its own golden set (10 Workshop 2 cases) and its own CLIs. The second is the agent behind `POST /chat` (Step 6), which the web UI, the acceptance cases and the agent/RAG evaluation (D-035) all use.
+- The terminal chat is no longer used: the agent is the product.
+
+**Decision:** remove the terminal chat, keeping every part the agent still uses.
+- **Removed:**
+  - `chat/` (service, context assembly, history and summaries), `llm/` (Responses client, tiktoken counting), `cli.py`, `__main__.py` and `assistant_output.py`;
+  - the chat's evaluation: `evaluation/{local_cli,phoenix_cli,task,runner,scorers,dataset}.py` and `dataset.json`;
+  - the prompts `chat_system.txt` and `summarize_history.txt`, and `load_prompt`;
+  - the scripts `municipal-assistant`, `municipal-assistant-eval` and `municipal-assistant-phoenix-eval`;
+  - the tests `tests/unit/chat_service/` and `tests/smoke/`. With them went the only `live` tests, so the `live` marker and its default deselection are removed too;
+  - the settings only the chat read: `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `MODEL_NAME`, `SUMMARY_MODEL_NAME`, `LLM_REASONING_EFFORT`, `OPENROUTER_PROVIDER`, `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, `TOKENIZER_ENCODING`, `MESSAGE_OVERHEAD_TOKENS`, `SYSTEM_INSTRUCTION_BUDGET`, `HISTORY_STRATEGY`, `SUMMARY_TRIGGER_RATIO`, `SUMMARY_MAX_TOKENS` and `KEEP_RECENT_TURNS`. `extra="ignore"` means a `.env` that still sets them keeps working; `.env.example` should drop them;
+  - `tiktoken` as an app dependency (`uv remove`). It stays in the lock through `arize-phoenix`.
+- **Kept, because the agent uses them:**
+  - `ContextBudget` moved from `chat/budget.py` to `agent/context_budget.py`, minus `from_settings`, which read `SYSTEM_INSTRUCTION_BUDGET`. `TurnBudget` (D-031) builds it;
+  - the run trace (`evaluation/run_trace.py`), minus `usage_attributes`, which summed the Responses client's usage;
+  - the Phoenix registry, minus `upload_dataset`. `sync_prompt` now takes `identifier`, `model_name`, `prompt_description` and `source` explicitly, since there is no default chat prompt any more;
+  - `provenance.code_state` and `prompts.loader.PromptTemplate`;
+  - `ConversationAnchors` in `tracing.py`, which is the web chat's trace;
+  - `prompts/changelog.md`, as history.
+- **Tests of the kept code**, which only the chat's folder had, were moved and rewritten without the chat:
+  - `tests/unit/agent/test_context_budget.py`;
+  - `tests/unit/test_config.py` (settings);
+  - `tests/unit/evaluation/test_run_trace.py` (synthetic cases and evaluators);
+  - `tests/unit/evaluation/test_phoenix_registry.py` (prompt and dataset versioning, `code_state`).
+
+**Verification:**
+- No module imports a removed one: `grep` over `app/src`, `tests` and `dummy_cases`, then the whole suite.
+- `uv run pytest`: 813 passed, 12 skipped (PostgreSQL down in the sandbox).
+- `ruff check` and `ruff format --check` are clean, and ty reports the same 11 older diagnostics as before (D-036).
+- `uv sync --locked` changes nothing.
+- The code is in the git history before this change.

@@ -24,9 +24,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 REPO_ROOT = Path(__file__).resolve().parents[3]
 ENV_FILES = (REPO_ROOT / ".env", Path(".env"))
 
-ReasoningEffort = Literal["none", "minimal", "low", "medium", "high"]
-HistoryStrategy = Literal["truncate", "summarize"]
-
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -36,48 +33,17 @@ class Settings(BaseSettings):
         env_ignore_empty=True,  # `KEY=` in .env means "use the default"
     )
 
-    # --- OpenRouter (OpenAI-compatible Responses API) ---------------------------
-    # Names follow the interface expected by the OpenAI SDK, as in the course.
-    # Optional here, so the app starts on endpoints that need no key (Ollama,
-    # vLLM). The chat client refuses to start against OpenRouter without one.
-    openai_api_key: SecretStr = Field(default=SecretStr(""), alias="OPENAI_API_KEY")
-    openai_base_url: str = Field(default="https://openrouter.ai/api/v1", alias="OPENAI_BASE_URL")
-    model_name: str = Field(default="openai/gpt-5-mini", alias="MODEL_NAME")
-    # Model used to compress old conversation turns; defaults to MODEL_NAME.
-    summary_model_name: str | None = Field(default=None, alias="SUMMARY_MODEL_NAME")
-    # gpt-5-mini is a reasoning model: reasoning tokens count against
-    # max_output_tokens, so keep the effort low for chat. "none" = not sent.
-    llm_reasoning_effort: ReasoningEffort = Field(default="low", alias="LLM_REASONING_EFFORT")
-    # Optional OpenRouter provider pin (e.g. "openai"), sent with
-    # allow_fallbacks=false and require_parameters=true as in L13-L15.
-    openrouter_provider: str | None = Field(default=None, alias="OPENROUTER_PROVIDER")
-    llm_timeout_seconds: float = Field(default=30.0, gt=0, alias="LLM_TIMEOUT_SECONDS")
-    llm_max_retries: int = Field(default=2, ge=0, alias="LLM_MAX_RETRIES")
-
-    # --- Token counting -----------------------------------------------------------
-    # Local pre-flight estimate only (L7 ch4); provider `usage` is the source of truth.
-    tokenizer_encoding: str = Field(default="o200k_base", alias="TOKENIZER_ENCODING")
-    message_overhead_tokens: int = Field(default=4, ge=0, alias="MESSAGE_OVERHEAD_TOKENS")
-
     # --- Context budget (L7 ch5 five-zone model) ----------------------------------
     # Application policy, not the model's advertised window.
     context_window: int = Field(default=16_000, gt=0, alias="CONTEXT_WINDOW")
     max_output_tokens: int = Field(default=1_500, gt=0, alias="MAX_OUTPUT_TOKENS")
     context_margin: int = Field(default=256, ge=0, alias="CONTEXT_MARGIN")
-    system_instruction_budget: int = Field(default=800, ge=0, alias="SYSTEM_INSTRUCTION_BUDGET")
+    # The instruction zone is estimated from the agent's real prompt (agent/budget.py).
     retrieved_context_budget: int = Field(default=6_000, ge=0, alias="RETRIEVED_CONTEXT_BUDGET")
-
-    # --- History management (L7 ch6) ---------------------------------------------
-    history_strategy: HistoryStrategy = Field(default="summarize", alias="HISTORY_STRATEGY")
-    # Summarise when history uses more than this share of its zone (L7: 70-80%).
-    summary_trigger_ratio: float = Field(default=0.75, gt=0, lt=1, alias="SUMMARY_TRIGGER_RATIO")
-    summary_max_tokens: int = Field(default=400, gt=0, alias="SUMMARY_MAX_TOKENS")
-    # Most recent turns always kept verbatim when summarising.
-    keep_recent_turns: int = Field(default=4, ge=0, alias="KEEP_RECENT_TURNS")
 
     # --- Tracing (L2 ch5; docs/tracing.md) -----------------------------------------
     # The API traces when this is true (`municipal-assistant-serve --trace` sets it);
-    # the terminal chat, the evaluation and the acceptance runner use `--trace`.
+    # the evaluation and the acceptance runner use `--trace`.
     trace_enabled: bool = Field(default=False, alias="TRACE_ENABLED")
     phoenix_project_name: str = Field(default="municipal-assistant", alias="PHOENIX_PROJECT_NAME")
     phoenix_collector_endpoint: str = Field(
@@ -176,10 +142,6 @@ class Settings(BaseSettings):
         if self.max_output_tokens + self.context_margin >= self.context_window:
             raise ValueError("MAX_OUTPUT_TOKENS + CONTEXT_MARGIN must be below CONTEXT_WINDOW")
         return self
-
-    @property
-    def effective_summary_model(self) -> str:
-        return self.summary_model_name or self.model_name
 
 
 @lru_cache(maxsize=1)

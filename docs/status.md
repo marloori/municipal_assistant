@@ -52,6 +52,7 @@ The first three were cherry-picked without conflicts from the old `ai-notice`. B
 
 **Integration check of the branch on `develop` (29 Nov, evening):**
 - Our tests: 455 passed. Frontend: 68/68.
+- **1 Dec (D-037):** the terminal chat (`ChatService`, `llm/`, its CLIs, golden set and tests) is removed; the agent is the only chat. The parts the agent uses stay (`agent/context_budget.py`, the run trace, the Phoenix registry).
 - **Resolved 1 Dec (D-036):** one workspace, one `.venv`; the tests are in the root `tests/`, and `uv run pytest` runs them all. *Previously:* Lorenzo's tests live in `app/tests/`. The root `uv run pytest` does not collect them (`testpaths = ["tests"]`). They need `app/pytest.ini` and the `dev` group of `app/pyproject.toml`: `cd app; uv run pytest` gives 82 passed, 7 deselected. Running them that way installs his dev group into the shared `.venv`; `uv sync` at the root removes it again.
 - **Two ruff conventions:**
   - the root `pyproject.toml` (ours): line length 100, E501 ignored, rules E, W, F, I, B, UP, S and PLE;

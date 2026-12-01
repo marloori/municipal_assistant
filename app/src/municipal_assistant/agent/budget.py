@@ -1,4 +1,4 @@
-"""The context budget of one chat turn (D-031), on Lorenzo's zones (`chat/budget.py`, L7 ch5).
+"""The context budget of one chat turn (D-031), on Lorenzo's zones (`agent/context_budget.py`, L7 ch5).
 
 Why: a prompt longer than the model's window is not refused by every server. Ollama cuts
 it from the start, which is where the system prompt and its rules are (measured on
@@ -28,6 +28,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from municipal_assistant.agent.context_budget import ContextBudget, ContextOverflowError
 from municipal_assistant.agent.estimate import MESSAGE_OVERHEAD, estimate_messages, estimate_tokens
 from municipal_assistant.agent.model import Message
 from municipal_assistant.agent.prompt import (
@@ -36,7 +37,6 @@ from municipal_assistant.agent.prompt import (
     SYSTEM_PROMPT,
 )
 from municipal_assistant.agent.tools import STAFF_TOOLS, tool_specs
-from municipal_assistant.chat.budget import ContextBudget, ContextOverflowError
 from municipal_assistant.config import Settings
 
 __all__ = ["ContextOverflowError", "TurnBudget", "estimate_messages", "estimate_tokens"]

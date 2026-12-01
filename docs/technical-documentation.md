@@ -301,7 +301,7 @@ Code: `app/src/municipal_assistant/retrieval/search.py`, shared by the evaluatio
     - Three faults fixed: a password in a URL (forms without `method`), the model copying turns answered by code, and an incomplete AT-04 answer.
     - Prompt `agent-v3`, measured against three variants: AT-04 step 1 went from 3/10 to 18/20.
     - Acceptance GO 3/3; smoke check GO; browser check 17/17, three times.
-  - **The context budget (D-031):** every model call fits the model's window by construction, using Lorenzo's zones (`chat/budget.py`).
+  - **The context budget (D-031):** every model call fits the model's window by construction, using Lorenzo's zones (`agent/context_budget.py`, from the first terminal chat: D-037).
     - **Instructions:** fixed, about 1,350 tokens.
     - **Tool results:** `RETRIEVED_CONTEXT_BUDGET` per turn. A search keeps only the passages that fit and labels only those; case records are shortened.
     - **The message:** never cut; one that cannot fit is refused.

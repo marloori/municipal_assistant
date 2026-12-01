@@ -8,6 +8,11 @@ version of the `municipal-assistant-chat-system` prompt in Phoenix.
 
 Record every change with its rationale and the evaluation run that justified it.
 
+**Retired 1 Dec (D-037):** `chat_system` belonged to the first terminal chat, removed
+in favour of the agent. Its history is kept below. The agent's prompt lives in
+`agent/prompt.py`, labelled `PROMPT_VERSION` and stored in Phoenix as
+`municipal-assistant-agent` (docs/evaluation.md).
+
 ## chat_system
 
 ### 6f855ff961ef (2026-11-28)

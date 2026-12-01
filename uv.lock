@@ -1402,7 +1402,6 @@ dependencies = [
     { name = "python-multipart" },
     { name = "qdrant-client" },
     { name = "rapidocr" },
-    { name = "tiktoken" },
     { name = "uvicorn" },
 ]
 
@@ -1426,7 +1425,6 @@ requires-dist = [
     { name = "python-multipart", specifier = ">=0.0.12" },
     { name = "qdrant-client", specifier = ">=1.20,<1.21" },
     { name = "rapidocr", specifier = ">=3.9,<3.10" },
-    { name = "tiktoken", specifier = ">=0.14.0" },
     { name = "uvicorn", specifier = ">=0.32,<1" },
 ]
 
