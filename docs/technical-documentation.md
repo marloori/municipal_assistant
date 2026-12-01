@@ -325,7 +325,7 @@ Code: `app/src/municipal_assistant/retrieval/search.py`, shared by the evaluatio
 - the deterministic confirm flow and the read-back after a timed-out write (§2.3);
 - citations only from retrieved chunk ids;
 - abstention without evidence, keeping "missing", "unavailable" and "stopped" distinct;
-- a static system prompt and tool descriptions, with retrieved chunks wrapped as data with their `document_id` and page;
+- a static system prompt and tool descriptions, with retrieved chunks wrapped as data with their `document_id` and page. Since D-038 the prompts are versioned files in `prompts/`, chosen by `PROMPT_AGENT_*` and stored in Phoenix's Prompts by the evaluation;
 - strict validation of tool arguments; authorisation from the server-side session, never from model arguments;
 - retries only on reads and model calls, never on case-service writes;
 - an overall deadline per request; `finish_reason == "length"` treated as "stopped";

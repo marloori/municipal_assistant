@@ -125,6 +125,9 @@ def test_the_turn_tree_holds_the_phases_the_tool_and_the_retrieval(tmp_path, spa
     }
     assert attrs(run)["agent.outcome"] == "answered"
     assert attrs(run)["agent.model_calls"] == 3
+    # The prompt files that answered, by label and content hash (D-038), never their text.
+    assert attrs(run)["agent.prompt.agent_system"] == "v3"
+    assert len(attrs(run)["agent.prompt.agent_final_no_passages.hash"]) == 12
     assert list(attrs(run)["agent.tools_called"]) == ["search_policies"]
     assert attrs(answer_phase)["answer.status"] == "answered"
     assert list(attrs(answer_phase)["answer.cited_ids"]) == ["S1"]

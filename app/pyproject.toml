@@ -29,6 +29,7 @@ dependencies = [
 [project.scripts]
 municipal-assistant-serve = "municipal_assistant.serve:main"
 municipal-assistant-agent-eval = "municipal_assistant.evaluation.agent.cli:main"
+municipal-assistant-prompts = "municipal_assistant.evaluation.prompts_cli:main"
 
 [build-system]
 requires = ["hatchling"]

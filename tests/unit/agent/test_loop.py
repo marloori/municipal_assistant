@@ -14,16 +14,16 @@ from agent_fakes import (
 from municipal_assistant.agent.citations import NO_EVIDENCE_REPLY
 from municipal_assistant.agent.loop import CASE_UNAVAILABLE_NOTE, Agent
 from municipal_assistant.agent.policy_search import PolicySearch
-from municipal_assistant.agent.prompt import (
-    FINAL_INSTRUCTION,
-    FINAL_INSTRUCTION_NO_PASSAGES,
-    SYSTEM_PROMPT,
-)
+from municipal_assistant.agent.prompt import AgentPrompts
 from municipal_assistant.agent.proposals import FollowUpProposal, proposal_text
 from municipal_assistant.agent.tools import STAFF_TOOLS, Toolbox
 from municipal_assistant.cases.client import CaseUnavailable
 
 QUESTION = "Who is responsible for the domestic water supply in a directorate home?"
+PROMPTS = AgentPrompts.load()  # what an Agent without `prompts` uses: the latest files
+SYSTEM_PROMPT = PROMPTS.system.text
+FINAL_INSTRUCTION = PROMPTS.final_passages.text
+FINAL_INSTRUCTION_NO_PASSAGES = PROMPTS.final_no_passages.text
 
 
 @pytest.fixture

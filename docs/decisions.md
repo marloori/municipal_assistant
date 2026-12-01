@@ -1583,3 +1583,48 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 - `ruff check` and `ruff format --check` are clean, and ty reports the same 11 older diagnostics as before (D-036).
 - `uv sync --locked` changes nothing.
 - The code is in the git history before this change.
+
+## D-038 — The agent's prompts as versioned files, selected in `.env`, stored in Phoenix's Prompts (2026-12-01)
+
+**Context:**
+- The agent's texts were Python constants in `agent/prompt.py`: the system prompt and two final instructions, labelled together by hand as `agent-v3`. Changing one meant editing code, and nothing stopped a text from changing without a new label.
+- The live traces did not say which prompt answered, and the audit log kept only the hand-written label.
+- Phoenix's Prompts held one bundle, `municipal-assistant-agent`, and only when an evaluation ran.
+- The course treats prompts as versioned text files in a dedicated folder (L2 ch4), with one immutable file per version, a loader that takes an explicit version or the latest, a changelog with the rationale of every version (L3 ch5), and the version recorded on the spans and in the experiment metadata, not only in the experiment name (L5 ch6). Followed: `context/companion_code/academy-direct-lecture-03/chapter 05` (`prompts/loader.py`, `changelog.md`) and `academy-direct-lecture-05/chapter 07` (`PROMPT_VERSION` from the environment, the version on the task span).
+
+**Decision:**
+- **Files.**
+  - `prompts/agent_system_vN.txt`, `prompts/agent_final_passages_vN.txt` and `prompts/agent_final_no_passages_vN.txt`, one file per version. The v3 files hold the former constants, byte for byte (the same content hashes).
+  - `prompts/loader.py`: `load_prompt(name, version)`, as in the L3 companion. Each prompt has a label (`v3`, from the file name) and a content hash.
+  - `agent/prompt.py` now loads the set (`AgentPrompts`) instead of holding texts.
+  - The tool descriptions stay in `agent/tools.py`, as part of the tool contract; the evaluation records their hash (`tools_version`).
+- **Selection:**
+  - `PROMPT_AGENT_SYSTEM`, `PROMPT_AGENT_FINAL_PASSAGES` and `PROMPT_AGENT_FINAL_NO_PASSAGES` each name a version, such as `v4`. Empty means the highest version on disk, as the L3 loader does; this was Lorenzo's choice.
+  - Pinning the variables in the deployed `.env` keeps its prompts fixed while candidates are added.
+  - A version that does not exist stops the app at start-up. The context budget counts the prompts actually selected.
+- **Immutability, the changelog and Phoenix's Prompts:**
+  - A used file is never edited; a change is the next version. Three guards enforce it:
+    - a unit test pins the content hashes of the released files;
+    - a unit test requires a `### <name> vN` entry in `prompts/changelog.md` for every file;
+    - Phoenix's Prompts refuse a file whose text differs from the version stored under its label (`PromptEditedError`).
+  - **Who writes to Phoenix: the evaluation, not the app** (Lorenzo's choice). Measuring a prompt is what promotes it, and `phoenix.client` stays a dev dependency, out of the app image. Every `municipal-assistant-agent-eval run`, except a dry run, stores the versions it uses. The new `municipal-assistant-prompts sync [--all]` stores them without running an evaluation, and `municipal-assistant-prompts list` shows the versions on disk and the ones in use.
+  - In Phoenix, each file name is one prompt (`municipal-assistant-agent-system`, `-agent-final-passages`, `-agent-final-no-passages`), and each file version is one Phoenix version, tagged with its label (`v3`). Its metadata holds the file, the label and the content hash. A version already stored is reused, so going back to an older version makes no duplicate.
+  - This replaces the bundled `municipal-assistant-agent` prompt.
+- **Recorded:**
+  - on every `agent.run` span: `agent.prompt.<name>` and `agent.prompt.<name>.hash`, never the text;
+  - in the audit log of every chat and upload: `model_config.chat_prompts`;
+  - in the experiment metadata: `prompt_<name>`, `prompt_<name>_hash`, `phoenix_prompt_<name>` and `tools_version`;
+  - in the run trace: `evaluation.prompt.*`;
+  - in the default experiment name: `<suite>-prompts-<labels>-<model>-<purpose>`.
+
+**Verification:**
+- `uv run pytest`: 836 passed (825 before): `tests/unit/agent/test_prompts.py` is new, and the prompt tests in `tests/unit/evaluation/test_phoenix_registry.py` were rewritten.
+- `ruff check`, `ruff format --check` and `ty check` are clean.
+- Against a throwaway Phoenix on port 16006 (the developer's on 6006 untouched):
+  - `municipal-assistant-prompts sync --all` created the three prompts, each with version `v3` tagged and its metadata;
+  - a second sync stored nothing;
+  - a REST read-back showed the descriptions, the tags, the metadata and the roles (system, user).
+
+**Open:**
+- `.env.example` must list the three `PROMPT_AGENT_*` variables (empty). It is not readable from the sessions that made this change.
+- The first baseline with the files, as for D-035.

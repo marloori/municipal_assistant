@@ -51,11 +51,7 @@ from municipal_assistant.agent.model import (
     assistant_message,
     tool_message,
 )
-from municipal_assistant.agent.prompt import (
-    FINAL_INSTRUCTION,
-    FINAL_INSTRUCTION_NO_PASSAGES,
-    SYSTEM_PROMPT,
-)
+from municipal_assistant.agent.prompt import AgentPrompts
 from municipal_assistant.agent.proposals import Proposal, proposal_text
 from municipal_assistant.agent.tools import STAFF_TOOLS, Toolbox, TurnState, tool_specs, tools_for
 from municipal_assistant.tracing import (
@@ -147,6 +143,7 @@ class Agent:
     deadline_s: The whole turn, both phases; the acceptance runner waits 180 s and the
         web page 120 s, so the server always answers first.
     model_timeout_s: Longest single model call (never more than the time left).
+    prompts: The prompt files in use (D-038); None: the highest version of each.
     """
 
     def __init__(
@@ -158,6 +155,7 @@ class Agent:
         deadline_s: float = 100.0,
         model_timeout_s: float = 60.0,
         budget: TurnBudget | None = None,
+        prompts: AgentPrompts | None = None,
         clock: Callable[[], float] = time.perf_counter,
     ) -> None:
         """`budget`: the context budget (D-031); None only in tests of the loop alone."""
@@ -167,7 +165,12 @@ class Agent:
         self._deadline_s = deadline_s
         self._model_timeout_s = model_timeout_s
         self._budget = budget
+        self._prompts = prompts or AgentPrompts.load()
         self._clock = clock
+
+    @property
+    def prompts(self) -> AgentPrompts:
+        return self._prompts
 
     def run(self, message: str, history: list[Message], role: str | None) -> AgentReply:
         """Answer one staff message. `history` holds earlier user and assistant texts.
@@ -191,6 +194,8 @@ class Agent:
                     "agent.max_iterations": self._max_iterations,
                     "agent.deadline_s": self._deadline_s,
                     "context.history_messages": len(history),
+                    # Which prompt files answered (label and content hash): filter on them.
+                    **self._prompts.attributes("agent.prompt"),
                 },
             )
             set_payload(span, SpanAttributes.INPUT_VALUE, message)
@@ -219,7 +224,7 @@ class Agent:
                 return AgentReply(_STOPPED_REPLIES["stopped:context"], "stopped:context")
         span.set_attribute("context.history_kept", len(history))
         messages: list[Message] = [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": self._prompts.system.text},
             *history,
             {"role": "user", "content": message},
         ]
@@ -303,9 +308,7 @@ class Agent:
             messages.append(assistant_message(ModelTurn(content=turn.content or "")))
             # Without passages in this turn, say so: otherwise the model looked for them in the
             # history and repeated an earlier policy answer (D-033). Both texts are fixed.
-            final_instruction = (
-                FINAL_INSTRUCTION if len(state.passages) else FINAL_INSTRUCTION_NO_PASSAGES
-            )
+            final_instruction = self._prompts.final_instruction(bool(len(state.passages)))
             messages.append({"role": "user", "content": final_instruction})
             if not fits(None):
                 return stop("stopped:context")

@@ -46,6 +46,7 @@ from municipal_assistant.agent.model import (
     ToolCall,
 )
 from municipal_assistant.agent.policy_search import PolicySearch, Searcher
+from municipal_assistant.agent.prompt import AgentPrompts
 from municipal_assistant.agent.proposals import ProposalStore, proposal_payload
 from municipal_assistant.agent.tools import Toolbox, TurnState
 from municipal_assistant.cases.client import CaseNotFound, CaseUnavailable
@@ -330,6 +331,7 @@ class AgentRig:
     deadline_s: float = 100.0
     model_timeout_s: float = 60.0
     budget: TurnBudget | None = None
+    prompts: AgentPrompts | None = None  # None: the highest version of each prompt file
 
     def conversation(self, fixture: Sequence[Case], case_service: str = "ok") -> "Conversation":
         return Conversation(self, fixture, case_service)
@@ -356,6 +358,7 @@ def rig_from_settings(settings: Settings) -> AgentRig:
         QdrantClient(url=settings.qdrant_url), collection_name(settings.embedding_model)
     )
     retrieval = RetrievalConfig.from_settings(settings)
+    prompts = AgentPrompts.from_settings(settings)  # the files named in .env (D-038)
     return AgentRig(
         model=build_chat_model(settings),
         searcher=Retriever(index, embedder, retrieval),
@@ -364,7 +367,8 @@ def rig_from_settings(settings: Settings) -> AgentRig:
         max_iterations=settings.chat_max_iterations,
         deadline_s=settings.chat_deadline_s,
         model_timeout_s=settings.chat_model_timeout_s,
-        budget=TurnBudget.from_settings(settings),
+        budget=TurnBudget.from_settings(settings, prompts),
+        prompts=prompts,
     )
 
 
@@ -392,6 +396,7 @@ class Conversation:
             deadline_s=rig.deadline_s,
             model_timeout_s=rig.model_timeout_s,
             budget=rig.budget,
+            prompts=rig.prompts,
         )
         self.proposals = ProposalStore()
         self.sessions = ChatSessions()
