@@ -1628,3 +1628,43 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 **Open:**
 - `.env.example` must list the three `PROMPT_AGENT_*` variables (empty). It is not readable from the sessions that made this change.
 - The first baseline with the files, as for D-035.
+
+## D-039 — A monitoring dashboard: Streamlit over Phoenix, live and offline (2026-12-01)
+
+**Context:**
+- A dashboard was planned since 26 Nov: a Streamlit app fed by Phoenix and the audit log (Step 9b; journal of 30 Nov, "quality metrics for the dashboard").
+- Everything it needs is already in Phoenix:
+  - the live spans (D-034): outcomes, prompt versions (D-038), tokens, tool outcomes;
+  - the `evaluation.run` spans of every experiment (D-035), with a pass rate per metric and category.
+- Open question since 30 Nov: read from Phoenix only, or from a table of aggregates in PostgreSQL?
+
+**Decision:**
+- **Phoenix only, through its REST API.**
+  - One source for live and offline data. No new table, and no writer that could fall out of step with the traces.
+  - The cost: live panels exist only while the app traces (`--trace` / `TRACE_ENABLED`), and a long, busy window costs many paged requests. Mitigations: a cap per kind of span (`DASHBOARD_MAX_SPANS`) and caching for one refresh interval.
+  - The audit log stays the record of who did what; it is not read here.
+- **Its own workspace member, `dashboard/` (`municipal-dashboard`),** with Streamlit, Plotly and the Phoenix client as its own dependencies. The app image installs none of them. It reuses the app's settings module and prompt loader. `uv run municipal-assistant-dashboard` binds to 127.0.0.1, because the page has no sign-in.
+- **Read-only,** and no message text is read: only outcomes, counts, ids, versions and timings.
+- **Measures, from the course:**
+  - L20 ch6: end-to-end latency, task success with its numerator and denominator, cost per request with every model call included;
+  - L16 ch2: retrieval and generation apart. Live data has no labels, so only proxies (searches, grounded answers, abstentions); the labelled metrics come from the experiments;
+  - L18 ch7–8: outcomes and stop reasons, model and tool calls, tool faults, writes;
+  - L5 ch5: the deployed prompt is compared only with runs on the same dataset version.
+  - A measure without data is a dash, never 0 (L16 ch2).
+- **Cost is an estimate:** token counts from the LLM spans times prices set in `.env` (`DASHBOARD_PRICE_INPUT_PER_MTOK`, `DASHBOARD_PRICE_OUTPUT_PER_MTOK`). The spans carry no money, and a model on our own hardware has no price per token. Without prices, the cost panels say so.
+- **The prompt in production** is the one on the newest live `agent.run`. Its scores come from the newest evaluation run whose three prompt labels **and** content hashes match. A `.env` selection that differs from what the server runs is flagged.
+- **Visual system:** dark surface, body text at 17.4:1, secondary text at 8.4:1, every chart colour at least 6.5:1. One colour per meaning across all charts; axes in local time.
+- **Demo mode:** `DASHBOARD_FIXTURE` swaps Phoenix for a JSON file of spans (`python -m municipal_dashboard.demo` writes invented, seeded ones), under a "Demo data" banner.
+
+**Verification:**
+- Part 1 (the data layer and the measures): 14 tests, run, plus the full suite (851 passed).
+- Part 2 (the live view): its tests run headless on the demo spans (18 passed in `tests/unit/dashboard`). The page was looked at in a headless Firefox: legends overlapped the titles, the axes were in UTC, counts had decimal ticks, and the cards wrapped. All four were fixed; that version was not looked at again.
+- Part 3 (the header, the offline and prompts tabs) and the tests added with it were **not run**: the session's sandbox could not start the project's Python. ruff and ty are clean on all of it.
+- Two real flaws were found by the tests and fixed in the measures:
+  - the history-trimmed rate counted first messages, which have no history;
+  - with no prompt version known, every evaluation run matched the deployed prompt.
+
+**Open:**
+- Run `uv run pytest tests/unit/dashboard` and look at the page once on real traffic.
+- `.env.example` needs the five `DASHBOARD_*` variables.
+- Alerts (L20 ch6: thresholds checked before a call, not only plotted after) are not built.
