@@ -449,7 +449,8 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
   - the `.env` table;
   - the start from an empty index, the smoke check, the acceptance run and the retrieval gate;
   - go/no-go and rollback.
-- **Rehearsal (28 Nov, compose, empty volumes):** 12/12 PDFs in 67 s, 134 chunks, retrieval gate passed. Still to do: a run on the Spark itself.
+- **Rehearsal (28 Nov, compose, empty volumes):** 12/12 PDFs in 67 s, 134 chunks, retrieval gate passed.
+- **Rehearsal with the chat (1 Dec, D-040):** Lorenzo's model probe passed; smoke check SM-01 GO on the empty index; acceptance GO 8/8 (ingestion 54.6 s, chat p50 1.4 s); no secret in the logs or the results. A local compose run against Ollama needs an override for the 8192-token window, and building on the development PC needs a workaround for Avast's HTTPS scanning (D-040). Still to do: a run on the Spark itself.
 
 ## 14. Known limitations and open points
 
@@ -509,5 +510,6 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 | D-037 | The first terminal chat is removed; the agent is the only chat |
 | D-038 | The agent's prompts as versioned files, selected in `.env`, stored in Phoenix's Prompts |
 | D-039 | Log lines carry a UTC timestamp and the request id |
+| D-040 | Compose rehearsal with the chat; building on the development PC behind Avast |
 
 *Sections to complete as the work progresses: 3.3 and 8 (after Step 6), 12 (acceptance results), 13 (run on the Spark), plus a final section with the go/no-go record of 4 December.*

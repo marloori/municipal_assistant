@@ -1672,3 +1672,43 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 
 **Open:**
 - Uvicorn's access line still carries no id. A uvicorn log configuration (`--log-config`) could give it the app's format, but it would change the container's start command, which compose and the runbook own. The request line covers the need.
+
+## D-040 — Compose rehearsal with the chat; building on the development PC behind Avast (2026-12-01)
+
+**Context:**
+- Step 9's "done when" asks for the arm64 images and the **full** smoke check in compose. The rehearsal of D-021 (28 Nov) stopped at `/chat`, which did not exist yet.
+- Two facts found while preparing it:
+  - `compose.yaml` does not pass `CONTEXT_WINDOW` or `RETRIEVED_CONTEXT_BUDGET` to the app, so the container runs with the release defaults (16,000 and 6,000 tokens), made for vLLM's `--max-model-len 16384` on the Spark. Ollama on this PC has an 8192-token window, and it cuts a longer prompt silently (D-031).
+  - The first build failed: inside the build containers, `uv sync` could not download from PyPI ("client error (Connect)"). The cause is Avast's HTTPS scanning, which re-signs every TLS connection with its own root ("Avast Web/Mail Shield Root"). Windows trusts that root, the containers do not. The 28 Nov builds probably found their dependencies in the build cache (not verified); the lock has changed since, with D-036.
+
+**Decision:**
+- **The window, for local runs only:** an override file outside the repository (`compose.yaml` is Lorenzo's) sets `LLM_MODEL`, `CONTEXT_WINDOW: "8192"` and `RETRIEVED_CONTEXT_BUDGET: "3500"` for the app, passed with a second `-f`. Rejected: raising Ollama's window to 16,384, which tests the release defaults but costs memory and speed on the 16 GB GPU. The Spark needs no override (runbook, section 2).
+- **Building behind Avast:** local copies of the two Dockerfiles, outside the repository, in which only the `uv sync` steps change:
+
+  ```dockerfile
+  RUN --mount=type=secret,id=ca,required=true cat /etc/ssl/certs/ca-certificates.crt /run/secrets/ca > /tmp/ca-bundle.pem && SSL_CERT_FILE=/tmp/ca-bundle.pem uv sync ... && rm /tmp/ca-bundle.pem
+  ```
+
+  built with `docker buildx build -f <copy> --secret id=ca,src=avast-root.pem ...`. The Avast root is its public certificate, exported from the Windows store (`Cert:\LocalMachine\Root`). A build secret never enters a layer, and the bundle is deleted in the same step: the images hold no trace of it (checked). The repository's Dockerfiles stay as they are; the alternative is to pause Avast's HTTPS scanning for the build.
+  - Rejected: `--allow-insecure-host`, which switches TLS verification off; and baking the root into the images.
+- **Image tags:** the rehearsal used `APP_TAG=pre-release` and `DUMMY_TAG=pre-release`, so the development tag `latentia-app:dev` was not overwritten.
+
+**Verification** (project `latentia-rehearsal`, empty volumes; the development project stopped, its volumes kept):
+- **Images (amd64):** app built in 38 s, dummy in 4 s. Inside the app image: tonight's code (`log_context`), the six crest files, no `assets-src`, no `.env`, nothing from Avast.
+- `/health` 200 about 4 s after the start. The container used the override (`CONTEXT_WINDOW=8192`) and the prompts `agent_system` v5 and the final instructions v4 (D-038).
+- **Lorenzo's probe** (`infra/vllm/probe_models.py`, runbook checklist D3), in the app container against host Ollama: all seven checks passed, exit code 0. Warm-up 10.1 s, then a median of 0.61 s.
+- **Smoke check** on the empty index (Qdrant had no collection): **SM-01 GO** (`tests/acceptance/results/20261201-182003-smoke`).
+- **Acceptance:** **GO 8/8**, all three gates passed (`20261201-182139-acceptance`).
+  - Ingestion: 12 uploads in 54.6 s, p50 3.3 s, max 18.9 s; one document was already indexed by the smoke check. 134 chunks, as in development. D-021: 67 s from empty, without the chat.
+  - Chat: 15 messages, p50 1.4 s, p95 8.2 s; no errors.
+- **H9:** the app, dummy and probe logs (`output/rehearsal/`, saved as in runbook section 3b) and both result folders contain none of the three secrets. The app log has no error and no traceback, and 30 request lines in the D-039 format.
+- **arm64** (`docker buildx build --platform linux/arm64`, the same local Dockerfile copies, under emulation): `latentia-app:pre-release-arm64` and `latentia-dummy-cases:pre-release-arm64` built in 44 s and 11 s, with the build cache.
+  - Both report architecture `arm64`, `platform.machine()` gives `aarch64`, and they run as the non-root users `app` and `dummy`.
+  - In the app image, PyMuPDF, onnxruntime, OpenCV, rapidocr and the app import under emulation; the OCR models were verified at build time; there is no `.env`.
+  - Size on disk (`docker image inspect`): app 1.25 GB, against 1.23 GB for the 28 Nov `latentia-app:arm64`; dummy 236 MB, unchanged. D-021's "about 325 MB" was measured another way, probably compressed.
+- **Teardown:** `docker compose -p latentia-rehearsal down -v` removed only the rehearsal's three volumes. The development project restarted with its index (134 points) and its users.
+- **Step 9's "done when" is met:** the arm64 images build, and the full smoke check passes in compose.
+
+**Open:**
+- Not rehearsed: vLLM, the Spark, the hosted case service.
+- The prompts used on Friday are the highest versions on disk at the release commit, unless compose forwards `PROMPT_AGENT_*` (runbook, open points).
