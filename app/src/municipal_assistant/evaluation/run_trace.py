@@ -26,7 +26,7 @@ final totals itself.
 
 import json
 import statistics
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -124,8 +124,13 @@ async def score_experiment(
     tracer: Tracer,
     root: Span,
     submit: Submit | None,
+    informational: Collection[str] = frozenset(),
 ) -> RunSummary:
-    """Run every evaluator on every task run, as children of `root`."""
+    """Run every evaluator on every task run, as children of `root`.
+
+    Evaluators named in `informational` are scored and posted like the others, but
+    never fail a case or turn a span red (e.g. the agent's structural flags, L18 ch7).
+    """
     by_id = {str(ex.get("node_id") or ex["id"]): ex for ex in examples}
     parent = trace.set_span_in_context(root)
     summary = RunSummary(
@@ -174,7 +179,15 @@ async def score_experiment(
                 continue
 
             outcomes = [
-                await _evaluate(tracer, evaluator, run, example, case_id, submit)
+                await _evaluate(
+                    tracer,
+                    evaluator,
+                    run,
+                    example,
+                    case_id,
+                    submit,
+                    gating=evaluator.name not in informational,
+                )
                 for evaluator in evaluators
             ]
             for outcome in outcomes:
@@ -182,7 +195,11 @@ async def score_experiment(
                 counts["applicable"] += outcome.applicable
                 counts["passed"] += outcome.passed
                 counts["errors"] += outcome.error is not None
-            failed = [o.name for o in outcomes if o.applicable and not o.passed]
+            failed = [
+                o.name
+                for o in outcomes
+                if o.applicable and not o.passed and o.name not in informational
+            ]
             case = CaseOutcome(
                 case_id, metadata.get("dimension"), run["id"], not failed, failed
             )
@@ -207,6 +224,7 @@ async def _evaluate(
     example: Mapping[str, Any],
     case_id: str,
     submit: Submit | None,
+    gating: bool = True,
 ) -> EvaluatorOutcome:
     with tracer.start_as_current_span(f"Evaluation: {evaluator.name}") as span:
         span.set_attribute(
@@ -249,7 +267,7 @@ async def _evaluate(
                 else None,
             },
         )
-        if applicable and not passed:
+        if applicable and not passed and gating:
             span.set_status(Status(StatusCode.ERROR, f"{evaluator.name} failed"))
 
         if submit is not None:

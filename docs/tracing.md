@@ -12,6 +12,7 @@ Start Phoenix, then add the switch to whatever you run:
 | The terminal chat | `uv run --project app municipal-assistant --trace` | `PHOENIX_PROJECT_NAME` |
 | The acceptance runner | `uv run python -m municipal_assistant.acceptance --trace` | `PHOENIX_PROJECT_NAME` |
 | The golden-set evaluation | `uv run --project app municipal-assistant-phoenix-eval run` | its experiment, plus `evaluators` |
+| The agent and RAG evaluation | `uv run --project app municipal-assistant-agent-eval run` (docs/evaluation.md) | its experiment (the agent's spans per run), plus `evaluators` |
 
 ```bash
 uv run --project app phoenix serve                  # UI and collector on http://localhost:6006

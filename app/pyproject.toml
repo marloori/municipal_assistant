@@ -32,6 +32,7 @@ municipal-assistant = "municipal_assistant.cli:main"
 municipal-assistant-eval = "municipal_assistant.evaluation.local_cli:main"
 municipal-assistant-phoenix-eval = "municipal_assistant.evaluation.phoenix_cli:main"
 municipal-assistant-serve = "municipal_assistant.serve:main"
+municipal-assistant-agent-eval = "municipal_assistant.evaluation.agent.cli:main"
 
 [dependency-groups]
 dev = [

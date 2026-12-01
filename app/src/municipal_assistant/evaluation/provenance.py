@@ -50,6 +50,12 @@ def collect_provenance(settings: Settings, prompt: PromptTemplate) -> RunProvena
     )
 
 
+def code_state() -> dict[str, str | bool | None]:
+    """App version and git state, for runs whose provenance is not a `RunProvenance`."""
+    commit, dirty = _git_state()
+    return {"app_version": _app_version(), "git_commit": commit, "git_dirty": dirty}
+
+
 def _app_version() -> str | None:
     try:
         return version("municipal-assistant")
