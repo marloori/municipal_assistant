@@ -17,6 +17,7 @@ answer with an X-Trace-Id as well; their spans carry the X-Request-ID as
 """
 
 import logging
+import os
 import re
 import time
 import uuid
@@ -34,6 +35,8 @@ from openinference.instrumentation import suppress_tracing
 from opentelemetry import trace
 from pydantic import BaseModel
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
+from starlette.staticfiles import PathLike
+from starlette.types import Scope
 
 from municipal_assistant.api import admin, auth
 from municipal_assistant.api import cases as cases_api
@@ -365,5 +368,22 @@ def create_app(
 
     frontend = Path(settings.frontend_dir)
     if frontend.is_dir():
-        app.mount("/", StaticFiles(directory=frontend, html=True), name="frontend")
+        app.mount("/", RevalidatedStaticFiles(directory=frontend, html=True), name="frontend")
     return app
+
+
+class RevalidatedStaticFiles(StaticFiles):
+    """The frontend's files, which the browser must revalidate before each use.
+
+    Without a Cache-Control header, browsers reuse a cached file for a while without asking,
+    so after an update a page could run with an old script (seen on 1 Dec: a new login.html
+    with the previous login.js). `no-cache` still allows the cache: the browser asks with the
+    ETag and gets a short 304 when nothing changed.
+    """
+
+    def file_response(
+        self, full_path: PathLike, stat_result: os.stat_result, scope: Scope, status_code: int = 200
+    ) -> Response:
+        response = super().file_response(full_path, stat_result, scope, status_code)
+        response.headers["Cache-Control"] = "no-cache"
+        return response

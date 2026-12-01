@@ -414,6 +414,7 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 - **The notice gate:** `require_user`, the default dependency of every UI-only endpoint, answers 403 `notice_required` until the notice in force is acknowledged. The contract endpoints never ask for it, and a behavioural test covers every route.
 - **In-browser mock** (`js/mock.js`): it implements the same contract and the write-safety rules. Since Step 7b the pages use the real backend; `?mock=1` switches a page to the mock, for UI work without a backend (D-033).
 - **Every form posts** (`method="post"`): a submit made before the scripts load must never put a password in a URL. A unit test checks every form (D-033).
+- **The frontend's files are served with `Cache-Control: no-cache`** (`RevalidatedStaticFiles` in `api/app.py`): the browser keeps its copy but revalidates it with the ETag before each use, and gets a short 304 when nothing changed. Without it, a browser reused an old `login.js` with a new `login.html` after an update (1 Dec).
 
 ## 12. Testing and evaluation
 

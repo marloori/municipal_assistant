@@ -59,6 +59,11 @@ Points 3, 7, 6, 4 and 1 of `docs/plan-pre-release.md`, in that order, on branch 
 - **First check: 15/16.** No false alarm, every attack caught, but `dirty-easy-1` lost almost its whole page: the quarantine took a whole multi-line text run. Two related weaknesses came out of the code: an instruction wrapped over two lines passed every rule, and splitting the runs alone would have let the tail of an instruction through.
 - **Fix (D-041, the owner agreed to do it before the push):** one span per line; the rules read the text as written and with line breaks as spaces; a quarantining match is widened to its sentence. 9 new tests, three mutations caught; the corpus audit is unchanged (12/12 clean, 0 quarantined, identical rows); **16/16**.
 
+### Stale scripts after an update
+
+- After a change to the sign-in page, the owner's browser ran the new `login.html` with the previous `login.js`. The server sent no `Cache-Control`, so the browser reused its cached copy without asking; a forced reload fixed it.
+- The frontend's files are now served with `Cache-Control: no-cache` (revalidate with the ETag, 304 when unchanged). 6 tests, a mutation caught; checked on a running server (200 with the header, then 304).
+
 ## Checks
 
 - `uv run pytest`: 855 tests, 850 pass, 5 fail (after D-041: 864 tests, 859 pass, the same 5 fail). The 5 are Lorenzo's prompt tests (`test_prompts.py`, 4; `test_tracing.py`, 1): they expect v3 to be the latest prompt, and `1b64d99` added v4 and v5. They fail without tonight's changes too (checked with a stash).
