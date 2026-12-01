@@ -62,7 +62,7 @@ def number(value: float | int | None, digits: int = 0) -> str:
 
 
 def percent(rate: Rate) -> tuple[str, str]:
-    """`93%` and its explicit fraction `56 of 60` (L20 ch6), or a dash without data."""
+    """`93%` and its explicit fraction `56 of 60`, or a dash without data."""
     if rate.value is None:
         return "—", "no data in this window"
     return f"{rate.value:.0%}", f"{rate.hits} of {rate.n}"
@@ -431,8 +431,8 @@ def deployed_header() -> None:
                         )
                     )
             st.caption(
-                "Grey: the latest run of another prompt on the same dataset version (L5 ch5: "
-                "same frozen dataset, one change). Informational metrics never fail a case."
+                "Grey: the latest run of another prompt on the same dataset version (same frozen "
+                "dataset, one change). Informational metrics never fail a case."
             )
 
 
@@ -541,7 +541,7 @@ def offline() -> None:
             )
         )
     st.caption(
-        "A metric that does not apply to a case is not scored, never 0 (L16 ch2). Read RAG "
+        "A metric that does not apply to a case is not scored, never 0. Read RAG "
         "metrics in pipeline order: evidence recall first, then the citations (docs/evaluation.md)."
     )
 

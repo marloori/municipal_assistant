@@ -2,8 +2,8 @@ import pytest
 from municipal_assistant.agent.context_budget import ContextBudget, ContextOverflowError
 
 
-def test_lecture_example_history_allocation() -> None:
-    # L7 ch5: 8192 window, 1000 output, 400 instruction, 3000 evidence, 200 request.
+def test_reference_example_history_allocation() -> None:
+    # 8192 window, 1000 output, 400 instruction, 3000 evidence, 200 request.
     budget = ContextBudget(8192, 1000, 400, 3000)
     assert budget.available_for_input == 8192 - 1000 - 32
     assert budget.history_budget(200) == 3560

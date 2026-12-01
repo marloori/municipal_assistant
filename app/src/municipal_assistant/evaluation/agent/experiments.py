@@ -9,7 +9,7 @@ its parts:
   Phoenix's Prompts section, one version per file, tagged with its label
   (`phoenix_registry.sync_prompt`); the tool specs are recorded by content hash;
 - every run is pinned to a dataset version and records its provenance (model, prompt,
-  retrieval, budget, git commit) as experiment metadata (L16 ch6);
+  retrieval, budget, git commit) as experiment metadata;
 - the agent's own spans (`agent.run`, tools, `retrieval.search`, LLM calls) are attached
   to each experiment run, so a score opens the trace of the turn it judged;
 - the scores run under one `evaluation.run` trace in the `evaluators` project
@@ -97,10 +97,10 @@ async def sync_agent_prompts(
 
 
 def agent_provenance(settings: Settings, prompts: AgentPrompts) -> dict[str, Any]:
-    """What a run was made of (L16 ch5-6): change any of these and scores may move.
+    """What a run was made of: change any of these and scores may move.
 
-    Each prompt's label and hash are separate keys, so Phoenix can filter on them (L5 ch6:
-    the version belongs in the metadata, not only in the experiment name).
+    Each prompt's label and hash are separate keys, so Phoenix can filter on them: the
+    version belongs in the metadata, not only in the experiment name.
     """
     from datetime import UTC, datetime
 
@@ -156,7 +156,7 @@ class ExperimentResult:
 
 
 def usage_totals(task_runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    """Cost counters over the runs, kept apart (L18 ch8); tokens unknown if any are."""
+    """Cost counters over the runs, kept apart; tokens unknown if any are."""
     usage = [(r.get("output") or {}).get("usage") or {} for r in task_runs]
     tokens = [u.get(k) for u in usage for k in ("prompt_tokens", "completion_tokens")]
     calls = [int(u.get("model_calls") or 0) for u in usage]
@@ -174,7 +174,7 @@ def usage_totals(task_runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 
 
 def dimension_attributes(summary: RunSummary) -> dict[str, Any]:
-    """Pass rate per category (L16 ch3: a good mean can hide a failing category)."""
+    """Pass rate per category (a good mean can hide a failing category)."""
     groups: dict[str, list[bool]] = defaultdict(list)
     for case in summary.cases:
         groups[case.dimension or "none"].append(case.passed)

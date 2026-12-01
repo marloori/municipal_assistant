@@ -2,8 +2,8 @@
 
 Each example carries everything its task needs: the messages, the role, the case
 service's state and, for the agent set, the fixture records. A dataset version in
-Phoenix is therefore a complete, replayable snapshot (L16 ch6: a run is pinned to its
-labels).
+Phoenix is therefore a complete, replayable snapshot: a run is pinned to its
+labels.
 
 The RAG examples are built from Luca's retrieval golden set, unchanged
 (`evaluation/golden.py` validates it against the corpus PDFs). Evidence goes into the

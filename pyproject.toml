@@ -77,7 +77,7 @@ ignore = ["E501"]
 
 [tool.ty.src]
 # What a plain `uv run ty check` checks: all the repository's own code, no paths to pass.
-# `context/` (read-only course material) is left out.
+# `context/` (read-only reference material) is left out.
 include = ["app/src", "dummy_cases/src", "dashboard/src", "tests", "infra"]
 
 [tool.ty.analysis]

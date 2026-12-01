@@ -49,7 +49,7 @@ def test_image_text_lines_are_counted_by_their_centre():
     assert count_image_text_lines(lines, [(0, 0, 50, 50)]) == 1
 
 
-def test_expected_kinds_from_a_workshop_manifest_treatment():
+def test_expected_kinds_from_a_reference_manifest_treatment():
     treatment = {
         "native_text_pages": [1, 2, 12],
         "image_text_pages": [12, 13],

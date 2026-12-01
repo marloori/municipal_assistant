@@ -5,7 +5,7 @@ it for a quick check, or where no Phoenix is running. Results go to
 `output/agent-eval/<timestamp>/<suite>.json` (git-ignored).
 
 Metrics are reported per category as well as overall, because a good mean can hide a
-failing category (L16 ch3), and each repetition is a separate run: one green run proves
+failing category, and each repetition is a separate run: one green run proves
 little (D-030, D-033).
 """
 
@@ -152,7 +152,7 @@ def summarise(results: Sequence[CaseResult], suite: Suite) -> dict[str, Any]:
         "cost": {
             "model_calls": sum(int(u.get("model_calls") or 0) for u in usage),
             "tool_calls": sum(int(u.get("tool_calls") or 0) for u in usage),
-            # Unknown when any response lacked usage (L18 ch8): never counted as zero.
+            # Unknown when any response lacked usage: never counted as zero.
             "tokens": None
             if any(t is None for t in tokens)
             else sum(t for t in tokens if t is not None),

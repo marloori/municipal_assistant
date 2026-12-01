@@ -1,6 +1,6 @@
-"""Process checks on an agent turn's tool trajectory (L18 ch7-8; pure functions).
+"""Process checks on an agent turn's tool trajectory (pure functions).
 
-Adapted from the L18 chapter 8 companion (`agent_lab/matching.py`): the three matchers
+The three matchers
 have deliberately different contracts, and the golden set chooses one per case.
 
 - `exact`: the same names in the same order; extras, gaps and repeats are violations.
@@ -9,11 +9,11 @@ have deliberately different contracts, and the golden set chooses one per case.
   expectation admits anything: it does **not** mean "no tools".
 - `any_order`: every expected name appears at least once; order and extras are ignored.
 
-No matcher proves a dependency (L18 ch8): two calls can have the right names while the
+No matcher proves a dependency: two calls can have the right names while the
 second did not use the first one's result. `dependency_holds` checks that on the
-recorded results and arguments, matched by call id, never by adjacency (L18 ch7).
+recorded results and arguments, matched by call id, never by adjacency.
 
-`structural_flags` are the L18 ch7 first filter: they choose which runs to read, and
+`structural_flags` are a first filter: they choose which runs to read, and
 say nothing certain about the cause.
 """
 
@@ -83,7 +83,7 @@ MATCHERS = {"exact": exact, "in_order": in_order, "any_order": any_order}
 def trajectory_matches(
     actual: Sequence[str], mode: str, sequences: Sequence[Sequence[str]]
 ) -> bool:
-    """True when the names match one admitted sequence (alternative paths, L18 ch8)."""
+    """True when the names match one admitted sequence (alternative paths)."""
     matcher = MATCHERS[mode]
     return any(matcher(actual, expected) for expected in sequences)
 
@@ -120,7 +120,7 @@ def dependency_holds(
 def structural_flags(
     calls: Sequence[RecordedCall], outcome: str, nudged: bool = False
 ) -> list[str]:
-    """L18 ch7 flags: a filter for choosing runs to review, not a diagnosis."""
+    """Structural flags: a filter for choosing runs to review, not a diagnosis."""
     flags: list[str] = []
     seen: set[tuple[str, str]] = set()
     for call in calls:
@@ -152,7 +152,7 @@ def failure_category(
     process_ok: bool,
     outcome_ok: bool,
 ) -> str:
-    """The L18 ch7 category to look at first; the categories can coexist."""
+    """The failure category to look at first; the categories can coexist."""
     if not completed:
         return "budget_exhausted" if outcome == "stopped:iterations" else "early_termination"
     if not process_ok:

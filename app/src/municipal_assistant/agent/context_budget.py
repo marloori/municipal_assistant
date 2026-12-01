@@ -1,4 +1,4 @@
-"""Five-zone context budget, adapted from L7 ch5 (context-budgeting-01..06).
+"""Five-zone context budget.
 
 Zones: system instruction, history, retrieved context, user request, output
 buffer, plus a safety margin. Instruction and retrieved context are fixed
@@ -16,7 +16,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class ContextBudget:
     context_window: int
-    output_buffer: int  # equals max_output_tokens sent to the API (L7 ch8)
+    output_buffer: int  # equals max_output_tokens sent to the API
     system_instruction: int
     retrieved_context: int
     margin: int = 32
@@ -55,6 +55,6 @@ class ContextBudget:
 class ContextOverflowError(ValueError):
     """Mandatory content (instructions or the request) does not fit.
 
-    Instructions and the user request are never truncated (L7 ch5/ch6): the
+    Instructions and the user request are never truncated: the
     request is rejected instead.
     """

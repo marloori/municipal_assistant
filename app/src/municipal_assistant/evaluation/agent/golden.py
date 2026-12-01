@@ -1,4 +1,4 @@
-"""The agent golden set: loading and validation (L18 ch8).
+"""The agent golden set: loading and validation.
 
 Each case is one chat: its messages (`turns`), the role of the user, the state of the
 case service, and the contract of its **last agent turn** (turns answered by code,

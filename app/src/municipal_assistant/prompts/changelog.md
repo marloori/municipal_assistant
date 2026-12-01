@@ -1,6 +1,6 @@
 # Prompt changelog
 
-Maintained by hand, as in the course (L3 ch5): one entry per prompt file version, with the
+Maintained by hand: one entry per prompt file version, with the
 change, **the rationale**, the model, and the evaluation that justified it. The changelog can
 also be a commit message, but here it is checked: a test fails when a prompt file has no
 entry below (`### agent_system v4`, for example).
@@ -10,7 +10,7 @@ entry below (`### agent_system v4`, for example).
 1. Copy the version in use to the next number, e.g. `agent_system_v3.txt` to
    `agent_system_v4.txt`, and edit the copy. **Never edit a file that has been used:**
    scores, traces and Phoenix's Prompts all point to its text. One change at a time: the
-   text, the model or a setting (L3 ch5).
+   text, the model or a setting.
 2. Select it in `.env`: `PROMPT_AGENT_SYSTEM=v4`. An empty variable selects the highest
    version on disk, so a new file is picked up by default; pin the variables to keep the
    deployed versions fixed while candidates are added.

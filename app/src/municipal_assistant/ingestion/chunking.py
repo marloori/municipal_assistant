@@ -1,4 +1,4 @@
-"""Chunking: structured content becomes citable chunks (lecture 13, hybrid strategy).
+"""Chunking: structured content becomes citable chunks (hybrid strategy).
 
 - Text is split by structure first: a chunk never crosses a heading or a page,
   so every chunk cites one page and one section. A section longer than the cap
@@ -211,7 +211,7 @@ def chunk_document(
 
 
 def chunk_quality(chunks: list[Chunk], content: DocumentContent, max_tokens: int) -> dict:
-    """Lecture 13 gates for one document: page coverage, size cap, duplicates."""
+    """Quality gates for one document: page coverage, size cap, duplicates."""
     content_pages = {page for page, elements in content.elements.items() if elements}
     covered = {page for chunk in chunks for page in chunk.pages}
     texts = [chunk.text for chunk in chunks]

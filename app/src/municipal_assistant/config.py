@@ -1,8 +1,7 @@
 """Single settings module: every value comes from the environment (or `.env`).
 
-Follows the L2 ch4 skeleton (configuration lives in one place, the client depends
-on it, nothing depends on the client) and the L7 ch5/ch8 rule that the context
-budget is a versioned policy: the output buffer and `max_output_tokens` are the
+Configuration lives in one place: the client depends on it, nothing depends on the
+client. The context budget is a versioned policy: the output buffer and `max_output_tokens` are the
 same number, read from one variable.
 Application settings, read from the environment and `.env` (never from code).
 
@@ -33,7 +32,7 @@ class Settings(BaseSettings):
         env_ignore_empty=True,  # `KEY=` in .env means "use the default"
     )
 
-    # --- Context budget (L7 ch5 five-zone model) ----------------------------------
+    # --- Context budget (five-zone model) ------------------------------------------
     # Application policy, not the model's advertised window.
     context_window: int = Field(default=16_000, gt=0, alias="CONTEXT_WINDOW")
     max_output_tokens: int = Field(default=1_500, gt=0, alias="MAX_OUTPUT_TOKENS")
@@ -41,7 +40,7 @@ class Settings(BaseSettings):
     # The instruction zone is estimated from the agent's real prompt (agent/budget.py).
     retrieved_context_budget: int = Field(default=6_000, ge=0, alias="RETRIEVED_CONTEXT_BUDGET")
 
-    # --- Tracing (L2 ch5; docs/tracing.md) -----------------------------------------
+    # --- Tracing (docs/tracing.md) -------------------------------------------------
     # The API traces when this is true (`municipal-assistant-serve --trace` sets it);
     # the evaluation and the acceptance runner use `--trace`.
     trace_enabled: bool = Field(default=False, alias="TRACE_ENABLED")

@@ -1,6 +1,6 @@
 """What code a run was made of, so a score change can be traced to its cause.
 
-L7 ch9 / L16: record the code version with every run. The agent evaluation
+Every run records the code version. The agent evaluation
 (`evaluation/agent/experiments.py`) records the prompt, model and settings itself.
 """
 

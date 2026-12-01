@@ -122,7 +122,7 @@ def build_inventory(
 
 
 def expected_kinds(treatment: dict) -> dict[int, str]:
-    """Translate a Workshop 5 manifest `treatment` into an expected kind per page."""
+    """Translate a reference manifest `treatment` into an expected kind per page."""
     native = set(treatment.get("native_text_pages", []))
     image_text = set(treatment.get("image_text_pages", []))
     image_only = image_text | set(treatment.get("footer_only_pages", []))

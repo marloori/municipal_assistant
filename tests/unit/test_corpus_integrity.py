@@ -4,7 +4,7 @@ Ingestion, the corpus audit and the retrieval evaluation all assume that
 ``data/corpus`` holds exactly the 12 verified Latentia PDFs. These tests fail
 loudly when a file is edited, added or removed, instead of letting results
 drift silently. The checksums in ``data/corpus.sha256`` were verified against
-the Workshop 5 ``manifest.expected.json`` on 2026-11-25.
+the reference ``manifest.expected.json`` on 2026-11-25.
 """
 
 import hashlib

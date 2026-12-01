@@ -5,7 +5,7 @@ PDFs uploaded on acceptance day go through exactly these checks.
 
 Usage:
     uv run python -m municipal_assistant.ingestion.audit data/corpus \\
-        --manifest fusion_code/FAI_Academy_workshop_5_solution/data/latentia/manifest.expected.json
+        --manifest <references>/manifest.expected.json
 """
 
 import argparse
@@ -443,7 +443,7 @@ def audit_pdf(
 
 
 def load_manifest(path: Path) -> dict[str, dict]:
-    """Expected SHA-256, page count and page kinds per file name, from a Workshop 5 manifest."""
+    """Expected SHA-256, page count and page kinds per file name, from the reference manifest."""
     manifest = json.loads(path.read_text(encoding="utf-8"))
     expected = {}
     for document in manifest["documents"]:
@@ -488,7 +488,7 @@ def render_report(
                 if page.inventory.page in expected_pages:
                     compared += 1
                     agreed += expected_pages[page.inventory.page] == page.inventory.kind
-        agreement_line = f"{agreed}/{compared} pages match the Workshop 5 manifest"
+        agreement_line = f"{agreed}/{compared} pages match the reference manifest"
 
     lines = [
         "# Corpus audit",
@@ -637,7 +637,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("corpus", type=Path, help="Folder with the PDFs to audit")
     parser.add_argument(
-        "--manifest", type=Path, help="Workshop 5 manifest to compare hashes and page kinds"
+        "--manifest", type=Path, help="Reference manifest to compare hashes and page kinds"
     )
     parser.add_argument("--report", type=Path, default=Path("docs/corpus-audit.md"))
     parser.add_argument("--json", type=Path, default=Path("output/audit/corpus-audit.json"))

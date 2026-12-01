@@ -1,12 +1,12 @@
-"""Prompt files, one immutable file per version (L2 ch4, L3 ch5).
+"""Prompt files, one immutable file per version.
 
 A prompt is a text file in this folder named `{name}_v{N}.txt`, for example
 `agent_system_v3.txt`. A change is a new file with the next number: a file that has been
 used is never edited, so every score, trace and Phoenix prompt version keeps pointing to
 the text it was made with. `changelog.md` records each version's change and rationale.
 
-`load_prompt(name, version)` reads one version, or the highest when `version` is None
-(as in the L3 companion loader). The text is used as written: no placeholders are filled,
+`load_prompt(name, version)` reads one version, or the highest when `version` is None.
+The text is used as written: no placeholders are filled,
 so braces need no escaping.
 
 Each loaded prompt carries two versions: its label (`v3`, from the file name) and its

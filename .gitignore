@@ -33,8 +33,9 @@ evaluation-results/
 CLAUDE.md
 .claude/settings.local.json
 CLAUDE.local.md
+MEMORY.md
 
-# Course reference code: separate git repositories, read-only
+# External reference code: separate git repositories, read-only
 fusion_code/
 
 # Local-only material, not shared through the repo

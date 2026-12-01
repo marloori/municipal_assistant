@@ -1,4 +1,4 @@
-"""The agent's static instructions (D-028; course L22 ch. 4–5), read from prompt files (D-038).
+"""The agent's static instructions (D-028), read from prompt files (D-038).
 
 The texts live in `prompts/` as one immutable file per version (`prompts/loader.py`):
 

@@ -127,7 +127,7 @@ async def score_experiment(
     """Run every evaluator on every task run, as children of `root`.
 
     Evaluators named in `informational` are scored and posted like the others, but
-    never fail a case or turn a span red (e.g. the agent's structural flags, L18 ch7).
+    never fail a case or turn a span red (e.g. the agent's structural flags).
     """
     by_id = {str(ex.get("node_id") or ex["id"]): ex for ex in examples}
     parent = trace.set_span_in_context(root)

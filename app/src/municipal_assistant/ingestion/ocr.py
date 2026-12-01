@@ -1,8 +1,6 @@
 """Local OCR with RapidOCR (ONNX, CPU) and pinned, hash-verified models.
 
-Models and hashes follow the Workshop 5 reference (RapidOCR 3.9.2 catalogue,
-see fusion_code/FAI_Academy_workshop_5_solution/src/municipal_assistant/
-ingestion/ocr_backend.py). Models are downloaded once by `prepare_models`;
+Models and hashes follow the RapidOCR 3.9.2 catalogue. Models are downloaded once by `prepare_models`;
 recognition never downloads anything, so it also works on an offline machine
 once the models are in place (they will be baked into the Docker image).
 

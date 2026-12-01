@@ -6,7 +6,7 @@ Spark): only `LLM_BASE_URL`, `LLM_MODEL` and `CHAT_EXTRA_BODY` change (D-022).
 - **Retries:** a model call writes nothing, so a transient failure (a dropped
   connection, 429, 5xx) is retried once, after a short pause. A timeout is not
   retried: the turn's deadline would be spent twice. The SDK's own retries are off
-  (`max_retries=0`), so that ours are the only ones (L24 ch. 4).
+  (`max_retries=0`), so that ours are the only ones.
 - **Errors** become `ModelError` with a kind: `timeout`, `unavailable`, or `invalid`
   (a 4xx other than 429, such as an unsupported parameter).
 - **Reasoning off:** `CHAT_EXTRA_BODY` carries the backend's switch (D-022: thinking

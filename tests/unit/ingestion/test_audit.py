@@ -150,7 +150,7 @@ def test_manifest_comparison(tmp_path):
     expected = load_manifest(manifest)
     report = render_report([audit], expected, "audit", HiddenTextThresholds())
     assert "| MISMATCH |" in report  # the hash differs
-    assert "1/1 pages match the Workshop 5 manifest" in report
+    assert "1/1 pages match the reference manifest" in report
 
 
 @requires_ocr

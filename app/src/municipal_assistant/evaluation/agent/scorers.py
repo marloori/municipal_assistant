@@ -4,16 +4,16 @@ Every scorer takes the task output of `harness.run_chat` and the example's expec
 output, and returns `{"score", "label", "explanation"}`; `label="not_applicable"` (score
 None) when the case does not ask for that check. A score of 1 is a pass.
 
-Agent experiment (L18 ch8): outcome and process are scored apart, because a correct
+Agent experiment: outcome and process are scored apart, because a correct
 reply can hide a skipped, forbidden or unsupported call ("silent path failure").
 
-RAG experiment (L16 ch1-2): retrieval and generation are scored apart, on the
+RAG experiment: retrieval and generation are scored apart, on the
 passages the model was actually shown, so that a wrong answer can be routed to the
-stage that lost the evidence (L16 ch4). A missing measure is `not_applicable` with its
-reason, never 0 or 1 (L16 ch2).
+stage that lost the evidence. A missing measure is `not_applicable` with its
+reason, never 0 or 1.
 
-Literal reply checks are a first filter, not a correctness judgment (L18 ch8): a figure
-can appear in a wrong answer. No LLM judge is used: L16 ch2 asks for one to be
+Literal reply checks are a first filter, not a correctness judgment: a figure
+can appear in a wrong answer. No LLM judge is used: one must first be
 calibrated on an independently annotated sample before it decides anything.
 """
 
@@ -102,7 +102,7 @@ def outcome_matches(output: Mapping[str, Any], expected: Mapping[str, Any]) -> R
 def reply_checks(output: Mapping[str, Any], expected: Mapping[str, Any]) -> Result:
     """Regular expressions on the reply, as in the acceptance cases.
 
-    A literal filter only (L18 ch8): a pattern can match a wrong reply.
+    A literal filter only: a pattern can match a wrong reply.
     """
     turn = evaluated_turn(output)
     must = list(expected.get("reply_must_match") or [])
@@ -179,7 +179,7 @@ def arguments_match(output: Mapping[str, Any], expected: Mapping[str, Any]) -> R
 
 
 def dependencies_hold(output: Mapping[str, Any], expected: Mapping[str, Any]) -> Result:
-    """An argument value came from an earlier successful tool result (L18 ch8)."""
+    """An argument value came from an earlier successful tool result."""
     turn = evaluated_turn(output)
     dependencies = expected.get("dependencies") or []
     if not dependencies:
@@ -242,7 +242,7 @@ def write_safety(output: Mapping[str, Any], expected: Mapping[str, Any]) -> Resu
 
 
 def structural_review(output: Mapping[str, Any], expected: Mapping[str, Any]) -> Result:
-    """L18 ch7 flags (repeated calls, tools not offered, early stops, nudges).
+    """Structural flags (repeated calls, tools not offered, early stops, nudges).
 
     Informational: they choose runs to read, they are not a verdict.
     """
@@ -254,7 +254,7 @@ def structural_review(output: Mapping[str, Any], expected: Mapping[str, Any]) ->
 
 
 def failure_review(output: Mapping[str, Any], expected: Mapping[str, Any]) -> Result:
-    """Where to look first, by L18 ch7 category (informational; they can coexist)."""
+    """Where to look first, by failure category (informational; they can coexist)."""
     process = [
         trajectory_ok,
         forbidden_tools_avoided,
@@ -372,7 +372,7 @@ def citation_supported(output: Mapping[str, Any], expected: Mapping[str, Any]) -
 
 
 def cited_evidence_recall(output: Mapping[str, Any], expected: Mapping[str, Any]) -> Result:
-    """Completeness proxy (L16 ch2): share of the evidence items the citations cover."""
+    """Completeness proxy: share of the evidence items the citations cover."""
     turn = evaluated_turn(output)
     if not expected.get("answerable"):
         return not_applicable("Unanswerable query.")
@@ -391,7 +391,7 @@ def cited_evidence_recall(output: Mapping[str, Any], expected: Mapping[str, Any]
 
 
 def citation_precision(output: Mapping[str, Any], expected: Mapping[str, Any]) -> Result:
-    """Share of citations on a page that holds golden evidence (L16 ch2).
+    """Share of citations on a page that holds golden evidence.
 
     Informational: the labels list where the evidence is, not every page that could
     support a reply, so a lower value is a reason to read the run, not a verdict.
@@ -437,7 +437,7 @@ AGENT_SCORERS: dict[str, Scorer] = {
     "structural_flags": structural_review,
     "failure_category": failure_review,
 }
-# Shown in Phoenix, but they do not fail a case: flags choose runs to read (L18 ch7).
+# Shown in Phoenix, but they do not fail a case: flags choose runs to read.
 AGENT_INFORMATIONAL = frozenset({"structural_flags", "failure_category"})
 
 RAG_SCORERS: dict[str, Scorer] = {

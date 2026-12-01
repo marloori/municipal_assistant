@@ -1,4 +1,4 @@
-"""The context budget of one chat turn (D-031), on Lorenzo's zones (`agent/context_budget.py`, L7 ch5).
+"""The context budget of one chat turn (D-031), on Lorenzo's zones (`agent/context_budget.py`).
 
 Why: a prompt longer than the model's window is not refused by every server. Ollama cuts
 it from the start, which is where the system prompt and its rules are (measured on

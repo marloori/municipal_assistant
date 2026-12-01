@@ -56,7 +56,7 @@ def expected(case_id: str) -> dict[str, Any]:
 def failing(
     scores: dict[str, dict[str, Any]], informational: frozenset[str] = AGENT_INFORMATIONAL
 ) -> list[str]:
-    """The metrics that fail the case; flags and categories are informational (L18 ch7)."""
+    """The metrics that fail the case; flags and categories are informational."""
     return [
         name
         for name, s in scores.items()
@@ -107,7 +107,7 @@ def test_examples_are_self_contained_and_keep_stable_ids() -> None:
     assert unanswerable["output"] == {"answerable": False, "evidence": [], "reference": ""}
 
 
-# ---------------------------------------------------------------- trajectory (L18 ch7-8)
+# ---------------------------------------------------------------- trajectory
 
 
 def test_matchers_keep_their_different_contracts() -> None:
@@ -171,7 +171,7 @@ def test_a_case_status_turn_is_recorded_and_scored_on_process_and_outcome() -> N
 
 
 def test_a_right_reply_with_a_guessed_reference_fails_on_process() -> None:
-    """L18 ch8 silent path failure: no list_cases, the reference was guessed."""
+    """Silent path failure: no list_cases, the reference was guessed."""
     model = FakeModel(
         uses(call("get_case", case_reference="LAT-4001")),
         says("Done."),
@@ -308,7 +308,7 @@ def test_the_collector_keeps_the_export_to_phoenix() -> None:
     assert any(isinstance(p, OutcomeCollector) for p in processors)
 
 
-# ---------------------------------------------------------------- RAG scorers (L16)
+# ---------------------------------------------------------------- RAG scorers
 
 
 def _rag_expected() -> dict[str, Any]:

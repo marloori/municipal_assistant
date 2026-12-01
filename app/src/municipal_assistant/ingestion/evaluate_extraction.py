@@ -1,6 +1,6 @@
-"""Extraction evaluation against the Workshop 5 references (Step 2a checkpoint).
+"""Extraction evaluation against the reference annotations (Step 2a checkpoint).
 
-The references were checked by hand by the course, for these 12 PDFs only:
+The references were checked by hand, for these 12 PDFs only:
 - quality_evidence.json: 20 cases of facts that must survive extraction, as
   text terms or as table rows (label, cells, header);
 - table_annotations.json: columns and rows of the 7 table groups.
@@ -10,7 +10,7 @@ without annotations).
 
 Usage:
     uv run python -m municipal_assistant.ingestion.evaluate_extraction data/corpus \\
-        --references fusion_code/FAI_Academy_workshop_5_solution/data/latentia
+        --references <references>
 """
 
 import argparse
@@ -171,7 +171,7 @@ def render_report(
         "",
         f"    {command}",
         "",
-        "References: Workshop 5 `quality_evidence.json` and `table_annotations.json`, checked by hand for "
+        "References: `quality_evidence.json` and `table_annotations.json`, checked by hand for "
         "these PDFs. The pipeline never reads them. Do not edit by hand: rerun the command.",
         "",
         "## Summary",
@@ -198,7 +198,7 @@ def render_report(
         "",
         "## Tables",
         "",
-        "Expected rows come from the Workshop 5 annotations; found rows are the raw rows PyMuPDF detected "
+        "Expected rows come from the reference annotations; found rows are the raw rows PyMuPDF detected "
         "on that page (before header removal and row merging). Tables inside scanned images have no "
         "native table: their rows are only OCR text (see the evidence cases and Step 2b).",
         "",
@@ -252,11 +252,11 @@ def _slug(text: str) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Evaluate extraction against the Workshop 5 references."
+        description="Evaluate extraction against the reference annotations."
     )
     parser.add_argument("corpus", type=Path)
     parser.add_argument(
-        "--references", type=Path, required=True, help="Workshop 5 data/latentia folder"
+        "--references", type=Path, required=True, help="Folder with the reference annotations"
     )
     parser.add_argument("--report", type=Path, default=Path("docs/extraction-eval.md"))
     parser.add_argument("--dump-dir", type=Path, default=Path("output/extraction"))

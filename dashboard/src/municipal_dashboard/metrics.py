@@ -1,19 +1,19 @@
 """The dashboard's measures, as pure functions of the span tables (`source.py`).
 
-Chosen from the course and from what the evaluation already scores:
+Chosen to match what the evaluation already scores:
 
-- **Operations** (L20 ch6): end-to-end latency of a turn, the task success rate with its
+- **Operations**: end-to-end latency of a turn, the task success rate with its
   numerator and denominator shown, and the cost per request, every model call of the turn
   included. Cost is an estimate from token counts and configured prices: the spans carry
-  no money, and "cost control is not monitoring" (L20 ch6).
-- **RAG** (L16 ch2): retrieval and generation apart. Live, without labels, only proxies
+  no money, and "cost control is not monitoring".
+- **RAG**: retrieval and generation apart. Live, without labels, only proxies
   can be measured: how often a search ran and found passages, how often the answer cited
   them, how often the agent abstained ("cannot verify"). The labelled metrics
   (`evidence_recall`, `citation_supported`, …) come from the offline evaluation.
-- **Agent** (L18 ch7–8): outcome and process. Live: outcomes and stop reasons, model and
+- **Agent**: outcome and process. Live: outcomes and stop reasons, model and
   tool calls per turn, tool faults, confirm-flow writes. Offline: the D-035 scorers.
 
-A measure with nothing to measure is None, never 0 (L16 ch2): "no traffic" is not "0 %".
+A measure with nothing to measure is None, never 0: "no traffic" is not "0 %".
 """
 
 from collections.abc import Mapping
@@ -53,7 +53,7 @@ class Prices:
 
 @dataclass(frozen=True)
 class Rate:
-    """A share with its numerator and denominator (L20 ch6). `value` is None when n is 0."""
+    """A share with its numerator and denominator. `value` is None when n is 0."""
 
     hits: int
     n: int
@@ -267,7 +267,7 @@ def outcome_counts(table: pd.DataFrame) -> pd.DataFrame:
 
 @dataclass(frozen=True)
 class RagHealth:
-    """Live RAG proxies (no labels): retrieval, then generation, as L16 ch4 reads them."""
+    """Live RAG proxies (no labels): retrieval, then generation, in pipeline order."""
 
     search_turns: Rate  # turns that searched, over agent turns
     retrieval_failures: Rate  # retrieval.search spans that failed, over all searches
@@ -314,7 +314,7 @@ def rag_health(data: LiveData) -> RagHealth:
 
 @dataclass(frozen=True)
 class AgentHealth:
-    """Live agent process measures (L18 ch7–8)."""
+    """Live agent process measures."""
 
     completed: Rate  # agent turns that did not stop or fail
     model_calls_mean: float | None
@@ -429,7 +429,7 @@ def runs_for_prompt(
 @dataclass(frozen=True)
 class SuiteScore:
     """The deployed prompt's latest run on one suite, against the latest run of another
-    prompt on the same dataset version (L5 ch5: same frozen dataset, one change)."""
+    prompt on the same dataset version (same frozen dataset, one change)."""
 
     suite: str
     run: pd.Series | None

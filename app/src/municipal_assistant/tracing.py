@@ -1,6 +1,6 @@
-"""OpenTelemetry + OpenInference + Phoenix setup (L2 ch5): one switch, one trace shape.
+"""OpenTelemetry + OpenInference + Phoenix setup: one switch, one trace shape.
 
-Lifecycle follows L19: importing this module configures nothing. An entry point
+Lifecycle: importing this module configures nothing. An entry point
 calls `setup_tracing()` before creating any client, and `shutdown_tracing()`
 before exit so the batch processor flushes. Without setup, every span of the app
 goes to OpenTelemetry's no-op provider and costs nothing.

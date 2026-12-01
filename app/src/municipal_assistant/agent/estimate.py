@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from typing import Any
 
 CHARS_PER_TOKEN = 3.0
-MESSAGE_OVERHEAD = 4  # role and framing tokens per message, as in L7 ch5
+MESSAGE_OVERHEAD = 4  # role and framing tokens per message
 
 
 def estimate_tokens(text: str) -> int:

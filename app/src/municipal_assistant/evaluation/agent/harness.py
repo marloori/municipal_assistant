@@ -1,10 +1,10 @@
-"""Run a chat through the real agent and record what it did (L18 ch7: evidence).
+"""Run a chat through the real agent and record what it did, as evidence.
 
 The agent is built as in `api/services.py` (same model adapter, search, budget and
 limits), and nothing in `agent/` is changed. Recorders wrap its parts from outside:
 
 - `RecordingModel`: every model call, with its finish reason, tool calls, provider
-  usage and latency. Usage is summed once per response (L18 ch8), never per span.
+  usage and latency. Usage is summed once per response, never per span.
 - `RecordingRetriever`: the payload of every hit, so a passage the model saw can be
   matched to the golden evidence with Luca's `source_matches` (pages and text).
 - `RecordingToolbox`: every executed call, matched to its result by call id, and the
@@ -505,7 +505,7 @@ def run_chat(
 def usage_summary(
     model_calls: Sequence[dict[str, Any]], turns: Sequence[TurnRecord]
 ) -> dict[str, Any]:
-    """Cost counters kept apart (L18 ch8): model calls, tool requests, tokens, time.
+    """Cost counters kept apart: model calls, tool requests, tokens, time.
 
     Tokens are the provider's own `usage`, summed once per response; a response
     without usage makes the total unknown (None), not zero.
