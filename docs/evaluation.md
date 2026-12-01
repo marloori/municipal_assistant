@@ -355,5 +355,5 @@ A variable holds a version such as `v4`. Empty or unset, it selects the **highes
 ## Not covered yet
 
 - **An LLM judge** for faithfulness and completeness. It needs a calibration sample first (L16 ch2).
-- **Live quality aggregates from production traces,** for the dashboard: the span attributes in `docs/tracing.md` are the interface.
+- **Labelled live quality.** The dashboard (docs/dashboard.md, D-039) shows live *proxies*: searches, grounded answers, abstentions, outcomes, tool faults. Recall and citation correctness still need labels, so they are offline only. Turning production failures into golden cases (L16 ch3) is manual.
 - **A frozen split between development cases and final cases** (L18 ch6). The agent set is v1 and still a draft. Freeze it with its first accepted baseline.
