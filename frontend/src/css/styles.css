@@ -133,18 +133,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ---------- Brand and top bar ---------- */
 
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.brand-mark {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: var(--primary);
-  color: var(--on-primary);
-  font-size: 18px;
-  font-weight: 700;
-}
+/* The Latentia crest (frontend/README.md, "Images"). Its alt text is empty: the name follows. */
+.brand-logo { display: block; flex: none; width: auto; height: 40px; }
+.brand-logo-large { height: 72px; }
 .brand-text { display: flex; flex-direction: column; min-width: 0; }
 .brand-name { font-weight: 700; letter-spacing: 0.01em; }
 .brand-sub { color: var(--text-muted); font-size: 0.78rem; }
@@ -543,7 +534,6 @@ textarea { min-height: 44px; max-height: 200px; resize: vertical; }
 
 .login-shell { display: grid; gap: 16px; width: min(420px, 100% - 32px); margin: 10vh auto 32px; }
 .login-brand { display: flex; align-items: center; gap: 12px; }
-.login-brand .brand-mark { width: 40px; height: 40px; border-radius: 10px; font-size: 22px; }
 .login-card { padding: 24px; }
 .login-card h1 { font-size: 1.3rem; }
 .login-card .muted { margin: 4px 0 16px; font-size: 0.9rem; }
