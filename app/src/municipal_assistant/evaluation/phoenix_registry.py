@@ -6,13 +6,15 @@ Both syncs are idempotent, so they can run on every evaluation:
   upload against its latest version by id and content: unchanged cases are
   carried over, edited ones patched, removed ones deleted, new ones added, and
   a new dataset version is created only when something changed.
-- Prompt: the agent's prompt is stored in Phoenix's prompt hub. A new
-  prompt version is created only when the template's content hash differs
-  from the latest stored version.
+- Prompts (D-038): each prompt file name is one prompt in Phoenix's Prompts section
+  (`agent_system` -> `municipal-assistant-agent-system`), and each file version is one
+  Phoenix prompt version, tagged with its label (`v3`). A version already stored under
+  its tag is reused; one whose stored content differs was edited in place, which breaks
+  the history, so the sync refuses it (`PromptEditedError`).
 """
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from phoenix.client import AsyncClient
 from phoenix.client.types import PromptVersion
@@ -67,43 +69,76 @@ async def _latest_dataset_version(client: AsyncClient, name: str) -> str | None:
     return str(versions[0]["version_id"]) if versions else None
 
 
+class PromptEditedError(RuntimeError):
+    """A prompt file differs from the version already stored in Phoenix under its label."""
+
+
+def phoenix_prompt_identifier(name: str) -> str:
+    """`agent_system` -> `municipal-assistant-agent-system` (Phoenix identifiers use `-`)."""
+    return "municipal-assistant-" + name.replace("_", "-")
+
+
 async def sync_prompt(
     client: AsyncClient,
     prompt: PromptTemplate,
     *,
     create: bool = True,
-    identifier: str,
     model_name: str,
     prompt_description: str,
-    source: str,
+    role: Literal["system", "user"] = "system",
 ) -> PromptSync:
-    """Store `prompt` under `identifier`, unless its content hash is already the latest."""
-    latest = await _latest_prompt_version(client, identifier)
-    if latest is not None and latest.metadata.get("content_hash") == prompt.version:
-        return PromptSync(identifier, latest.id, created_version=False)
+    """Store one prompt file version in Phoenix, tagged with its label, unless already there.
+
+    `create=False` (a dry run) looks the version up but stores nothing. `role` is the
+    message role the text is sent with (the agent's final instructions are user messages).
+    """
+    identifier = phoenix_prompt_identifier(prompt.name)
+    stored = await _tagged_prompt_version(client, identifier, prompt.label)
+    if stored is not None:
+        if (stored.metadata or {}).get("content_hash") != prompt.version:
+            raise PromptEditedError(
+                f"{prompt.file_name} differs from the version stored in Phoenix as "
+                f"{identifier}:{prompt.label} (hash {(stored.metadata or {}).get('content_hash')}, "
+                f"now {prompt.version}). A used prompt file must not change: restore it, "
+                f"and put the new text in the next version."
+            )
+        return PromptSync(identifier, stored.id, created_version=False)
     if not create:
         return PromptSync(identifier, None, created_version=False)
     created = await client.prompts.create(
         name=identifier,
         prompt_description=prompt_description,
         version=PromptVersion(
-            [{"role": "system", "content": prompt.text}],
+            [{"role": role, "content": prompt.text}],
             model_name=model_name,
             model_provider="OPENAI",  # OpenAI-compatible API (OpenRouter, Ollama, vLLM)
             template_format="NONE",
-            description=f"{source}, content hash {prompt.version}",
-            metadata=_prompt_metadata(prompt, source),
+            description=f"{prompt.file_name}, content hash {prompt.version}",
+            metadata=_prompt_metadata(prompt),
         ),
+    )
+    if created.id is None:
+        raise RuntimeError(f"Phoenix stored {prompt.ref} without returning its version id")
+    await client.prompts.tags.create(
+        prompt_version_id=created.id,
+        name=prompt.label,
+        description=f"prompts/{prompt.file_name}",
     )
     return PromptSync(identifier, created.id, created_version=True)
 
 
-def _prompt_metadata(prompt: PromptTemplate, source: str) -> dict[str, Any]:
-    return {"content_hash": prompt.version, "file": source}
+def _prompt_metadata(prompt: PromptTemplate) -> dict[str, Any]:
+    return {
+        "content_hash": prompt.version,
+        "file": f"prompts/{prompt.file_name}",
+        "label": prompt.label,
+    }
 
 
-async def _latest_prompt_version(client: AsyncClient, identifier: str) -> PromptVersion | None:
+async def _tagged_prompt_version(
+    client: AsyncClient, identifier: str, tag: str
+) -> PromptVersion | None:
     try:
-        return await client.prompts.get(prompt_identifier=identifier)
-    except Exception:  # no prompt with this identifier yet
+        return await client.prompts.get(prompt_identifier=identifier, tag=tag)
+    except ValueError:  # the client's 404: no such prompt, or no version with this tag
         return None

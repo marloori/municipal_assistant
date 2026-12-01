@@ -45,7 +45,7 @@ The web API serves one turn per request. Each chat (one `chat_id` cookie) still 
 ```
 chat.conversation                      session.id, chat.role; child of the caller's traceparent, if any
 ├─ chat.turn #1                        message number, request.id, chat.path, chat.outcome, input and output
-│  └─ agent.run                        role, tools offered, model calls, tools called, citations, budget
+│  └─ agent.run                        role, tools offered, prompt versions, model calls, tools called, citations, budget
 │     ├─ agent.tools_phase             red where a turn stopped (stopped:iterations, stopped:length, …)
 │     │  ├─ ChatCompletion             LLM (automatic): messages, tools, tokens, latency
 │     │  ├─ search_policies            TOOL: arguments, result, tool.outcome

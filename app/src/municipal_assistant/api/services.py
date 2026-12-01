@@ -17,7 +17,7 @@ from municipal_assistant.agent.confirm import ConfirmFlow
 from municipal_assistant.agent.loop import Agent
 from municipal_assistant.agent.openai_model import build_chat_model
 from municipal_assistant.agent.policy_search import PolicySearch
-from municipal_assistant.agent.prompt import PROMPT_VERSION
+from municipal_assistant.agent.prompt import AgentPrompts
 from municipal_assistant.agent.proposals import ProposalStore
 from municipal_assistant.agent.tools import Toolbox
 from municipal_assistant.cases.client import CaseClient
@@ -146,13 +146,18 @@ def build_services(settings: Settings) -> Services:
         logger.warning("CASE_SERVICE_TOKEN is not set: case lookups and writes are unavailable.")
     retrieval = RetrievalConfig.from_settings(settings)
     search = PolicySearch(Retriever(index, embedder, retrieval), index.exists, k=retrieval.k)
+    # The prompt files named in the environment (D-038): a missing file stops the start-up.
+    prompts = AgentPrompts.from_settings(settings)
+    logger.info("Agent prompts: %s", ", ".join(p.ref for p in prompts.all()))
     agent = Agent(
         build_chat_model(settings),
         Toolbox(search, cases),
         max_iterations=settings.chat_max_iterations,
         deadline_s=settings.chat_deadline_s,
         model_timeout_s=settings.chat_model_timeout_s,
-        budget=TurnBudget.from_settings(settings),  # fails at start-up if it cannot fit (D-031)
+        # fails at start-up if it cannot fit (D-031)
+        budget=TurnBudget.from_settings(settings, prompts),
+        prompts=prompts,
     )
     return Services(
         ocr=RapidOcrEngine(settings.ocr_model_dir),
@@ -169,17 +174,18 @@ def build_services(settings: Settings) -> Services:
         pool=pool,
         cases=cases,
         agent=agent,
-        model_config=model_config(settings),
+        model_config=model_config(settings, prompts),
     )
 
 
-def model_config(settings: Settings) -> dict:
-    """The models and retrieval settings in effect, for audit records (never secrets)."""
+def model_config(settings: Settings, prompts: AgentPrompts | None = None) -> dict:
+    """The models, prompts and retrieval settings in effect, for audit records (never secrets)."""
+    prompts = prompts or AgentPrompts.from_settings(settings)
     return {
         "embedding_model": settings.embedding_model,
         "llm_model": settings.llm_model,
         "chunk_max_tokens": settings.chunk_max_tokens,
         "ingest_max_s": settings.ingest_max_s,
-        "chat_prompt": PROMPT_VERSION,
+        "chat_prompts": prompts.refs(),  # the prompt file versions in use (D-038)
         "retrieval": asdict(RetrievalConfig.from_settings(settings)),
     }

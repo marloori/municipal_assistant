@@ -110,12 +110,12 @@ uv run municipal-assistant-agent-eval run --suite agent --dry-run 3   # wiring c
 
 The experiment metadata records what the run was made of (L16 ch5–6):
 - the model, its endpoint and `CHAT_EXTRA_BODY`;
-- the prompt label (`agent-v3`) and the content hash of everything the agent is told: the system prompt, both final instructions and the tool specs;
+- the version label and content hash of each prompt file in use (`prompt_agent_system`, `prompt_agent_system_hash`, and the same for both final instructions), and the content hash of the tool specs (`tools_version`);
 - the iteration cap, the deadline and the context budget;
 - the embedding model and the retrieval settings;
 - the git commit and whether the tree had uncommitted changes.
 
-The same prompt text is stored in **Prompts** as `municipal-assistant-agent`, with a new version only when it changes. The scores also form one trace per run in the `evaluators` project (`evaluation.run`), with pass rates per metric and per category, cost and latency. (The first terminal chat had its own golden set and evaluation; both were removed with it, D-037.)
+Each prompt file in use is stored in **Prompts** (see *The agent's prompts* below): one prompt per file name, one version per file, tagged with its label. The scores also form one trace per run in the `evaluators` project (`evaluation.run`), with pass rates per metric and per category, cost and latency. (The first terminal chat had its own golden set and evaluation; both were removed with it, D-037.)
 
 **To compare two versions** (a prompt, a model, the retrieval settings):
 1. Run a `baseline`, make one change, then run a `candidate` with `--notes` saying what changed, on the **same dataset version**, and compare the experiments in Phoenix.
@@ -155,7 +155,7 @@ Nothing else is needed for storing results. `upload` and `run` find Phoenix at `
 | **Datasets & Experiments** | the dataset `municipal-assistant-agent` or `municipal-assistant-rag`; the experiment, with one row per example and repetition, one column per metric, the description (with the notes) and the metadata |
 | **Projects → `Experiment-…`** | the agent's spans for each run (opened by clicking a run's trace) |
 | **Projects → `evaluators`** | one `evaluation.run` trace: pass rates per metric and category, cost, latency, the notes |
-| **Prompts** | `municipal-assistant-agent`: the instructions and tool specs, versioned by content |
+| **Prompts** | `municipal-assistant-agent-system`, `-agent-final-passages`, `-agent-final-no-passages`: one version per prompt file, tagged `v3`, `v4`, … |
 
 `local` stores nothing in Phoenix: it prints the results and writes `output/agent-eval/<timestamp>/<suite>.json`. With `--trace` it also sends the agent's spans to the app's project. Use it for quick checks; use `run` for anything you want to compare later.
 
@@ -191,13 +191,13 @@ uv run municipal-assistant-agent-eval run --suite rag \
 ```
 
 The options that describe a run:
-- **`--purpose`:** a short label, part of the default experiment name `<suite>-<prompt label>-<chat model>-<purpose>`. Use `baseline` for the reference run and `candidate` for the changed one; `smoke` or `rerun` also work.
+- **`--purpose`:** a short label, part of the default experiment name `<suite>-prompts-<prompt labels>-<chat model>-<purpose>` (e.g. `agent-prompts-v3-qwen36-baseline`, or `…-prompts-v4-v3-v3-…` when the system prompt alone is v4). Use `baseline` for the reference run and `candidate` for the changed one; `smoke` or `rerun` also work.
   - The name contains the chat model, not the embedding model, so two candidates with different embeddings get the same name. Tell them apart with `--notes`, or give each its own name with `--experiment-name rag-qwen3-4b-candidate`.
 - **`--notes`:** free text about what this run has that the baseline does not: what changed and why. It goes into three places: the experiment's description, shown in the experiments list; its metadata (`notes`); and the `evaluation.notes` attribute of the run trace in `evaluators`. Optional; keep it to one line.
 - **`--repetitions`:** runs each example N times, because the model is not deterministic; 3 is a reasonable default.
 - **`--dry-run [N]`:** runs N examples without saving anything, to check the wiring.
 
-You do not have to write the settings down: the experiment metadata already records them all. That covers the chat model, the embedding model, the retrieval settings, the prompt hash, the limits, the git commit and whether the tree had uncommitted changes. Notes are for the *why*.
+You do not have to write the settings down: the experiment metadata already records them all. That covers the chat model, the embedding model, the retrieval settings, each prompt's version and hash, the limits, the git commit and whether the tree had uncommitted changes. Notes are for the *why*.
 
 ### 5. Make the change: a new embedding model
 
@@ -220,7 +220,7 @@ Vectors of different models are never mixed. Each embedding model has its own Qd
 4. To go back to the old model, restore `EMBEDDING_MODEL`: its collection is still there.
 5. Check the result: the new collection exists and holds every PDF of the corpus (see *The vector index* below, steps 2–3).
 
-For a change that does not touch the index (a prompt, the chat model, `RETRIEVAL_K` and the other `RETRIEVAL_*` settings), skip this step and just edit the code or `.env`.
+For a change that does not touch the index (a prompt, the chat model, `RETRIEVAL_K` and the other `RETRIEVAL_*` settings), skip this step and just edit `.env`. A new prompt is a new file plus one variable: see *The agent's prompts* below.
 
 ### 6. Run the candidate
 
@@ -311,6 +311,46 @@ curl -s -X DELETE http://127.0.0.1:6333/collections/<name>
 ```
 
 A collection is the only copy of its index: getting it back means ingesting the corpus again (about 70 s for this corpus, D-021). Delete `eval__*` collections and indexes of models you have dropped freely. Never delete the current model's collection on a running deployment: until it is re-ingested, every policy question gets "cannot verify".
+
+## The agent's prompts: files, versions and Phoenix
+
+The course pattern (L2 ch4, L3 ch5, L5 ch6), D-038. Each prompt the agent sends is a text file in `app/src/municipal_assistant/prompts/`, one immutable file per version:
+
+| File | Sent | Selected by (`.env`) | In Phoenix's Prompts |
+| --- | --- | --- | --- |
+| `agent_system_vN.txt` | as the system message of every model call | `PROMPT_AGENT_SYSTEM` | `municipal-assistant-agent-system` |
+| `agent_final_passages_vN.txt` | last in phase 2, when the turn received passages | `PROMPT_AGENT_FINAL_PASSAGES` | `municipal-assistant-agent-final-passages` |
+| `agent_final_no_passages_vN.txt` | last in phase 2, when it received none | `PROMPT_AGENT_FINAL_NO_PASSAGES` | `municipal-assistant-agent-final-no-passages` |
+
+A variable holds a version such as `v4`. Empty or unset, it selects the **highest version on disk**: a new file is then used at once, by the app and by the evaluation. Pin the variables in the deployed `.env` to keep its prompts fixed while candidates are added. A version that does not exist stops the app at start-up. The tool descriptions stay in `agent/tools.py`; the evaluation records them by content hash.
+
+**To try a new prompt:**
+
+1. Copy the file in use to the next number and edit the copy, e.g. `agent_system_v3.txt` to `agent_system_v4.txt`. **Never edit a file that has been used**: change one thing at a time (L3 ch5).
+2. Add its entry to `prompts/changelog.md` (`### agent_system v4`), with the change and the rationale. A test fails without it.
+3. Select it in `.env` (`PROMPT_AGENT_SYSTEM=v4`), or leave the variable empty to use the latest.
+4. Check what is in use:
+
+   ```bash
+   uv run municipal-assistant-prompts list
+   ```
+
+5. Run the candidate on the baseline's dataset version (steps 4–7 above), with `--purpose candidate --notes "system v4: ..."`.
+6. Keep it or not: set the deployed `.env` to the version that won, and record the outcome in the changelog.
+
+**What records the version:**
+
+- **Phoenix's Prompts:** every `run` stores each prompt version it uses, unless it is a dry run: one Phoenix prompt per file name, one Phoenix version per file, tagged with its label (`v4`), with the file, label and content hash in its metadata. A version already stored is reused, so going back to v3 makes no duplicate. To store versions without running an evaluation (for example, all of them at once):
+
+  ```bash
+  uv run municipal-assistant-prompts sync           # the versions in use
+  uv run municipal-assistant-prompts sync --all     # every version on disk
+  ```
+
+  A file that differs from the version stored under its label was edited after use. The sync stops with an error, and the evaluation does not run.
+- **Experiments:** the metadata keys `prompt_<name>` (label) and `prompt_<name>_hash`, the Phoenix version ids `phoenix_prompt_<name>`, and the labels in the default experiment name.
+- **Live traces:** the `agent.run` span of every chat turn carries `agent.prompt.<name>` and `agent.prompt.<name>.hash`, without the text. Filter on them in Phoenix to compare live behaviour before and after a change.
+- **Audit log:** `model_config.chat_prompts`, the labels in use, on every chat and upload record.
 
 ## Not covered yet
 

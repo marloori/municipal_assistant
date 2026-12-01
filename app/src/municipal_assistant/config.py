@@ -133,6 +133,11 @@ class Settings(BaseSettings):
     # {"reasoning_effort": "none"}; vLLM with Qwen: {"chat_template_kwargs":
     # {"enable_thinking": false}} (to verify on the Spark); empty: send nothing.
     chat_extra_body: str = '{"reasoning_effort": "none"}'
+    # The agent's prompt files (`prompts/{name}_{version}.txt`, D-038): a version such as
+    # "v3", or empty for the highest version on disk. Changing one needs no code change.
+    prompt_agent_system: str = Field(default="", alias="PROMPT_AGENT_SYSTEM")
+    prompt_agent_final_passages: str = Field(default="", alias="PROMPT_AGENT_FINAL_PASSAGES")
+    prompt_agent_final_no_passages: str = Field(default="", alias="PROMPT_AGENT_FINAL_NO_PASSAGES")
 
     # Web frontend served by the API (same origin, no CORS).
     frontend_dir: Path = Path("frontend/src")

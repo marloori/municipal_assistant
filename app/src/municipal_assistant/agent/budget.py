@@ -31,24 +31,25 @@ from typing import Any
 from municipal_assistant.agent.context_budget import ContextBudget, ContextOverflowError
 from municipal_assistant.agent.estimate import MESSAGE_OVERHEAD, estimate_messages, estimate_tokens
 from municipal_assistant.agent.model import Message
-from municipal_assistant.agent.prompt import (
-    FINAL_INSTRUCTION,
-    FINAL_INSTRUCTION_NO_PASSAGES,
-    SYSTEM_PROMPT,
-)
+from municipal_assistant.agent.prompt import AgentPrompts
 from municipal_assistant.agent.tools import STAFF_TOOLS, tool_specs
 from municipal_assistant.config import Settings
 
 __all__ = ["ContextOverflowError", "TurnBudget", "estimate_messages", "estimate_tokens"]
 
 
-def instruction_tokens() -> int:
-    """The fixed zone: what every turn sends whatever the question (staff tools, the largest)."""
+def instruction_tokens(prompts: AgentPrompts | None = None) -> int:
+    """The fixed zone: what every turn sends whatever the question (staff tools, the largest).
+
+    `prompts`: the prompt files in use (D-038); None: the highest version of each.
+    """
+    prompts = prompts or AgentPrompts.load()
+    finals = (prompts.final_passages.text, prompts.final_no_passages.text)
     return (
-        estimate_tokens(SYSTEM_PROMPT)
+        estimate_tokens(prompts.system.text)
         + estimate_tokens(json.dumps(tool_specs(STAFF_TOOLS)))
         # Phase 2 sends one of the two final instructions (D-033): count the longer.
-        + max(estimate_tokens(FINAL_INSTRUCTION), estimate_tokens(FINAL_INSTRUCTION_NO_PASSAGES))
+        + max(estimate_tokens(text) for text in finals)
         + 3 * MESSAGE_OVERHEAD
     )
 
@@ -58,13 +59,17 @@ class TurnBudget:
     zones: ContextBudget
 
     @classmethod
-    def from_settings(cls, settings: Settings) -> "TurnBudget":
-        """Raises ValueError when the zones cannot fit the window: the app does not start."""
+    def from_settings(cls, settings: Settings, prompts: AgentPrompts | None = None) -> "TurnBudget":
+        """Raises ValueError when the zones cannot fit the window: the app does not start.
+
+        `prompts`: the prompt files in use; None: those the settings select.
+        """
+        prompts = prompts or AgentPrompts.from_settings(settings)
         try:
             zones = ContextBudget(
                 context_window=settings.context_window,
                 output_buffer=settings.max_output_tokens,
-                system_instruction=instruction_tokens(),
+                system_instruction=instruction_tokens(prompts),
                 retrieved_context=settings.retrieved_context_budget,
                 margin=settings.context_margin,
             )

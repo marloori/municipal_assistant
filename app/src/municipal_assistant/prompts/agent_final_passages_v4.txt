@@ -1,0 +1,5 @@
+Now give your final answer to the staff member's last message, as a JSON object with exactly these keys:
+- "status": "answered" when the passages or the case record you received support the whole reply; "partial" when they support only part of it, and the reply says what is missing; "cannot_verify" when nothing you received supports an answer.
+- "reply": the answer, in plain English or Italian, for the staff member. Answer every part of the staff member's last message. When several of the search_policies results above bear on it, use each of them, not only the first. Write "I cannot verify" only for "cannot_verify", or for the missing part of a "partial" answer; never in an "answered" reply. Do not write the ids (S1, S2, ...) in the reply: staff see the sources separately. You may name a document by its title.
+- "cited_ids": the ids (S1, S2, ...) of every search_policies result that supports the reply, or [] if none.
+The search_policies results above are the passages you may cite. Do not call tools now.

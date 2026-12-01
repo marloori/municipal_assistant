@@ -5,8 +5,9 @@ its parts:
 
 - the dataset is uploaded with stable example ids, and a new Phoenix version is made
   only when a case changed (`phoenix_registry.upload_examples`);
-- the agent's prompt (system prompt, both final instructions and the tool specs) is
-  stored in the prompt hub as `municipal-assistant-agent`, versioned by content hash;
+- each prompt file the agent uses (`prompts/agent_*_vN.txt`, D-038) is stored in
+  Phoenix's Prompts section, one version per file, tagged with its label
+  (`phoenix_registry.sync_prompt`); the tool specs are recorded by content hash;
 - every run is pinned to a dataset version and records its provenance (model, prompt,
   retrieval, budget, git commit) as experiment metadata (L16 ch6);
 - the agent's own spans (`agent.run`, tools, `retrieval.search`, LLM calls) are attached
@@ -16,6 +17,7 @@ its parts:
 """
 
 import asyncio
+import hashlib
 import json
 import statistics
 from collections import defaultdict
@@ -32,12 +34,7 @@ from opentelemetry.trace import Status, StatusCode
 from phoenix.client import AsyncClient
 from phoenix.client.experiments import create_evaluator
 
-from municipal_assistant.agent.prompt import (
-    FINAL_INSTRUCTION,
-    FINAL_INSTRUCTION_NO_PASSAGES,
-    PROMPT_VERSION,
-    SYSTEM_PROMPT,
-)
+from municipal_assistant.agent.prompt import PROMPT_DESCRIPTIONS, PROMPT_ROLES, AgentPrompts
 from municipal_assistant.agent.tools import STAFF_TOOLS, tool_specs
 from municipal_assistant.config import Settings
 from municipal_assistant.evaluation.agent.datasets import Examples
@@ -49,6 +46,7 @@ from municipal_assistant.evaluation.agent.local import Suite, run_example
 from municipal_assistant.evaluation.agent.scorers import Scorer
 from municipal_assistant.evaluation.phoenix_registry import (
     DatasetSync,
+    PromptSync,
     sync_prompt,
     upload_examples,
 )
@@ -63,7 +61,6 @@ from municipal_assistant.evaluation.run_trace import (
     task_latency_attributes,
     trace_id_hex,
 )
-from municipal_assistant.prompts.loader import PromptTemplate
 from municipal_assistant.retrieval.search import RetrievalConfig
 from municipal_assistant.tracing import (
     record_error,
@@ -73,35 +70,45 @@ from municipal_assistant.tracing import (
     shutdown_tracing,
 )
 
-AGENT_PROMPT_IDENTIFIER = "municipal-assistant-agent"
-AGENT_PROMPT_SOURCE = "app/src/municipal_assistant/agent/prompt.py + agent/tools.py"
 TASK_TIMEOUT_S = 900  # a multi-turn chat on a local model; each turn has its own deadline
 
 
-def agent_prompt() -> PromptTemplate:
-    """Everything the agent is told, as one text; its content hash is the version.
+def tools_version() -> str:
+    """Content hash of the tool specs the model reads (their descriptions are in code)."""
+    specs = json.dumps(tool_specs(STAFF_TOOLS), sort_keys=True)
+    return hashlib.sha256(specs.encode("utf-8")).hexdigest()[:12]
 
-    `PROMPT_VERSION` (agent-v3) is Luca's label; the hash also changes when only a tool
-    description changes, which the label may not.
+
+async def sync_agent_prompts(
+    client: AsyncClient, settings: Settings, prompts: AgentPrompts, *, create: bool
+) -> dict[str, PromptSync]:
+    """Each prompt file in use, in Phoenix's Prompts section (D-038)."""
+    return {
+        prompt.name: await sync_prompt(
+            client,
+            prompt,
+            create=create,
+            model_name=settings.llm_model,
+            prompt_description=PROMPT_DESCRIPTIONS[prompt.name],
+            role=PROMPT_ROLES[prompt.name],
+        )
+        for prompt in prompts.all()
+    }
+
+
+def agent_provenance(settings: Settings, prompts: AgentPrompts) -> dict[str, Any]:
+    """What a run was made of (L16 ch5-6): change any of these and scores may move.
+
+    Each prompt's label and hash are separate keys, so Phoenix can filter on them (L5 ch6:
+    the version belongs in the metadata, not only in the experiment name).
     """
-    text = "\n\n".join(
-        [
-            SYSTEM_PROMPT,
-            "--- final instruction (with passages) ---\n" + FINAL_INSTRUCTION,
-            "--- final instruction (no passages) ---\n" + FINAL_INSTRUCTION_NO_PASSAGES,
-            "--- tools ---\n" + json.dumps(tool_specs(STAFF_TOOLS), indent=1, sort_keys=True),
-        ]
-    )
-    return PromptTemplate(name=PROMPT_VERSION, text=text)
-
-
-def agent_provenance(settings: Settings, prompt: PromptTemplate) -> dict[str, Any]:
-    """What a run was made of (L16 ch5-6): change any of these and scores may move."""
     from datetime import UTC, datetime
 
     return {
-        "prompt_name": PROMPT_VERSION,
-        "prompt_version": prompt.version,
+        "prompt_label": prompts.label,
+        **{f"prompt_{p.name}": p.label for p in prompts.all()},
+        **{f"prompt_{p.name}_hash": p.version for p in prompts.all()},
+        "tools_version": tools_version(),
         "model": settings.llm_model,
         "model_base_url": settings.llm_base_url,
         "chat_extra_body": settings.chat_extra_body,
@@ -192,23 +199,16 @@ async def run_experiment(
     repetitions: int,
 ) -> ExperimentResult:
     client = AsyncClient(base_url=settings.phoenix_base_url)
-    prompt = agent_prompt()
-    prompt_sync = await sync_prompt(
-        client,
-        prompt,
-        create=not dry_run,  # a dry run leaves no records behind
-        identifier=AGENT_PROMPT_IDENTIFIER,
-        model_name=settings.llm_model,
-        prompt_description="The chat agent's instructions and tool specs (POST /chat).",
-        source=AGENT_PROMPT_SOURCE,
-    )
+    prompts = AgentPrompts.from_settings(settings)  # the files named in .env (D-038)
+    # A dry run leaves no records behind. A file edited after it was stored stops the run.
+    prompt_syncs = await sync_agent_prompts(client, settings, prompts, create=not dry_run)
     dataset = await client.datasets.get_dataset(
         dataset=dataset_name,
         version_id=None if dataset_version in (None, "latest") else dataset_version,
     )
-    provenance = agent_provenance(settings, prompt)
+    provenance = agent_provenance(settings, prompts)
     model_slug = settings.llm_model.split("/")[-1].replace(".", "").replace(":", "-")
-    name = experiment_name or f"{suite.key}-{PROMPT_VERSION}-{model_slug}-{purpose}"
+    name = experiment_name or f"{suite.key}-prompts-{prompts.label}-{model_slug}-{purpose}"
     metadata = provenance | {
         "suite": suite.key,
         "purpose": purpose,
@@ -216,8 +216,7 @@ async def run_experiment(
         "repetitions": repetitions,
         "dataset_name": dataset_name,
         "dataset_version_id": dataset.version_id,
-        "phoenix_prompt": prompt_sync.identifier,
-        "phoenix_prompt_version_id": prompt_sync.version_id,
+        **{f"phoenix_prompt_{n}": sync.version_id for n, sync in prompt_syncs.items()},
     }
 
     # Agent spans: global provider (the app's project), attached to each experiment run.
@@ -251,10 +250,12 @@ async def run_experiment(
             "evaluation.dataset.version_id": dataset.version_id,
             "evaluation.dataset.examples": len(dataset.examples),
             "evaluation.repetitions": repetitions,
-            "evaluation.prompt.name": PROMPT_VERSION,
-            "evaluation.prompt.version": prompt.version,
-            "evaluation.prompt.phoenix_identifier": prompt_sync.identifier,
-            "evaluation.prompt.phoenix_version_id": prompt_sync.version_id,
+            **prompts.attributes("evaluation.prompt"),
+            **{
+                f"evaluation.prompt.{n}.phoenix_version_id": sync.version_id
+                for n, sync in prompt_syncs.items()
+            },
+            "evaluation.tools_version": provenance["tools_version"],
             "evaluation.model": settings.llm_model,
             "evaluation.git_commit": provenance["git_commit"],
             "evaluation.git_dirty": provenance["git_dirty"],
@@ -272,8 +273,8 @@ async def run_experiment(
             evaluators=None,  # scored below, under the evaluation.run span
             experiment_name=name,
             experiment_description=(
-                f"{suite.key} suite, {purpose}: prompt {PROMPT_VERSION} "
-                f"({prompt.version}), {settings.llm_model}, "
+                f"{suite.key} suite, {purpose}: prompts "
+                f"{', '.join(p.ref for p in prompts.all())}, {settings.llm_model}, "
                 f"dataset version {dataset.version_id}, {repetitions} repetition(s), "
                 f"commit {(provenance['git_commit'] or 'unknown')[:12]}"
                 f"{' (dirty)' if provenance['git_dirty'] else ''}."
@@ -356,7 +357,7 @@ def print_result(result: ExperimentResult) -> None:
     print(
         f"  {meta['suite']} suite, "
         f"dataset {meta['dataset_name']}@{meta['dataset_version_id']}, "
-        f"prompt {meta['prompt_name']} ({meta['prompt_version']}), "
+        f"prompts {meta['prompt_label']} (system, final with/without passages), "
         f"model {meta['model']}"
     )
     print(f"  runs passed: {summary.passed}/{len(summary.cases)}", end="")
