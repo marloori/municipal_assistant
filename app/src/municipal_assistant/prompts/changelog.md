@@ -34,7 +34,30 @@ with `agent_final_passages` or `agent_final_no_passages`, chosen by code from wh
 turn received any passages (D-033). Before 1 Dec these texts were constants in
 `agent/prompt.py`, versioned together as `agent-v1` to `agent-v3`; the v3 files hold the
 same text, byte for byte. The tool descriptions stay in `agent/tools.py`, and the
-evaluation records them by content hash (`tools_version`).
+evaluation records them by content hash (`tools_version`). To load new prompts in the 
+frontend application, a new chat must be generated.
+
+### agent_system v5
+
+- 01 Dec, same as v3 but enables answers in Italian and instructs the model 
+to answer in the same language as the latest user question. No regressions 
+visible on the golden set, the system now answers in Italian if asked in
+that language.
+
+### agent_system v4
+
+- 01 Dec, same as v3 but enables answers in Italian. No regressions visible on the
+golden set, but the system does not answer in Italian yet.
+
+### agent_final_passages v4
+
+- 01 Dec, same as v3 but enables answers in Italian. No regressions visible on the
+golden set, but the system does not answer in Italian yet.
+
+### agent_final_no_passages v4
+
+- 01 Dec, same as v3 but enables answers in Italian. No regressions visible on the
+golden set, but the system does not answer in Italian yet.
 
 ### agent_system v3
 
