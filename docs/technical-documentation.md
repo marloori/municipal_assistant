@@ -417,15 +417,16 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 
 ## 12. Testing and evaluation
 
-| Layer | Command | Size (29 Nov) |
+| Layer | Command | Size (1 Dec) |
 | --- | --- | --- |
-| Unit and integration tests (Python) | `uv run pytest` | 771 passing on `feat/step-6-chat`; the PostgreSQL tests run in a throw-away schema and are skipped without a server; tests that call a model are marked `live` and excluded by default |
-| Frontend tests | `node --test frontend/tests/` | 69 passing |
-| Browser check of the notice flow | `node frontend/tests/browser/notice-flow.browser.mjs` | 22/22 on the mock, 19/19 on the real backend |
-| Browser check of the chat (real backend and model) | `node frontend/tests/browser/chat-flow.browser.mjs` | 17/17, three runs (D-033) |
+| Unit and integration tests (Python) | `uv run pytest` | 855 on `feat/pre-release`: 850 pass, and 5 of Lorenzo's prompt tests fail since `1b64d99` added prompt versions v4 and v5 (D-038, D-039). The PostgreSQL tests run in a throw-away schema and are skipped without a server; tests that call a model are marked `live` and excluded by default |
+| Frontend tests | `node --test frontend/tests/` | 75 passing |
+| Browser check of the notice flow | `node frontend/tests/browser/notice-flow.browser.mjs` | 24/24 on the mock; 21/21 on the real backend (the admin's first sign-in, 1 Dec). The 390 px check covers the sign-in, notice and assistant pages, and compares with `clientWidth`: the earlier check could never fail (frontend/README.md) |
+| Browser check of the chat (real backend and model) | `node frontend/tests/browser/chat-flow.browser.mjs` | 17/17, three runs (D-033); 17/17 again on 1 Dec |
+| Browser check of the admin views (real backend) | `node frontend/tests/browser/admin-flow.browser.mjs` | 23/23, two runs (1 Dec): the users table, a user created, a duplicate and a short password refused, the audit rows, the documents panel and a PDF, and the admin API closed to the help desk. Each run leaves a user `e2e-<timestamp>` in the development database: there is no endpoint to delete one |
 | Extraction evaluation | `python -m municipal_assistant.ingestion.evaluate_extraction ...` | `extraction-eval.md` |
 | Retrieval evaluation and gate | `python -m municipal_assistant.evaluation.retrieval_eval [--check]` | `retrieval-eval.md` |
-| Acceptance runner | `python -m municipal_assistant.acceptance --app-url ...` | 8 cases plus the smoke check; GO 3/3 and SM-01 GO with `agent-v3` on the development PC (D-033) |
+| Acceptance runner | `python -m municipal_assistant.acceptance --app-url ...` | 8 cases plus the smoke check; GO 3/3 and SM-01 GO with `agent-v3` on the development PC (D-033); GO 8/8 on 1 Dec with the prompts selected by default since D-038, `agent_system` v5 and the final instructions v4 (D-039) |
 | Static checks | `ruff check`, `ruff format --check`, `ty check` | clean |
 
 **The acceptance runner** is a black-box HTTP client:

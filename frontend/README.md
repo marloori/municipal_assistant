@@ -98,6 +98,24 @@ It needs the app with `LLM_MODEL`, the dummy case service, the indexed corpus an
 $env:LATENTIA_UI_PASSWORD = "..."; node frontend/tests/browser/chat-flow.browser.mjs
 ```
 
+**Browser check of the admin views** (real backend only; no model needed). As an administrator it checks:
+- the view switch and the Administration view;
+- the users table, with the roles;
+- a new user: the success status, its row and the cleared form;
+- the same username again, refused with a reason and no new row;
+- a password that is too short: typed by a user, the browser stops it and nothing is sent; set by a script, the server refuses it and the page shows why;
+- the audit rows of those attempts and of the sign-in;
+- the documents panel against `/api/documents`, and the first document's PDF.
+
+Then, signed in as help desk: no view switch, and 403 from the admin API. No token in the page, no JavaScript error.
+
+```powershell
+$env:LATENTIA_ADMIN_PASSWORD = "..."; $env:LATENTIA_UI_PASSWORD = "..."
+node frontend/tests/browser/admin-flow.browser.mjs
+```
+
+`LATENTIA_ADMIN_PASSWORD` is the administrator's password and `LATENTIA_UI_PASSWORD` the help desk's; neither is printed. **Each run leaves a user behind,** `e2e-<UTC timestamp>` with the role citizen: there is no endpoint to delete or deactivate a user.
+
 ## Files
 
 | File | Role |
