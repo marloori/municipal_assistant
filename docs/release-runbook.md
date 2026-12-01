@@ -301,6 +301,7 @@ Docker keeps a container's log until the container is **removed**. `docker rm`, 
    ```
 
    - `-t` adds Docker's UTC timestamp to every line, so the app's lines and the servers' lines can be read side by side.
+   - The app's own lines read `<UTC time> <level> <request id> <logger>: <message>` (D-039). The request id is the response's `X-Request-ID` and the audit row's `request_id`, so `grep <id>` on the app log finds every line of one request: its model calls, its searches, and its request line (`municipal_assistant.api.requests`: method, path, status, duration). Uvicorn's access lines carry no id.
    - `2>&1` matters: `docker logs` replays the container's stderr on stderr, and vLLM writes most of its log there.
    - After a fallback (section 1, steps 5–6), `vllm-chat` is a new container: save the old one **before** `docker rm -f vllm-chat`.
    - "No such container" means it was already removed, and its log is gone.

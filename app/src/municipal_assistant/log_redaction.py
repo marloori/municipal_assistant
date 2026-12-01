@@ -19,6 +19,10 @@ created; `exc_info` is then cleared, so that no handler can read the raw excepti
 
 Limits: only `logging` is covered. Text written with `print` and spans exported by
 OpenTelemetry are not; for traces, see `TRACE_HIDE_PAYLOADS`.
+
+The same record factory also stamps each record with the id of the HTTP request being
+handled (`log_context`, D-039). The two jobs stay separate functions; they share the
+factory because it is the one hook that sees every record.
 """
 
 import logging
@@ -29,6 +33,8 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from pydantic import BaseModel, SecretStr
+
+from municipal_assistant.log_context import AppLogFormatter, add_request_id
 
 REDACTED = "[REDACTED]"
 MIN_SECRET_LENGTH = 8
@@ -118,13 +124,15 @@ def ensure_app_log_handler(level: int = logging.INFO) -> None:
     and only when the root logger has none: a host that configures logging (pytest,
     a CLI's `basicConfig`) keeps full control, and nothing is printed twice. Records are
     redacted when created (`install_log_redaction`), whatever handler prints them.
+
+    Each line carries a UTC timestamp and the request id (`AppLogFormatter`, D-039).
     """
     logger = logging.getLogger(APP_LOGGER)
     if logging.getLogger().handlers or any(h.name == _HANDLER_NAME for h in logger.handlers):
         return
     handler = logging.StreamHandler()
     handler.name = _HANDLER_NAME
-    handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+    handler.setFormatter(AppLogFormatter())
     logger.addHandler(handler)
     logger.setLevel(level)
 
@@ -142,6 +150,7 @@ def uninstall_log_redaction() -> None:
 def _redacting_factory(*args: Any, **kwargs: Any) -> logging.LogRecord:
     factory = _previous_factory or logging.LogRecord
     record = factory(*args, **kwargs)
+    add_request_id(record)  # the request being handled, or "-" (log_context, D-039)
     redact_record(record, _active)
     return record
 

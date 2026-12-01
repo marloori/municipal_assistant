@@ -442,6 +442,7 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
   - Both are built with `docker buildx build --platform linux/arm64`.
 - **Compose:** Qdrant, PostgreSQL, the app and the dummy. Variables are listed one by one, so the container never receives the seed passwords (D-021).
 - **Models:** vLLM runs outside compose, attached to its network, with an explicit `--gpu-memory-utilization` on the shared machine.
+- **Logs** (D-039): each app line reads `<UTC time> <level> <request id> <logger>: <message>`. The request id is the response's `X-Request-ID` and the `request_id` of its audit rows, so one id finds every line of a request; outside a request it is `-`. The middleware adds one line per request (`municipal_assistant.api.requests`: method, path without the query string, status, duration, trace id), except successful `/health` probes. Uvicorn's own lines keep uvicorn's format. Every record is redacted when created (D-024). Which logs to save on release day, and when: [release-runbook.md](release-runbook.md), section 3b.
 - **Release procedure:** [release-runbook.md](release-runbook.md). It covers:
   - the day-before checklist and the vLLM commands;
   - the `.env` table;
@@ -460,6 +461,7 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 - **Minor chunking weaknesses** were measured and left as they are (D-016).
 - **Upload time** is dominated by the OCR of the visibility check. The time limit (D-024) is cooperative, so one very slow page can overrun it by that page's time. At about 2 s per scanned page, a scanned PDF of more than about 90 pages is refused, although the page limit is 300.
 - **Log redaction covers `logging` only** (D-024): text written with `print`, and spans exported by tracing, are not covered. Secrets shorter than 8 characters are matched only by their shape.
+- **Uvicorn's access line carries no request id** (D-039); the app's own request line does.
 - **Legal texts** are drafts (section 5.1).
 - **Stored conversations:** the owner wants every conversation kept, to learn from it (D-017, open). The notice v1 and the user manual say that the chat context lives only in memory. If conversations are stored, a notice v2 is needed, with the purpose, the retention, admin-only access, and no tokens or citizen letters in the stored text.
 
@@ -500,5 +502,11 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 | D-031 | The context budget of a chat turn: zones, estimates, the last check before each model call |
 | D-032 | Lorenzo's combined answer format, measured (decision pending) |
 | D-033 | Step 7b: the UI on the real backend; a password in a URL, imitated turns, prompt `agent-v3` |
+| D-034 | One trace shape for every path, in one Phoenix project |
+| D-035 | Evaluating the agent: outcome and process, as Phoenix experiments |
+| D-036 | One uv workspace, run from the root only |
+| D-037 | The first terminal chat is removed; the agent is the only chat |
+| D-038 | The agent's prompts as versioned files, selected in `.env`, stored in Phoenix's Prompts |
+| D-039 | Log lines carry a UTC timestamp and the request id |
 
 *Sections to complete as the work progresses: 3.3 and 8 (after Step 6), 12 (acceptance results), 13 (run on the Spark), plus a final section with the go/no-go record of 4 December.*

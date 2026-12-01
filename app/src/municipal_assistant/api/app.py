@@ -49,11 +49,12 @@ from municipal_assistant.api.auth import (
 from municipal_assistant.api.notice import Notice, load_notice
 from municipal_assistant.api.services import Services, build_services
 from municipal_assistant.api.sessions import LoginThrottle, SessionSigner
-from municipal_assistant.api.trace_context import traced_upload
+from municipal_assistant.api.trace_context import TRACE_HEADER, traced_upload
 from municipal_assistant.config import Settings, get_settings
 from municipal_assistant.db.users import User
 from municipal_assistant.ingestion.deadline import Deadline
 from municipal_assistant.ingestion.pipeline import ingest_pdf
+from municipal_assistant.log_context import bound_request_id
 from municipal_assistant.log_redaction import (
     ensure_app_log_handler,
     install_log_redaction,
@@ -68,8 +69,11 @@ from municipal_assistant.tracing import (
 )
 
 logger = logging.getLogger(__name__)
+# One line per request (D-039); its own name, so its level can be set apart.
+request_logger = logging.getLogger("municipal_assistant.api.requests")
 
 _DOCUMENT_ID = re.compile(r"^doc-[0-9a-f]{16}$")
+_LOGGED_PATH_MAX = 200
 # Failures of the services behind ingestion: reported as 503, details only in the log.
 _SERVICE_ERRORS = (
     openai.OpenAIError,
@@ -98,6 +102,46 @@ class DocumentSummary(BaseModel):
     chunks: int
     ingested_at: str
     uploaded_by: str
+
+
+def log_request(request: Request, response: Response | None) -> None:
+    """Log one line for a request in the app's format, so it carries the id (D-039).
+
+    The line gives the method, the path, the status, the duration in ms and, when tracing
+    gave the response a trace id, that id. Uvicorn's access line stays as it is, but it
+    carries no request id. Not logged:
+    - the query string: it may hold personal data or a secret;
+    - successful `/health` probes: Docker sends one every 15 s (`app/Dockerfile`).
+
+    Args:
+        response: None when the endpoint raised: logged as an error. The traceback itself
+            is logged by the server, without the id; the times put the two side by side.
+    """
+    # Printable characters only, and a bounded length: a crafted path (%0A decodes to a
+    # line break) must not forge a log line.
+    path = "".join(c if c.isprintable() else "?" for c in request.url.path)[:_LOGGED_PATH_MAX]
+    elapsed_ms = round((time.perf_counter() - request.state.started) * 1000)
+    if response is None:
+        request_logger.error(
+            "%s %s failed with an unhandled exception after %d ms",
+            request.method,
+            path,
+            elapsed_ms,
+        )
+        return
+    status = response.status_code
+    if path == "/health" and status == 200:
+        return
+    trace_id = response.headers.get(TRACE_HEADER)
+    request_logger.log(
+        logging.WARNING if status >= 500 else logging.INFO,
+        "%s %s %d %d ms%s",
+        request.method,
+        path,
+        status,
+        elapsed_ms,
+        f" trace={trace_id}" if trace_id else "",
+    )
 
 
 def create_app(
@@ -168,8 +212,16 @@ def create_app(
         # Always a fresh id: a client-supplied one could be forged into the audit log.
         request.state.request_id = uuid.uuid4().hex
         request.state.started = time.perf_counter()
-        response = await call_next(request)
-        response.headers["X-Request-ID"] = request.state.request_id
+        # Bound while the request is handled: its log records carry the id (D-039). The
+        # endpoint's task, and the worker thread of a sync endpoint, copy this context.
+        with bound_request_id(request.state.request_id):
+            try:
+                response = await call_next(request)
+            except Exception:
+                log_request(request, None)
+                raise
+            response.headers["X-Request-ID"] = request.state.request_id
+            log_request(request, response)
         return response
 
     app.include_router(auth.router)

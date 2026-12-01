@@ -1628,3 +1628,47 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 **Open:**
 - `.env.example` must list the three `PROMPT_AGENT_*` variables (empty). It is not readable from the sessions that made this change.
 - The first baseline with the files, as for D-035.
+
+## D-039 — Log lines carry a UTC timestamp and the request id (2026-12-01)
+
+**Context:**
+- On release day the app log is the only record of **why** a step failed: the audit log says only what happened, and tracing is off (runbook section 3b).
+- The app's lines read `INFO:     module: message`: no time, and nothing that ties a line to its request.
+- Every response already carries `X-Request-ID`, and the audit rows of that request carry the same id (D-018). The log lines did not.
+
+**Decision:**
+- **The id lives in a context variable,** `log_context.REQUEST_ID`, whose default is `-`.
+  - The request middleware (`request_context` in `api/app.py`) binds it for the whole request and restores the previous value afterwards, even when the endpoint raises.
+  - Each asyncio task, and the worker thread in which Starlette runs a sync endpoint or dependency, copies the context. So every record a request creates sees its id, and two concurrent requests never see each other's.
+- **It reaches every record through the record factory** that the redaction of D-024 already installs: one call, `add_request_id(record)`, before the redaction. The two jobs stay separate functions.
+  - Rejected: a logger filter, which runs only for records logged on that exact logger, not on its children; and a handler filter, which pytest's `caplog` and any other handler never see.
+- **The app's handler prints** (`AppLogFormatter`):
+
+  ```
+  2026-12-01T18:01:58.509Z INFO c0c09bd9c3ea4a928613d4727b749242 municipal_assistant.agent.openai_model: Model call: 1.0 s, finish stop, ...
+  ```
+
+  - The time is ISO 8601 in UTC with milliseconds, so the app's lines, Docker's `-t` timestamps and the vLLM servers' logs line up, whatever the machine's time zone.
+  - A record created without the factory prints `-` instead of failing to format.
+- **One line per request,** from the middleware, on the logger `municipal_assistant.api.requests`: method, path, status, duration in ms, and the trace id when the response has `X-Trace-Id`.
+  - A 5xx status is a warning. An endpoint that raised gives an error line with its id; the traceback still comes from the server, without the id, and the times put the two side by side.
+  - Not logged: the query string, which may hold personal data or a secret; and successful `/health` probes, which Docker sends every 15 s.
+  - The path keeps printable characters only, and at most 200 of them, so a crafted path cannot forge a line.
+- **Unchanged:** uvicorn's own lines (start-up, access) keep uvicorn's format; in the container, `docker compose logs -t` dates them. `serve.py` and the Dockerfile `CMD` are untouched. Records outside a request (start-up, shutdown) carry `-`.
+
+**Verification:**
+- `tests/unit/test_log_context.py`, 18 tests:
+  - the id on the records of an async endpoint and of a sync endpoint, which runs in another thread, equals the response header;
+  - two sequential requests get different ids, and a record after them gets `-`;
+  - two requests held inside the endpoint at the same time keep their own ids;
+  - the request line: its trace id, the skipped `/health`, the 503 warning, the unhandled error, a crafted path and a long one;
+  - the exact text of a line at a fixed time, in UTC; a secret still redacted in a formatted line; the app's handler uses the format.
+- **Mutation check:** without the binding in the middleware 7 tests fail; without the factory call, 8; with local time instead of UTC, 1.
+- `uv run pytest`: 850 passed, 5 failed. The 5 are Lorenzo's (`tests/unit/agent/test_prompts.py`, 4, and `test_tracing.py`, 1) and fail without this change too: they expect v3 to be the latest prompt, and `1b64d99` added v4 and v5 (D-038). ruff, ruff format and ty are clean; frontend 69/69.
+- **Real server** (host-run, Qwen3.6 on Ollama):
+  - one `/chat` answered with `X-Request-ID` `c0c09bd9…`. Its five log lines (three model calls, the search, the request line) and its audit row carry the same id;
+  - the acceptance run `20261201-180248-acceptance` was **GO 8/8**. Its 111 log lines: 77 in the new format, 34 from uvicorn, no warning, no traceback, and no secret in the log or the results.
+  - That run used the prompts selected by default since D-038: `agent_system` v5, `agent_final_passages` and `agent_final_no_passages` v4.
+
+**Open:**
+- Uvicorn's access line still carries no id. A uvicorn log configuration (`--log-config`) could give it the app's format, but it would change the container's start command, which compose and the runbook own. The request line covers the need.
