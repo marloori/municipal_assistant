@@ -13,13 +13,43 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 import httpx
 from opentelemetry.propagate import inject
 
 ExchangeKind = Literal["health", "upload", "chat", "case_read", "case_control"]
-ClientFactory = Callable[[], httpx.Client]
+
+
+class HTTPResponse(Protocol):
+    """What the runner reads from a response."""
+
+    @property
+    def status_code(self) -> int: ...
+
+    @property
+    def text(self) -> str: ...
+
+    def json(self) -> Any: ...
+
+
+class HTTPClient(Protocol):
+    """What the runner needs from a client: `httpx.Client` in a real run, Starlette's
+    `TestClient` in the unit tests (built on `httpx2`, so not an `httpx.Client`)."""
+
+    def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        files: Any = None,
+        json: Any = None,
+        headers: Any = None,
+        timeout: Any = None,
+    ) -> HTTPResponse: ...
+
+
+ClientFactory = Callable[[], HTTPClient]
 
 
 @dataclass
@@ -72,7 +102,7 @@ class Response:
     error: str | None = None
 
 
-def _body(response: httpx.Response) -> Any:
+def _body(response: HTTPResponse) -> Any:
     try:
         return response.json()
     except ValueError:
@@ -117,7 +147,7 @@ class AppClient:
 
 
 class ChatSession:
-    def __init__(self, client: httpx.Client, recorder: Recorder, timeout_s: float) -> None:
+    def __init__(self, client: HTTPClient, recorder: Recorder, timeout_s: float) -> None:
         self._client = client
         self._recorder = recorder
         self._timeout_s = timeout_s
@@ -152,7 +182,7 @@ class CaseServiceError(RuntimeError):
 class CaseServiceClient:
     """Reads the case service to verify writes; never writes records itself."""
 
-    def __init__(self, client: httpx.Client, recorder: Recorder, timeout_s: float = 15.0) -> None:
+    def __init__(self, client: HTTPClient, recorder: Recorder, timeout_s: float = 15.0) -> None:
         self._client = client
         self._recorder = recorder
         self._timeout_s = timeout_s
@@ -199,7 +229,7 @@ class CaseServiceClient:
 
 def _send(
     recorder: Recorder,
-    client: httpx.Client,
+    client: HTTPClient,
     kind: ExchangeKind,
     method: str,
     path: str,

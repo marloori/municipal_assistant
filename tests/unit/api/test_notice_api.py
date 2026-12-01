@@ -6,6 +6,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from municipal_assistant.api.app import create_app
 from municipal_assistant.api.notice import NOTICE_VERSION, Notice, load_notice, notice_digest
@@ -37,6 +38,12 @@ EXEMPT_FROM_NOTICE = {
     "/api/chat/reset",  # "anyone" in docs/ui-api.md: no session to check
 }
 CONTRACT_PATHS = {"/health", "/documents", "/chat"}
+
+
+def app_of(client: TestClient) -> FastAPI:
+    """The app behind a test client. `TestClient.app` is typed as any ASGI app."""
+    assert isinstance(client.app, FastAPI)
+    return client.app
 
 
 class FakeEmbedder:
@@ -94,7 +101,7 @@ def acknowledge(client: TestClient, notice: Notice = NOTICE_V1, **extra):
 
 def audit_of(client: TestClient) -> list[tuple[str, str, str | None]]:
     """(action, outcome, target) of the notice events, newest first."""
-    entries = client.app.state.services.audit.recent()
+    entries = app_of(client).state.services.audit.recent()
     return [(e.action, e.outcome, e.target) for e in entries if e.action == "notice_acknowledge"]
 
 
@@ -179,7 +186,7 @@ def test_acknowledging_is_recorded_once_and_audited(client):
     login(client, "helpdesk")
     assert acknowledge(client).status_code == 204
     assert acknowledge(client).status_code == 204  # idempotent
-    rows = client.app.state.services.notices.rows
+    rows = app_of(client).state.services.notices.rows
     assert list(rows) == [("helpdesk", "v1")] and rows[("helpdesk", "v1")][0] == "1" * 64
     assert audit_of(client) == [
         ("notice_acknowledge", "duplicate", "v1"),
@@ -198,7 +205,7 @@ def test_an_outdated_notice_is_409_and_nothing_is_recorded(client, notice):
     login(client, "helpdesk")
     response = acknowledge(client, notice)
     assert (response.status_code, response.json()) == (409, {"detail": "notice_outdated"})
-    assert client.app.state.services.notices.rows == {}
+    assert app_of(client).state.services.notices.rows == {}
     assert audit_of(client) == [("notice_acknowledge", "denied:outdated", notice.version)]
 
 
@@ -261,7 +268,7 @@ def test_a_store_outage_is_503_and_login_sets_no_cookie(tmp_path, users):
 
 def test_without_a_notice_store_the_ui_endpoints_are_unavailable(client):
     login(client, "helpdesk")
-    client.app.state.services.notices = None
+    app_of(client).state.services.notices = None
     assert client.get("/api/auth/me").status_code == 503
     assert client.get("/api/documents").status_code == 503
 
@@ -272,7 +279,7 @@ def test_without_a_notice_store_the_ui_endpoints_are_unavailable(client):
 def api_operations(client: TestClient) -> list[tuple[str, str]]:
     """(method, path) of every route in the OpenAPI schema, path parameters filled in."""
     operations = []
-    for path, methods in client.app.openapi()["paths"].items():
+    for path, methods in app_of(client).openapi()["paths"].items():
         concrete = re.sub(r"\{[^}]+\}", "doc-0000000000000000", path)
         operations.extend((method.upper(), concrete) for method in methods)
     return operations

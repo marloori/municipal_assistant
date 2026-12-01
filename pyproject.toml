@@ -70,6 +70,11 @@ ignore = ["E501"]
 # pytest relies on bare asserts; tests use made-up credentials (S105/S106), never real ones.
 "tests/**" = ["S101", "S105", "S106"]
 
+[tool.ty.src]
+# What a plain `uv run ty check` checks: all the repository's own code, no paths to pass.
+# `context/` (read-only course material) is left out.
+include = ["app/src", "dummy_cases/src", "tests", "infra"]
+
 [tool.ty.analysis]
 # Optional dependency group `rerank`: absent after a plain `uv sync`, imported lazily.
 allowed-unresolved-imports = ["fastembed.**", "truststore"]

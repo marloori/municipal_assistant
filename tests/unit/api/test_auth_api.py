@@ -5,6 +5,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from municipal_assistant.api.app import create_app
 from municipal_assistant.api.notice import Notice
@@ -20,6 +21,12 @@ NOT_RECOGNISED = "Username or password not recognised."
 # The notice is tested in test_notice_api.py; here every seeded user has already acknowledged it.
 TEST_NOTICE = Notice("v1", "a" * 64, "legal/ai-notice-v1.md", "legal/ai-notice-v1-full.md")
 ACKNOWLEDGED = {"version": "v1", "acknowledged": True}
+
+
+def app_of(client: TestClient) -> FastAPI:
+    """The app behind a test client. `TestClient.app` is typed as any ASGI app."""
+    assert isinstance(client.app, FastAPI)
+    return client.app
 
 
 class FakeEmbedder:
@@ -233,7 +240,7 @@ def test_a_failing_audit_log_never_fails_the_request(client, stores, caplog):
 
 def test_without_a_user_store_sign_in_is_unavailable(tmp_path, stores):
     client = make_client(tmp_path, stores)
-    client.app.state.services.users = None
+    app_of(client).state.services.users = None
     assert login(client, "helpdesk").status_code == 503
     assert client.get("/api/auth/me").status_code == 401
 

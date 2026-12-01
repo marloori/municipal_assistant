@@ -59,7 +59,7 @@ The first three were cherry-picked without conflicts from the old `ai-notice`. B
   - `app/ruff.toml` (his): line length 88, E501 enforced, rules E, F, I, B and UP. It applies to all of `app/`, our code included: 530 findings in our files, mostly line length. It also drops the S (bandit) and PLE (hidden-character) checks for the backend.
 
   With the root config, our files are clean, while 16 of his files would be reformatted (plus `S101` in `app/tests` and `S603`/`S607` in `evaluation/provenance.py`). **One convention must be agreed.** *Resolved 1 Dec (D-036): the root config for the whole repository; `app/ruff.toml` is removed.*
-- **ty: 12 diagnostics.**
+- **ty: 12 diagnostics.** *Resolved 1 Dec: `uv run ty check` is clean, with its scope in `[tool.ty.src]` (no paths to pass). The acceptance clients accept any client with `request()` (a `Protocol`, so `TestClient` fits), and the API tests reach the app through `app_of(client)`, which checks it is a `FastAPI`.*
   - 4 come from his `evaluation/phoenix_*.py` and `scorers.py`, which import `phoenix.client`, a package of his `dev` group, not of the app;
   - 8 are in our tests. Starlette 1.10 bases `TestClient` on `httpx2` when it is installed, and `openai` 3.60 (his upgrade from 2.54) installs `httpx2`, while our code declares `httpx.Client`. At runtime everything passes. The old environment (`openai` 2.54) was clean.
 - **For Lorenzo, with his answers of 29 Nov (evening):**

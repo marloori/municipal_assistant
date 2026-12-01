@@ -24,4 +24,4 @@ src/municipal_assistant/
   prompts/       # `PromptTemplate` (content-hash version) and the prompt changelog
 ```
 
-Tests are in the root `tests/` (`uv run pytest`); lint and type-check with `uv run ruff check .` and `uv run ty check app/src tests`.
+Tests are in the root `tests/` (`uv run pytest`); lint and type-check with `uv run ruff check .` and `uv run ty check` (its scope is set in the root `pyproject.toml`).

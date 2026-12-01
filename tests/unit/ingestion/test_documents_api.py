@@ -5,6 +5,7 @@ from pathlib import Path
 import pymupdf
 import pytest
 from conftest import VISIBLE_TEXT, FakeOcr, add_text, new_page, seen_line, to_bytes
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from municipal_assistant.api.app import create_app
 from municipal_assistant.api.services import Services
@@ -16,6 +17,12 @@ from pydantic import SecretStr, ValidationError
 from qdrant_client import QdrantClient
 
 PASSWORD = "correct horse"
+
+
+def app_of(client: TestClient) -> FastAPI:
+    """The app behind a test client. `TestClient.app` is typed as any ASGI app."""
+    assert isinstance(client.app, FastAPI)
+    return client.app
 
 
 class FakeEmbedder:
@@ -174,7 +181,7 @@ def test_frontend_is_served_from_the_same_origin(tmp_path):
 
 def test_uploads_are_audited_with_their_actor(tmp_path):
     client = make_client(tmp_path)
-    audit = client.app.state.services.audit
+    audit = app_of(client).state.services.audit
     data = policy_pdf()
     document_id = upload(client, data).json()["document_id"]
     sign_in(client)
@@ -193,7 +200,7 @@ def test_uploads_are_audited_with_their_actor(tmp_path):
 def test_an_upload_over_the_time_limit_is_422_audited_and_not_indexed(tmp_path):
     # A limit far below the time one page takes: the first page check already fails.
     client = make_client(tmp_path, ingest_max_s=1e-9)
-    services = client.app.state.services
+    services = app_of(client).state.services
     response = upload(client, policy_pdf())
     assert response.status_code == 422
     assert "longer than" in response.json()["detail"]
