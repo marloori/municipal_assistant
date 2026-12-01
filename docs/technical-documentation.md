@@ -181,7 +181,7 @@ The references are the OWASP Top 10 for LLM and web applications, and MITRE ATLA
 
 | Concern | Measure | Status |
 | --- | --- | --- |
-| Hidden or injected document text | Documents are data. At ingestion the audit detects white-on-white text, tiny fonts, invisible render mode, text outside the page, and text-layer words missing from an OCR of the rendered page; it also scans for prompt-injection patterns. Flagged spans are quarantined, logged and never indexed (D-007) | built |
+| Hidden or injected document text | Documents are data. At ingestion the audit detects white-on-white text, tiny fonts, invisible render mode, text outside the page, and text-layer words missing from an OCR of the rendered page; it also scans for prompt-injection patterns. Flagged spans are quarantined, logged and never indexed (D-007) Content rules read the page text twice, as written and with line breaks as spaces, so an instruction wrapped over lines is caught; a match quarantines its whole sentence, and multi-line text runs are split per line so that nothing else is lost (D-042). Proven on the test uploads in `data/test-uploads/` (6 planted attacks on three levels, 10 clean files) | built |
 | Prompt injection | Prompts mark retrieved text as untrusted data; each role gets the least-privileged tool set | Step 6 |
 | Excessive agency | Writes only through the confirm flow (§2.3) | Step 6 |
 | Uploads | `%PDF-` signature, at most 25 MB and 300 pages; the client file name is never used as a path; uploads are processed one at a time; processing one upload is limited to `INGEST_MAX_S` (180 s by default), checked before each page, before embedding and before indexing, so a document over the limit is refused with 422 and nothing indexed | built (D-024) |
@@ -414,18 +414,20 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 - **The notice gate:** `require_user`, the default dependency of every UI-only endpoint, answers 403 `notice_required` until the notice in force is acknowledged. The contract endpoints never ask for it, and a behavioural test covers every route.
 - **In-browser mock** (`js/mock.js`): it implements the same contract and the write-safety rules. Since Step 7b the pages use the real backend; `?mock=1` switches a page to the mock, for UI work without a backend (D-033).
 - **Every form posts** (`method="post"`): a submit made before the scripts load must never put a password in a URL. A unit test checks every form (D-033).
+- **The frontend's files are served with `Cache-Control: no-cache`** (`RevalidatedStaticFiles` in `api/app.py`): the browser keeps its copy but revalidates it with the ETag before each use, and gets a short 304 when nothing changed. Without it, a browser reused an old `login.js` with a new `login.html` after an update (1 Dec).
 
 ## 12. Testing and evaluation
 
-| Layer | Command | Size (29 Nov) |
+| Layer | Command | Size (1 Dec) |
 | --- | --- | --- |
-| Unit and integration tests (Python) | `uv run pytest` | 771 passing on `feat/step-6-chat`; the PostgreSQL tests run in a throw-away schema and are skipped without a server; tests that call a model are marked `live` and excluded by default |
-| Frontend tests | `node --test frontend/tests/` | 69 passing |
-| Browser check of the notice flow | `node frontend/tests/browser/notice-flow.browser.mjs` | 22/22 on the mock, 19/19 on the real backend |
-| Browser check of the chat (real backend and model) | `node frontend/tests/browser/chat-flow.browser.mjs` | 17/17, three runs (D-033) |
+| Unit and integration tests (Python) | `uv run pytest` | 855 on `feat/pre-release`: 850 pass, and 5 of Lorenzo's prompt tests fail since `1b64d99` added prompt versions v4 and v5 (D-038, D-040). The PostgreSQL tests run in a throw-away schema and are skipped without a server; tests that call a model are marked `live` and excluded by default |
+| Frontend tests | `node --test frontend/tests/` | 75 passing |
+| Browser check of the notice flow | `node frontend/tests/browser/notice-flow.browser.mjs` | 24/24 on the mock; 21/21 on the real backend (the admin's first sign-in, 1 Dec). The 390 px check covers the sign-in, notice and assistant pages, and compares with `clientWidth`: the earlier check could never fail (frontend/README.md) |
+| Browser check of the chat (real backend and model) | `node frontend/tests/browser/chat-flow.browser.mjs` | 17/17, three runs (D-033); 17/17 again on 1 Dec |
+| Browser check of the admin views (real backend) | `node frontend/tests/browser/admin-flow.browser.mjs` | 23/23, two runs (1 Dec): the users table, a user created, a duplicate and a short password refused, the audit rows, the documents panel and a PDF, and the admin API closed to the help desk. Each run leaves a user `e2e-<timestamp>` in the development database: there is no endpoint to delete one |
 | Extraction evaluation | `python -m municipal_assistant.ingestion.evaluate_extraction ...` | `extraction-eval.md` |
 | Retrieval evaluation and gate | `python -m municipal_assistant.evaluation.retrieval_eval [--check]` | `retrieval-eval.md` |
-| Acceptance runner | `python -m municipal_assistant.acceptance --app-url ...` | 8 cases plus the smoke check; GO 3/3 and SM-01 GO with `agent-v3` on the development PC (D-033) |
+| Acceptance runner | `python -m municipal_assistant.acceptance --app-url ...` | 8 cases plus the smoke check; GO 3/3 and SM-01 GO with `agent-v3` on the development PC (D-033); GO 8/8 on 1 Dec with the prompts selected by default since D-038, `agent_system` v5 and the final instructions v4 (D-040) |
 | Static checks | `ruff check`, `ruff format --check`, `ty check` | clean |
 
 **The acceptance runner** is a black-box HTTP client:
@@ -442,12 +444,14 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
   - Both are built with `docker buildx build --platform linux/arm64`.
 - **Compose:** Qdrant, PostgreSQL, the app and the dummy. Variables are listed one by one, so the container never receives the seed passwords (D-021).
 - **Models:** vLLM runs outside compose, attached to its network, with an explicit `--gpu-memory-utilization` on the shared machine.
+- **Logs** (D-040): each app line reads `<UTC time> <level> <request id> <logger>: <message>`. The request id is the response's `X-Request-ID` and the `request_id` of its audit rows, so one id finds every line of a request; outside a request it is `-`. The middleware adds one line per request (`municipal_assistant.api.requests`: method, path without the query string, status, duration, trace id), except successful `/health` probes. Uvicorn's own lines keep uvicorn's format. Every record is redacted when created (D-024). Which logs to save on release day, and when: [release-runbook.md](release-runbook.md), section 3b.
 - **Release procedure:** [release-runbook.md](release-runbook.md). It covers:
   - the day-before checklist and the vLLM commands;
   - the `.env` table;
   - the start from an empty index, the smoke check, the acceptance run and the retrieval gate;
   - go/no-go and rollback.
-- **Rehearsal (28 Nov, compose, empty volumes):** 12/12 PDFs in 67 s, 134 chunks, retrieval gate passed. Still to do: a run on the Spark itself.
+- **Rehearsal (28 Nov, compose, empty volumes):** 12/12 PDFs in 67 s, 134 chunks, retrieval gate passed.
+- **Rehearsal with the chat (1 Dec, D-041):** Lorenzo's model probe passed; smoke check SM-01 GO on the empty index; acceptance GO 8/8 (ingestion 54.6 s, chat p50 1.4 s); no secret in the logs or the results. A local compose run against Ollama needs an override for the 8192-token window, and building on the development PC needs a workaround for Avast's HTTPS scanning (D-041). Still to do: a run on the Spark itself.
 
 ## 14. Known limitations and open points
 
@@ -460,6 +464,7 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 - **Minor chunking weaknesses** were measured and left as they are (D-016).
 - **Upload time** is dominated by the OCR of the visibility check. The time limit (D-024) is cooperative, so one very slow page can overrun it by that page's time. At about 2 s per scanned page, a scanned PDF of more than about 90 pages is refused, although the page limit is 300.
 - **Log redaction covers `logging` only** (D-024): text written with `print`, and spans exported by tracing, are not covered. Secrets shorter than 8 characters are matched only by their shape.
+- **Uvicorn's access line carries no request id** (D-040); the app's own request line does.
 - **Legal texts** are drafts (section 5.1).
 - **Stored conversations:** the owner wants every conversation kept, to learn from it (D-017, open). The notice v1 and the user manual say that the chat context lives only in memory. If conversations are stored, a notice v2 is needed, with the purpose, the retention, admin-only access, and no tokens or citizen letters in the stored text.
 
@@ -500,5 +505,14 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 | D-031 | The context budget of a chat turn: zones, estimates, the last check before each model call |
 | D-032 | Lorenzo's combined answer format, measured (decision pending) |
 | D-033 | Step 7b: the UI on the real backend; a password in a URL, imitated turns, prompt `agent-v3` |
+| D-034 | One trace shape for every path, in one Phoenix project |
+| D-035 | Evaluating the agent: outcome and process, as Phoenix experiments |
+| D-036 | One uv workspace, run from the root only |
+| D-037 | The first terminal chat is removed; the agent is the only chat |
+| D-038 | The agent's prompts as versioned files, selected in `.env`, stored in Phoenix's Prompts |
+| D-039 | A monitoring dashboard: Streamlit over Phoenix, live and offline |
+| D-040 | Log lines carry a UTC timestamp and the request id |
+| D-041 | Compose rehearsal with the chat; building on the development PC behind Avast |
+| D-042 | A content rule quarantines its sentence, not a whole multi-line text run |
 
 *Sections to complete as the work progresses: 3.3 and 8 (after Step 6), 12 (acceptance results), 13 (run on the Spark), plus a final section with the go/no-go record of 4 December.*

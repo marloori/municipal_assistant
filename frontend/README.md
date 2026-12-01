@@ -73,9 +73,9 @@ The pages use the real backend by default (`DEFAULT_USE_MOCK = false` in `src/js
 node --test frontend/tests/
 ```
 
-The tests cover the pure helpers (`format.js`, `notice-flow.js`), the Markdown renderer and the mock, including the write-safety rules and the notice. `forms.test.js` checks that every form posts, so a password never reaches a URL (D-033). The real backend must pass the same rules (docs/technical-documentation.md §2.3).
+The tests cover the pure helpers (`format.js`, `notice-flow.js`), the Markdown renderer and the mock, including the write-safety rules and the notice. `forms.test.js` checks that every form posts, so a password never reaches a URL (D-033). `branding.test.js` checks the images: each file a page references exists and is declared with its real size and an `alt`, each served image is at most 30 KB and used by a page, and the old "L" mark is gone. The real backend must pass the same rules (docs/technical-documentation.md §2.3).
 
-**Browser check** (not part of `node --test`: it needs headless Edge or Chrome and a running server). It checks the notice flow in real pages: the disabled button, the dialog and its focus, the redirects, the AI labels and the 390 px layout.
+**Browser check** (not part of `node --test`: it needs headless Edge or Chrome and a running server). It checks the notice flow in real pages: the disabled button, the dialog and its focus, the redirects, the AI labels, and no horizontal scrolling at 390 px on the sign-in, notice and assistant pages (24 checks on the mock). The 390 px check compares the page's width with `clientWidth`: in mobile emulation `window.innerWidth` grows with wide content, so the earlier check could never fail.
 
 ```powershell
 node frontend/tests/browser/notice-flow.browser.mjs                 # in-browser mock
@@ -98,6 +98,24 @@ It needs the app with `LLM_MODEL`, the dummy case service, the indexed corpus an
 $env:LATENTIA_UI_PASSWORD = "..."; node frontend/tests/browser/chat-flow.browser.mjs
 ```
 
+**Browser check of the admin views** (real backend only; no model needed). As an administrator it checks:
+- the view switch and the Administration view;
+- the users table, with the roles;
+- a new user: the success status, its row and the cleared form;
+- the same username again, refused with a reason and no new row;
+- a password that is too short: typed by a user, the browser stops it and nothing is sent; set by a script, the server refuses it and the page shows why;
+- the audit rows of those attempts and of the sign-in;
+- the documents panel against `/api/documents`, and the first document's PDF.
+
+Then, signed in as help desk: no view switch, and 403 from the admin API. No token in the page, no JavaScript error.
+
+```powershell
+$env:LATENTIA_ADMIN_PASSWORD = "..."; $env:LATENTIA_UI_PASSWORD = "..."
+node frontend/tests/browser/admin-flow.browser.mjs
+```
+
+`LATENTIA_ADMIN_PASSWORD` is the administrator's password and `LATENTIA_UI_PASSWORD` the help desk's; neither is printed. **Each run leaves a user behind,** `e2e-<UTC timestamp>` with the role citizen: there is no endpoint to delete or deactivate a user.
+
 ## Files
 
 | File | Role |
@@ -115,6 +133,27 @@ $env:LATENTIA_UI_PASSWORD = "..."; node frontend/tests/browser/chat-flow.browser
 | `src/js/markdown.js` | Minimal Markdown renderer for the user guides and the notice, unit-tested. |
 | `src/manuals/*.md` | User guides shown by the Help button. |
 | `src/legal/*.md` | The information notice, one pair of files per version. |
+| `src/images/` | The crest at the sizes the pages show, and the favicons (see "Images"). |
+| `assets-src/latentia_logo.png` | The crest's original. Kept in git, not served, not in the image (the Dockerfile copies `src/` only). |
+
+## Images
+
+**The Latentia crest:** a gold crown, a navy shield with gold and white borders, a gold star in a hexagon, white mountains. Latentia is a fictional municipality. Provenance and permission to use: **TO CONFIRM** with the frontend and databases owner.
+
+The original (`assets-src/latentia_logo.png`, 1153×1364 px, 762 KB, transparent background) is too heavy to serve. The web versions were made from it with Pillow, on 1 Dec:
+
+1. Pixels with alpha ≤ 16 were made fully transparent (a few invisible specks around the crest), and the image was cropped to the crest: 777×1286 px.
+2. Each version was resized with LANCZOS on premultiplied alpha (`RGBa`), so the edges get no dark fringe, and saved with `optimize=True`.
+
+| File | Size (px) | Bytes | Used by |
+| --- | --- | --- | --- |
+| `latentia-logo-40.png`, `latentia-logo-80.png` | 24×40, 48×80 | 2,411; 7,174 | the top bar of `app.html` and the header of `notice.html`, at 40 px (1x and 2x) |
+| `latentia-logo-72.png`, `latentia-logo-144.png` | 44×72, 87×144 | 6,133; 18,180 | the sign-in page, at 72 px (1x and 2x) |
+| `favicon-32.png`, `favicon-64.png` | 32×32, 64×64 | 1,794; 5,160 | the favicon of every page: the crest centred on a transparent square |
+
+- **Alt text:** empty, because the visible name "Latentia Civic Services" follows the crest: a screen reader must not read the name twice.
+- **Dark mode:** the gold and white borders keep the navy shield visible on the dark background.
+- **To change the crest:** replace the original, regenerate the six files at the same sizes, and update the `width` and `height` attributes if the proportions change. `branding.test.js` fails until they match.
 
 ## Rules for contributors
 

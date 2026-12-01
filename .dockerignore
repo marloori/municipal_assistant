@@ -24,6 +24,8 @@ data
 docs
 tests
 frontend/tests
+# The crest's 0.76 MB original; the pages use the small versions in frontend/src/images
+frontend/assets-src
 
 # Models: only the OCR models go into the app image (the reranker cache is 3.9 GB)
 models

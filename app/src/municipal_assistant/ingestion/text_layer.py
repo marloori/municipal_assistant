@@ -69,29 +69,59 @@ def to_rgb(colorspace: int, colour: tuple | list | None) -> tuple[float, float, 
     return (0.0, 0.0, 0.0)
 
 
+def _box(values: tuple | list) -> Box:
+    return (float(values[0]), float(values[1]), float(values[2]), float(values[3]))
+
+
+def line_runs(chars: list, font_size: float) -> list[list]:
+    """Split the characters of one trace run where a new line starts.
+
+    A trace run holds consecutive characters with the same attributes, and some PDF
+    producers write a whole paragraph, or several, as one run. Its box then covers all
+    those lines, and quarantining it would drop every line inside the box (D-042). A new
+    line starts where the baseline moves by more than half the font size; superscripts
+    and subscripts move less and stay on their line.
+    """
+    runs: list[list] = []
+    baseline: float | None = None
+    for char in chars:
+        y = float(char[2][1])  # the glyph's origin: (x, y) of its baseline
+        if baseline is None or abs(y - baseline) > 0.5 * max(font_size, 1.0):
+            runs.append([])
+        runs[-1].append(char)
+        baseline = y
+    return runs
+
+
 def extract_spans(page: pymupdf.Page) -> list[TextSpan]:
-    """Return the page's non-blank text spans in content-stream order."""
+    """Return the page's non-blank text spans in content-stream order, one line at most each."""
     spans: list[TextSpan] = []
     for raw in page.get_texttrace():
-        # A negative code point means the glyph has no Unicode mapping.
-        text = "".join(
-            chr(char[0]) if char[0] >= 0 else REPLACEMENT_CHARACTER for char in raw["chars"]
-        )
-        if not text.strip():
-            continue
-        x0, y0, x1, y1 = (float(value) for value in raw["bbox"])
-        spans.append(
-            TextSpan(
-                index=len(spans),
-                text=text,
-                bbox=(x0, y0, x1, y1),
-                font_size=float(raw["size"]),
-                colour=to_rgb(raw["colorspace"], raw["color"]),
-                opacity=float(raw.get("opacity", 1.0)),
-                render_type=int(raw["type"]),
-                layer=raw.get("layer") or None,
+        font_size = float(raw["size"])
+        runs = line_runs(raw["chars"], font_size)
+        for chars in runs:
+            # A negative code point means the glyph has no Unicode mapping.
+            text = "".join(
+                chr(char[0]) if char[0] >= 0 else REPLACEMENT_CHARACTER for char in chars
             )
-        )
+            if not text.strip():
+                continue
+            if len(runs) == 1:
+                box = _box(raw["bbox"])
+            else:
+                box = union_box([_box(char[3]) for char in chars])
+            spans.append(
+                TextSpan(
+                    index=len(spans),
+                    text=text,
+                    bbox=box,
+                    font_size=font_size,
+                    colour=to_rgb(raw["colorspace"], raw["color"]),
+                    opacity=float(raw.get("opacity", 1.0)),
+                    render_type=int(raw["type"]),
+                    layer=raw.get("layer") or None,
+                )
+            )
     return spans
 
 

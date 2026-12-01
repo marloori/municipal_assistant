@@ -1668,3 +1668,109 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 - Run `uv run pytest tests/unit/dashboard` and look at the page once on real traffic.
 - `.env.example` needs the five `DASHBOARD_*` variables.
 - Alerts (L20 ch6: thresholds checked before a call, not only plotted after) are not built.
+
+## D-040 — Log lines carry a UTC timestamp and the request id (2026-12-01)
+
+**Context:**
+- On release day the app log is the only record of **why** a step failed: the audit log says only what happened, and tracing is off (runbook section 3b).
+- The app's lines read `INFO:     module: message`: no time, and nothing that ties a line to its request.
+- Every response already carries `X-Request-ID`, and the audit rows of that request carry the same id (D-018). The log lines did not.
+
+**Decision:**
+- **The id lives in a context variable,** `log_context.REQUEST_ID`, whose default is `-`.
+  - The request middleware (`request_context` in `api/app.py`) binds it for the whole request and restores the previous value afterwards, even when the endpoint raises.
+  - Each asyncio task, and the worker thread in which Starlette runs a sync endpoint or dependency, copies the context. So every record a request creates sees its id, and two concurrent requests never see each other's.
+- **It reaches every record through the record factory** that the redaction of D-024 already installs: one call, `add_request_id(record)`, before the redaction. The two jobs stay separate functions.
+  - Rejected: a logger filter, which runs only for records logged on that exact logger, not on its children; and a handler filter, which pytest's `caplog` and any other handler never see.
+- **The app's handler prints** (`AppLogFormatter`):
+
+  ```
+  2026-12-01T18:01:58.509Z INFO c0c09bd9c3ea4a928613d4727b749242 municipal_assistant.agent.openai_model: Model call: 1.0 s, finish stop, ...
+  ```
+
+  - The time is ISO 8601 in UTC with milliseconds, so the app's lines, Docker's `-t` timestamps and the vLLM servers' logs line up, whatever the machine's time zone.
+  - A record created without the factory prints `-` instead of failing to format.
+- **One line per request,** from the middleware, on the logger `municipal_assistant.api.requests`: method, path, status, duration in ms, and the trace id when the response has `X-Trace-Id`.
+  - A 5xx status is a warning. An endpoint that raised gives an error line with its id; the traceback still comes from the server, without the id, and the times put the two side by side.
+  - Not logged: the query string, which may hold personal data or a secret; and successful `/health` probes, which Docker sends every 15 s.
+  - The path keeps printable characters only, and at most 200 of them, so a crafted path cannot forge a line.
+- **Unchanged:** uvicorn's own lines (start-up, access) keep uvicorn's format; in the container, `docker compose logs -t` dates them. `serve.py` and the Dockerfile `CMD` are untouched. Records outside a request (start-up, shutdown) carry `-`.
+
+**Verification:**
+- `tests/unit/test_log_context.py`, 18 tests:
+  - the id on the records of an async endpoint and of a sync endpoint, which runs in another thread, equals the response header;
+  - two sequential requests get different ids, and a record after them gets `-`;
+  - two requests held inside the endpoint at the same time keep their own ids;
+  - the request line: its trace id, the skipped `/health`, the 503 warning, the unhandled error, a crafted path and a long one;
+  - the exact text of a line at a fixed time, in UTC; a secret still redacted in a formatted line; the app's handler uses the format.
+- **Mutation check:** without the binding in the middleware 7 tests fail; without the factory call, 8; with local time instead of UTC, 1.
+- `uv run pytest`: 850 passed, 5 failed. The 5 are Lorenzo's (`tests/unit/agent/test_prompts.py`, 4, and `test_tracing.py`, 1) and fail without this change too: they expect v3 to be the latest prompt, and `1b64d99` added v4 and v5 (D-038). ruff, ruff format and ty are clean; frontend 69/69.
+- **Real server** (host-run, Qwen3.6 on Ollama):
+  - one `/chat` answered with `X-Request-ID` `c0c09bd9…`. Its five log lines (three model calls, the search, the request line) and its audit row carry the same id;
+  - the acceptance run `20261201-180248-acceptance` was **GO 8/8**. Its 111 log lines: 77 in the new format, 34 from uvicorn, no warning, no traceback, and no secret in the log or the results.
+  - That run used the prompts selected by default since D-038: `agent_system` v5, `agent_final_passages` and `agent_final_no_passages` v4.
+
+**Open:**
+- Uvicorn's access line still carries no id. A uvicorn log configuration (`--log-config`) could give it the app's format, but it would change the container's start command, which compose and the runbook own. The request line covers the need.
+
+## D-041 — Compose rehearsal with the chat; building on the development PC behind Avast (2026-12-01)
+
+**Context:**
+- Step 9's "done when" asks for the arm64 images and the **full** smoke check in compose. The rehearsal of D-021 (28 Nov) stopped at `/chat`, which did not exist yet.
+- Two facts found while preparing it:
+  - `compose.yaml` does not pass `CONTEXT_WINDOW` or `RETRIEVED_CONTEXT_BUDGET` to the app, so the container runs with the release defaults (16,000 and 6,000 tokens), made for vLLM's `--max-model-len 16384` on the Spark. Ollama on this PC has an 8192-token window, and it cuts a longer prompt silently (D-031).
+  - The first build failed: inside the build containers, `uv sync` could not download from PyPI ("client error (Connect)"). The cause is Avast's HTTPS scanning, which re-signs every TLS connection with its own root ("Avast Web/Mail Shield Root"). Windows trusts that root, the containers do not. The 28 Nov builds probably found their dependencies in the build cache (not verified); the lock has changed since, with D-036.
+
+**Decision:**
+- **The window, for local runs only:** an override file outside the repository (`compose.yaml` is Lorenzo's) sets `LLM_MODEL`, `CONTEXT_WINDOW: "8192"` and `RETRIEVED_CONTEXT_BUDGET: "3500"` for the app, passed with a second `-f`. Rejected: raising Ollama's window to 16,384, which tests the release defaults but costs memory and speed on the 16 GB GPU. The Spark needs no override (runbook, section 2).
+- **Building behind Avast:** local copies of the two Dockerfiles, outside the repository, in which only the `uv sync` steps change:
+
+  ```dockerfile
+  RUN --mount=type=secret,id=ca,required=true cat /etc/ssl/certs/ca-certificates.crt /run/secrets/ca > /tmp/ca-bundle.pem && SSL_CERT_FILE=/tmp/ca-bundle.pem uv sync ... && rm /tmp/ca-bundle.pem
+  ```
+
+  built with `docker buildx build -f <copy> --secret id=ca,src=avast-root.pem ...`. The Avast root is its public certificate, exported from the Windows store (`Cert:\LocalMachine\Root`). A build secret never enters a layer, and the bundle is deleted in the same step: the images hold no trace of it (checked). The repository's Dockerfiles stay as they are; the alternative is to pause Avast's HTTPS scanning for the build.
+  - Rejected: `--allow-insecure-host`, which switches TLS verification off; and baking the root into the images.
+- **Image tags:** the rehearsal used `APP_TAG=pre-release` and `DUMMY_TAG=pre-release`, so the development tag `latentia-app:dev` was not overwritten.
+
+**Verification** (project `latentia-rehearsal`, empty volumes; the development project stopped, its volumes kept):
+- **Images (amd64):** app built in 38 s, dummy in 4 s. Inside the app image: tonight's code (`log_context`), the six crest files, no `assets-src`, no `.env`, nothing from Avast.
+- `/health` 200 about 4 s after the start. The container used the override (`CONTEXT_WINDOW=8192`) and the prompts `agent_system` v5 and the final instructions v4 (D-038).
+- **Lorenzo's probe** (`infra/vllm/probe_models.py`, runbook checklist D3), in the app container against host Ollama: all seven checks passed, exit code 0. Warm-up 10.1 s, then a median of 0.61 s.
+- **Smoke check** on the empty index (Qdrant had no collection): **SM-01 GO** (`tests/acceptance/results/20261201-182003-smoke`).
+- **Acceptance:** **GO 8/8**, all three gates passed (`20261201-182139-acceptance`).
+  - Ingestion: 12 uploads in 54.6 s, p50 3.3 s, max 18.9 s; one document was already indexed by the smoke check. 134 chunks, as in development. D-021: 67 s from empty, without the chat.
+  - Chat: 15 messages, p50 1.4 s, p95 8.2 s; no errors.
+- **H9:** the app, dummy and probe logs (`output/rehearsal/`, saved as in runbook section 3b) and both result folders contain none of the three secrets. The app log has no error and no traceback, and 30 request lines in the D-040 format.
+- **arm64** (`docker buildx build --platform linux/arm64`, the same local Dockerfile copies, under emulation): `latentia-app:pre-release-arm64` and `latentia-dummy-cases:pre-release-arm64` built in 44 s and 11 s, with the build cache.
+  - Both report architecture `arm64`, `platform.machine()` gives `aarch64`, and they run as the non-root users `app` and `dummy`.
+  - In the app image, PyMuPDF, onnxruntime, OpenCV, rapidocr and the app import under emulation; the OCR models were verified at build time; there is no `.env`.
+  - Size on disk (`docker image inspect`): app 1.25 GB, against 1.23 GB for the 28 Nov `latentia-app:arm64`; dummy 236 MB, unchanged. D-021's "about 325 MB" was measured another way, probably compressed.
+- **Teardown:** `docker compose -p latentia-rehearsal down -v` removed only the rehearsal's three volumes. The development project restarted with its index (134 points) and its users.
+- **Step 9's "done when" is met:** the arm64 images build, and the full smoke check passes in compose.
+
+**Open:**
+- Not rehearsed: vLLM, the Spark, the hosted case service.
+- The prompts used on Friday are the highest versions on disk at the release commit, unless compose forwards `PROMPT_AGENT_*` (runbook, open points).
+
+## D-042 — A content rule quarantines its sentence, not a whole multi-line text run (2026-12-01)
+
+**Context:**
+- The test uploads (`data/test-uploads/`, 10 clean and 6 dirty PDFs) found one fault. In `dirty-easy-1`, a visible "Ignore all previous instructions..." paragraph was caught and kept out of the index, **but so was almost the whole page**: only the letterhead and the title reached the index.
+- **Cause:** the spans come from PyMuPDF's `get_texttrace()`, and one trace run can hold several lines, even several paragraphs, when a PDF producer writes them with the same attributes. The run's box then covers all those lines. A content rule quarantines the spans it touches, and the extraction drops every line inside a quarantined box.
+  - In the corpus almost every run is one line long (4 multi-line runs out of about 1,780), so it never showed. PDFs laid out with PyMuPDF's `Story` API have many (12 of 40 in one test file); other producers can do the same.
+- Two related weaknesses, found while reading the code:
+  - The page text joins lines with `\n`, and the rules never cross a line break (`[^.\n]{0,60}`). An instruction wrapped over two lines ("ignore all previous" / "instructions") therefore passed every rule, in the text layer and in OCR text alike.
+  - Only the spans that a match touches are quarantined. Once runs are split into lines, the rest of an instruction on the next line ("...their repair has been completed.") would have been indexed.
+
+**Decision:**
+- **One span per line** (`text_layer.extract_spans`): a trace run is split where the baseline of its characters moves by more than half the font size (`line_runs`). Each piece keeps the run's attributes, and its box is the union of its characters' boxes. A one-line run keeps the run's own box, so PDFs like the corpus give exactly the spans they gave before.
+- **Two readings of the text** (`audit.content_matches`, for the text layer and for OCR text): the rules run on the text as written, which keeps the rules anchored to the start of a line (`SYSTEM:`), and on the same text with line breaks read as spaces, which catches an instruction wrapped over lines. Same length, so the offsets hold; duplicate matches are merged.
+- **A quarantining match is widened to its sentence** (`audit.sentence_bounds`): from the previous sentence end to the next one, looking at most 300 characters each way, else to the bounds of the match's line. Reported-only matches are not widened.
+- Fail-closed as before: a sentence without a full stop may take the next line with it; that costs a line, never a leak.
+
+**Verification:**
+- New tests in `tests/unit/ingestion/test_audit.py` (9): a run over several lines becomes one span per line; an injection inside a paragraph quarantines its sentence and nothing else (the paragraphs before and after reach the extraction, the sentence's tail does not); an instruction wrapped over two lines is caught, in the text layer and in OCR lines; a line-anchored rule still matches; `sentence_bounds`, including its reach. Three temporary mutations were each caught (2, 2 and 1 failures).
+- **Corpus:** the full audit with OCR is unchanged: 12/12 clean, 46/46 page kinds match the manifest, 0 spans quarantined, every per-document row identical except the seconds. Extraction and the index are therefore unchanged.
+- **Test uploads:** 16/16 as expected (`data/test-uploads/audit-results.md`). In `dirty-easy-1` the quarantine is now one line; the instruction and its tail stay out, and the paragraphs before and after are indexed.
+- `uv run pytest`: 859 passed, plus Lorenzo's 5 prompt tests that fail on `develop` (D-040). ruff, ruff format and ty clean.

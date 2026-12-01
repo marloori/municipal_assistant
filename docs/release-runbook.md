@@ -4,7 +4,7 @@ How to deploy the Latentia assistant on the shared DGX Spark, check it and decid
 
 - **Sequence:** 5-minute presentation, then deploy, then rerun the tests against the hosted services.
 - **Markers:** **TO DECIDE** marks a choice still open; **TO VERIFY** marks a fact to check on the day, because it changes between releases.
-- **Rehearsed on 28 Nov:** the steps marked *(rehearsed)*, in compose on the development PC (amd64) with Ollama in place of vLLM. The images themselves are built and checked for arm64.
+- **Rehearsed on 28 Nov, and with the chat on 1 Dec (D-041):** the steps marked *(rehearsed)*, in compose on the development PC (amd64) with Ollama in place of vLLM. On 1 Dec: the model probe (checklist D3) passed in the app container, the smoke check (section 4) was GO on the empty index, the acceptance run (section 5) GO 8/8, and the logs were saved as in section 3b. The images themselves are built and checked for arm64.
 
 ## 0. The day before (checklist)
 
@@ -20,6 +20,8 @@ How to deploy the Latentia assistant on the shared DGX Spark, check it and decid
   ```
 
   Keep the previous good tag's tar too: it is the rollback.
+
+  **On the development PC,** Avast's HTTPS scanning re-signs every TLS connection with its own root, which the build containers do not trust, so `uv sync` in the Dockerfiles fails with "client error (Connect)" (D-041). Either pause Avast's HTTPS scanning for the build, or build from local copies of the Dockerfiles that trust the Avast root as a build secret, as on 1 Dec (D-041 gives the commands). Nothing of it reaches the image, and the Spark needs neither. Built that way on 1 Dec: both arm64 images report `aarch64`.
 - [ ] **On the Spark:** the repository is cloned at the release commit. The tar is copied over (scp or USB) and loaded with `docker load -i latentia-$TAG.tar`.
   - Building on the Spark instead also works when it has network: `docker compose build`, native arm64.
 - [ ] **vLLM container:** pick the newest `nvcr.io/nvidia/vllm` tag from the [NGC catalog](https://catalog.ngc.nvidia.com/orgs/nvidia/containers/vllm) and write it down here: `VLLM_TAG=__________` (**TO VERIFY**). NVIDIA's [Spark playbook](https://build.nvidia.com/spark/vllm/instructions) uses this container; some tags need NGC credentials (`docker login nvcr.io`). It must be vLLM ≥ 0.17 (Qwen3.6 recipe, D-022).
@@ -125,10 +127,11 @@ The Spark is seen for the first time on Friday morning (D-022), so nothing about
 
   ```bash
   APP_TAG=$TAG docker compose run --rm --no-deps \
-    -v "$PWD/infra/vllm:/srv/infra/vllm:ro" app python /srv/infra/vllm/probe_models.py
+    -v "$PWD/infra/vllm:/srv/infra/vllm:ro" app python /srv/infra/vllm/probe_models.py \
+    2>&1 | tee "$EVIDENCE/probe-$(date -u +%H%M%S).log"
   ```
 
-  It must end with `All model checks passed.` (a `WARN` on latency is allowed; note it). On a `FAIL`:
+  The `tee` keeps the output (section 3b): the container is removed when the probe ends. It must end with `All model checks passed.` (a `WARN` on latency is allowed; note it). On a `FAIL`:
 
   | Check | Likely cause | Action |
   | --- | --- | --- |
@@ -161,6 +164,8 @@ Both servers run in the NVIDIA vLLM container on the compose network, so the app
    export VLLM_IMAGE=nvcr.io/nvidia/vllm:$VLLM_TAG
    export HF_HOME=$HOME/.cache/huggingface     # or the plan-B SSD path
    export EMBED_REV=... QWEN_REV=... GEMMA_REV=... MINISTRAL_REV=...   # section 0
+   export EVIDENCE="$PWD/output/release/$(date -u +%Y%m%d)"   # logs to keep (section 3b)
+   mkdir -p "$EVIDENCE"
    VLLM_RUN=(docker run -d --network ${COMPOSE_PROJECT_NAME}_default
      --gpus all --ipc=host --ulimit memlock=-1 --ulimit stack=67108864
      -v "$HF_HOME":/root/.cache/huggingface -e HF_HUB_OFFLINE=1)
@@ -232,6 +237,8 @@ Both servers run in the NVIDIA vLLM container on the compose network, so the app
 
    Loading Qwen takes minutes. `docker logs -f vllm-chat` shows progress; note the line with the KV-cache size and the maximum concurrency for 16,384 tokens.
 
+   Save both servers' logs (section 3b) before any `docker rm` or restart: a failed start is explained only there.
+
 Why these flags:
 - **`--max-model-len 16384`:** the app's `CONTEXT_WINDOW` is 16,000 and `MAX_OUTPUT_TOKENS` 1,500 (the defaults). `compose.yaml` does **not** forward either variable to the app container, so the defaults always apply there: the server must accept at least 16,000 tokens. A larger value only costs KV cache.
 - **`--enable-auto-tool-choice` plus `--tool-call-parser`:** the app sends `tool_choice: "auto"` (D-029). Without both flags, vLLM rejects the request or returns the tool call as plain text, which the agent stops.
@@ -270,6 +277,67 @@ until curl -sf http://127.0.0.1:8000/health; do sleep 2; done; echo
 - `/health` is 200 only when Qdrant, PostgreSQL and the embedding model answer.
 - On 503, the body lists safe problem names. `docker compose logs app` has the detail.
 - The dummy case service is **not** started on release day: the hosted service replaces it.
+- Save the app log (section 3b) after every smoke or acceptance run, and before anything recreates the container.
+
+## 3b. Logs to keep
+
+The app log is the only record of **why** a step failed: the audit log says only **what** happened, and tracing is off. An out-of-memory error, a tool-parser error or a context-length refusal appears only in that vLLM server's own log. A no-go must be explained as clearly as a go, so these files are part of the evidence.
+
+Docker keeps a container's log until the container is **removed**. `docker rm`, `docker compose down`, and a `docker compose up` that recreates the container (a new image tag or a changed variable) all delete it; a restart keeps it.
+
+**Rule:** save the logs **before** any `down`, `rm`, recreate, rebuild or restart; after every smoke or acceptance run; and at the end of the slot (section 9).
+
+1. **The evidence folder,** once per shell (it is also in section 1, step 1). `output/` is git-ignored:
+
+   ```bash
+   export EVIDENCE="$PWD/output/release/$(date -u +%Y%m%d)"
+   mkdir -p "$EVIDENCE"
+   ```
+
+2. **The app and the model servers.** Each file name carries the UTC time, so a later save never overwrites an earlier one:
+
+   ```bash
+   T=$(date -u +%H%M%S)
+   docker compose logs -t --no-color app > "$EVIDENCE/app-$T.log"
+   for c in vllm-chat vllm-embed; do docker logs -t "$c" > "$EVIDENCE/$c-$T.log" 2>&1; done
+   ```
+
+   - `-t` adds Docker's UTC timestamp to every line, so the app's lines and the servers' lines can be read side by side.
+   - The app's own lines read `<UTC time> <level> <request id> <logger>: <message>` (D-040). The request id is the response's `X-Request-ID` and the audit row's `request_id`, so `grep <id>` on the app log finds every line of one request: its model calls, its searches, and its request line (`municipal_assistant.api.requests`: method, path, status, duration). Uvicorn's access lines carry no id.
+   - `2>&1` matters: `docker logs` replays the container's stderr on stderr, and vLLM writes most of its log there.
+   - After a fallback (section 1, steps 5–6), `vllm-chat` is a new container: save the old one **before** `docker rm -f vllm-chat`.
+   - "No such container" means it was already removed, and its log is gone.
+
+3. **The model probe** (checklist D3) runs in a container that is removed when it ends. Its command in D3 already copies the output to `$EVIDENCE/probe-<time>.log`. The no-go template quotes it.
+
+4. **The acceptance results:** `tests/acceptance/results/<timestamp>-*`, on the machine that ran the runner (sections 4–5). Keep every run's folder, failed runs included.
+
+5. **Optional: the audit log of the slot,** as CSV. It holds no message text: time, request id, user, role, action, target (a case reference, a document id or a username), outcome, latency, and the model configuration with the prompt versions in use (D-038). `psql` runs inside the postgres container with that container's own variables, so nothing has to be exported on the host:
+
+   ```bash
+   docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "COPY (SELECT ts, request_id, actor, role, action, target, outcome, latency_ms, model_config FROM audit_log WHERE ts > now() - make_interval(hours => 6) ORDER BY ts, id) TO STDOUT WITH (FORMAT csv, HEADER)"' > "$EVIDENCE/audit-$(date -u +%H%M%S).csv"
+   ```
+
+   Checked on the development database on 1 Dec. `docker compose down -v` deletes the audit log with the volume, so export it first.
+
+6. **Check for secrets before sharing anything** (release criterion H9). The loop reads each secret from `.env` and prints only file names, never a value. Run it from the repository root on each machine that holds files; on the laptop, `SESSION_SECRET` and `POSTGRES_PASSWORD` are not in `.env` and are reported as not checked.
+
+   ```bash
+   for var in CASE_SERVICE_TOKEN SESSION_SECRET POSTGRES_PASSWORD; do
+     secret="$(grep -E "^$var=" .env | cut -d= -f2- | tr -d '"' | tr -d "'")"
+     [ -n "$secret" ] || { echo "$var: empty in .env, not checked"; continue; }
+     grep -rlF -- "$secret" "$EVIDENCE" tests/acceptance/results/
+     case $? in
+       0) echo "$var: FOUND in the files above, do not share them" ;;
+       1) echo "$var: not found" ;;
+       *) echo "$var: check failed (missing folder?)" ;;
+     esac
+   done; unset secret
+   ```
+
+   Expected: `not found` for each secret that was checked. On the laptop, set `EVIDENCE` to an existing folder first (for example `export EVIDENCE=tests/acceptance/results`), or the check reports a failure.
+
+7. **Retention.** The logs and the CSV hold technical data that can be tied to people: case references in request paths, usernames, request times. Keep them only as evidence for the evaluation, share them only with the team, and delete them when the evaluation is over (GDPR storage limitation).
 
 ## 4. Smoke check on the empty index *(rehearsed)*
 
@@ -320,19 +388,23 @@ Read the "Release gates" table at the top of `report.md`.
 
 ## 8. Rollback and recovery
 
+**Save the logs first** (section 3b, items 2 and 5). Every action below removes, recreates or restarts a container, and a removed container's log is gone: it is the only explanation of what failed.
+
 | Problem | Action |
 | --- | --- |
-| The new app image misbehaves | `docker load -i latentia-<previous>.tar`, then `APP_TAG=<previous> docker compose up -d --no-build app`. Rerun sections 4–5. The index and the database stay. |
-| The chat model fails or runs out of memory | `docker rm -f vllm-chat`; start the next fallback (section 1, steps 5–6); set `LLM_MODEL` and `CHAT_EXTRA_BODY` for it (section 2); run the probe (checklist D3); then `APP_TAG=$TAG docker compose up -d --no-build app` to recreate the app with the new values. |
-| The embedding server is down | `/health` answers 503. Restart `vllm-embed`. A different embedding model means a new, empty collection: re-run section 5 to ingest. |
-| Any doubt about the data | `docker compose down -v` deletes the index, the database and the stored PDFs of this project, and nothing else. Then restart from section 1. Only from an empty start do the ingestion times count. |
-| Nothing works in the slot | No-go, explained with the template above. Use the evidence from the last good run (the rehearsal) to show what was done. |
+| The new app image misbehaves | Save the logs. Then `docker load -i latentia-<previous>.tar`, then `APP_TAG=<previous> docker compose up -d --no-build app`. Rerun sections 4–5. The index and the database stay. |
+| The chat model fails or runs out of memory | Save the logs, above all `vllm-chat`'s: it names the failure. Then `docker rm -f vllm-chat`; start the next fallback (section 1, steps 5–6); set `LLM_MODEL` and `CHAT_EXTRA_BODY` for it (section 2); run the probe (checklist D3); then `APP_TAG=$TAG docker compose up -d --no-build app` to recreate the app with the new values. |
+| The embedding server is down | `/health` answers 503. Save the logs, then restart `vllm-embed`. A different embedding model means a new, empty collection: re-run section 5 to ingest. |
+| Any doubt about the data | Save the logs **and** export the audit log (section 3b, item 5): the volume holds it. Then `docker compose down -v` deletes the index, the database and the stored PDFs of this project, and nothing else. Then restart from section 1. Only from an empty start do the ingestion times count. |
+| Nothing works in the slot | No-go, explained with the template above. Save the logs and the probe output (section 3b): they show what failed. Use the evidence from the last good run (the rehearsal) to show what was done. |
 
 ## 9. After the slot
 
-- Save `tests/acceptance/results/` and `docker compose logs app > app.log`. Check the log for tokens before sharing it.
+- **Save the logs first** (section 3b, items 2–5), **before** stopping anything: the next command removes the containers and their logs. Keep `tests/acceptance/results/`: it is the evidence for the go/no-go.
+- Run the secret check (section 3b, item 6) on each machine before sharing any file.
 - Stop the servers: `docker compose down` (keeps the volumes) and `docker rm -f vllm-embed vllm-chat`.
 - Rotate or forget the team token: it was given for the event only.
+- Delete the logs and the audit export when the evaluation is over (section 3b, item 7).
 
 ## Open points before 4 December
 
@@ -341,3 +413,5 @@ Read the "Release gates" table at the top of `report.md`.
 - **Before Thursday:** fill the SSD for plan B (section 0); test `infra/vllm/probe_models.py` once against OpenRouter or Ollama with the release environment, so its only unknown on Friday is the server.
 - **Not rehearsed:** a real arm64 run on the Spark with vLLM; the hosted case service.
 - **Compose:** Lorenzo owns `compose.yaml`. It does not forward `CONTEXT_WINDOW` or `MAX_OUTPUT_TOKENS` to the app (section 2); forward them only together with a matching `--max-model-len`.
+  - **A local compose run against Ollama** (8192-token window) needs an override file that sets `CONTEXT_WINDOW: "8192"` and `RETRIEVED_CONTEXT_BUDGET: "3500"` for the app, otherwise Ollama cuts long prompts silently (D-031, D-041). Keep it out of the repository and pass it with a second `-f`.
+  - It does not forward `PROMPT_AGENT_*` either (D-038), so the container uses the highest prompt version on disk at the release commit. To pin a version, add the variables to the `app` service first.

@@ -72,5 +72,18 @@ form.addEventListener("submit", async (event) => {
   }
 });
 
+// Ctrl+click (Cmd+click on a Mac) on Sign in shows a photo instead of signing in: the form is
+// not submitted, so nothing is sent.
+const teamDialog = document.getElementById("team-dialog");
+submitButton.addEventListener("click", (event) => {
+  if (!(event.ctrlKey || event.metaKey)) return;
+  event.preventDefault();
+  teamDialog.showModal();
+});
+document.getElementById("team-close").addEventListener("click", () => teamDialog.close());
+teamDialog.addEventListener("click", (event) => {
+  if (event.target === teamDialog) teamDialog.close(); // a click on the backdrop
+});
+
 renderMockHint();
 redirectIfSignedIn();

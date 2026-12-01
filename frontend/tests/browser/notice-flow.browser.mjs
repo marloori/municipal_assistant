@@ -134,6 +134,21 @@ async function signIn(cdp, username, password) {
 /** The assistant page has bound its handlers: its welcome notice is on screen. */
 const appReady = (cdp) => waitFor(cdp, "document.querySelector('#chat-log .chat-notice') !== null", "assistant page ready");
 
+/**
+ * No horizontal scrolling at a phone's width (390 px) on the page now open.
+ *
+ * Compared with clientWidth, not window.innerWidth: in mobile emulation the layout
+ * viewport grows to fit wide content, so innerWidth grows with it and the check could
+ * never fail (a 600 px element gave scrollWidth = innerWidth = 616; clientWidth stays 390).
+ */
+async function fitsAt390(cdp) {
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await sleep(200);
+  const fits = await cdp.value("document.documentElement.scrollWidth <= document.documentElement.clientWidth");
+  await cdp.send("Emulation.clearDeviceMetricsOverride");
+  return fits;
+}
+
 async function pressEscape(cdp) {
   for (const type of ["keyDown", "keyUp"]) {
     await cdp.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
@@ -144,6 +159,10 @@ async function run(cdp) {
   const user = REAL_USER ?? "helpdesk";
   const password = REAL_USER ? process.env.LATENTIA_UI_PASSWORD : "helpdesk";
   if (!password) throw new Error("Set LATENTIA_UI_PASSWORD for --real");
+
+  // 0. The sign-in page, with the large crest, fits a phone's width.
+  await go(cdp, "login.html");
+  check("no horizontal overflow at 390 px on the sign-in page", await fitsAt390(cdp));
 
   // 1. The first sign-in leads to the notice, not to the assistant.
   await signIn(cdp, user, password);
@@ -177,10 +196,7 @@ async function run(cdp) {
   check("Esc closes the modal and focus returns to its button", (await cdp.value("document.activeElement?.id")) === "notice-full-button");
 
   // 4. Narrow screen: no horizontal scrolling.
-  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-  await sleep(200);
-  check("no horizontal overflow at 390 px", await cdp.value("document.documentElement.scrollWidth <= window.innerWidth"));
-  await cdp.send("Emulation.clearDeviceMetricsOverride");
+  check("no horizontal overflow at 390 px on the notice page", await fitsAt390(cdp));
 
   // 5. Acknowledge, then the assistant opens with its permanent AI disclosure.
   await cdp.value(click("#notice-check"));
@@ -188,6 +204,7 @@ async function run(cdp) {
   await waitFor(cdp, `${path()}.endsWith("/app.html")`, "assistant page after the acknowledgement");
   check("Continue opens the assistant", true);
   await appReady(cdp);
+  check("no horizontal overflow at 390 px on the assistant page", await fitsAt390(cdp));
   await waitFor(cdp, `${text(".ai-disclosure")}.includes("AI system.")`, "AI disclosure line");
   check("the AI disclosure line is shown above the message box", await cdp.value("document.querySelector('.ai-disclosure').nextElementSibling.id === 'chat-form'"));
 
