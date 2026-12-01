@@ -72,7 +72,7 @@ from municipal_assistant.tracing import (
 )
 
 logger = logging.getLogger(__name__)
-# One line per request (D-039); its own name, so its level can be set apart.
+# One line per request (D-040); its own name, so its level can be set apart.
 request_logger = logging.getLogger("municipal_assistant.api.requests")
 
 _DOCUMENT_ID = re.compile(r"^doc-[0-9a-f]{16}$")
@@ -108,7 +108,7 @@ class DocumentSummary(BaseModel):
 
 
 def log_request(request: Request, response: Response | None) -> None:
-    """Log one line for a request in the app's format, so it carries the id (D-039).
+    """Log one line for a request in the app's format, so it carries the id (D-040).
 
     The line gives the method, the path, the status, the duration in ms and, when tracing
     gave the response a trace id, that id. Uvicorn's access line stays as it is, but it
@@ -215,7 +215,7 @@ def create_app(
         # Always a fresh id: a client-supplied one could be forged into the audit log.
         request.state.request_id = uuid.uuid4().hex
         request.state.started = time.perf_counter()
-        # Bound while the request is handled: its log records carry the id (D-039). The
+        # Bound while the request is handled: its log records carry the id (D-040). The
         # endpoint's task, and the worker thread of a sync endpoint, copy this context.
         with bound_request_id(request.state.request_id):
             try:

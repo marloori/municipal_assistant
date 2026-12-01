@@ -2,22 +2,22 @@
 
 **Updated: 2026-12-01 late evening (Tuesday). Release: Friday 4 December 2026.**
 
-This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-041; D-034 to D-038 are Lorenzo's).
+This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-042; D-034 to D-038 are Lorenzo's).
 
 ## Resume here (next session)
 
 - **Points 3, 7, 6, 4 and 1 of [plan-pre-release.md](plan-pre-release.md) are done** on branch `feat/pre-release` (from `develop` `4d6c07a`), and **not committed yet**: they wait for the owner's review. Summary: [journal/2026-12-01-pre-release.md](journal/2026-12-01-pre-release.md).
   - 3: runbook section 3b, the logs to keep before anything removes a container;
-  - 7: a UTC timestamp and the request id on every app log line (D-039);
+  - 7: a UTC timestamp and the request id on every app log line (D-040);
   - 6: the Latentia crest; the 390 px browser check fixed, since it could never fail;
   - 4: `admin-flow.browser.mjs`, 23/23 twice on the real backend; no fault in the app;
-  - 1: compose rehearsal with the chat, probe 7/7, SM-01 GO, acceptance GO 8/8; arm64 images build (D-040). **Step 9's "done when" is met**; the Spark run stays open.
-  - The seven commits are made (reviewed by the owner). **After them:** test uploads in `data/test-uploads/` (10 clean, 6 dirty PDFs on three levels, with a checker), which found a quarantine fault, fixed in D-041 (one span per line, rules read across line breaks, a match quarantines its sentence). 16/16 test files as expected; the corpus audit unchanged.
-- **Next:** commit the test uploads and D-041, then the push, the PR description in `output/pr/`, and the message for Lorenzo. Then point **2** (local vLLM test) on Wed 2 Dec.
+  - 1: compose rehearsal with the chat, probe 7/7, SM-01 GO, acceptance GO 8/8; arm64 images build (D-041). **Step 9's "done when" is met**; the Spark run stays open.
+  - The seven commits are made (reviewed by the owner). **After them:** test uploads in `data/test-uploads/` (10 clean, 6 dirty PDFs on three levels, with a checker), which found a quarantine fault, fixed in D-042 (one span per line, rules read across line breaks, a match quarantines its sentence). 16/16 test files as expected; the corpus audit unchanged.
+- **Next:** commit the test uploads and D-042, then the push, the PR description in `output/pr/`, and the message for Lorenzo. Then point **2** (local vLLM test) on Wed 2 Dec.
 - **Test uploads in the index:** after manual tests, rebuild the development index from the corpus (`uv run python -m municipal_assistant.ingestion.index_corpus data/corpus --recreate`); there is no endpoint to delete a document.
 - **`develop` moved to `4d6c07a`:** Lorenzo's PR #12, the prompts as versioned files (D-038). With `PROMPT_AGENT_*` empty, the app uses the highest versions on disk: `agent_system` v5 and the final instructions v4. They passed the acceptance suite twice tonight (host and compose). Compose does not forward the variables, so Friday runs the highest versions at the release commit unless they are pinned (to agree with Lorenzo).
 - **5 tests fail on `develop`,** not because of us: Lorenzo's `test_prompts.py` (4) and `test_tracing.py` (1) expect v3 to be the latest prompt, and `1b64d99` added v4 and v5. To tell Lorenzo.
-- **Building images on this PC** needs the Avast workaround, or Avast's HTTPS scanning paused (D-040, runbook section 0).
+- **Building images on this PC** needs the Avast workaround, or Avast's HTTPS scanning paused (D-041, runbook section 0).
 - **Open for the owner:** the logo's provenance (`frontend/README.md`, TO CONFIRM).
 - **The branch table below is history:** `feat/step-6-chat` and `feat/ai-notice-and-hardening` are merged into `develop`.
 
@@ -35,7 +35,7 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
 | 6 Chat agent and `POST /chat` | **built** on `feat/step-6-chat` (pushed 29 Nov, night) (`docs/plan-step-6.md`). Lorenzo asked on 29 Nov that the FastAPI–chat integration be done on our side; his `ChatService` is reused. **6a done:** the case client and the case panel (D-025). **6b done:** proposals and the deterministic confirm flow with read-back (D-026). **6c done:** `search_policies` and citations built by code (D-027). **6d done:** the tool loop, tested with a scripted model (D-028). **6e done:** `POST /chat` with the cookie, the chat state, reset, the audit and a Chat Completions adapter (D-029). **6f, part 1, done (D-030):** the first real run, with Qwen3.6 on Ollama. Acceptance **GO** 8/8, all gates passed, chat p50 1.3 s; the smoke check SM-01 passes on an empty index; three faults found and fixed. **6f, part 2, done:** the smoke suite's write gate is "not applicable", and the app's own log lines are visible under uvicorn. **The context budget is done (D-031):** every model call fits the window by construction, using Lorenzo's zones. On the development PC, `CONTEXT_WINDOW` must match Ollama's 8,192 (owner's choice). **Lorenzo's answer format is measured (D-032):** the combined schema does not degrade the answers, and costs about 80 output tokens per answer. The decision, with Lorenzo: adopt it only with a consumer of the fields. **Step 7b done (D-033):** the UI on the real backend; three faults fixed; prompt `agent-v3`; acceptance **GO** 3/3 and SM-01 **GO** after the changes. Next: Lorenzo's `ChatService` and the answer format, then the run on the Spark. |
 | 7 Frontend | **on the real backend (7b, 29 Nov, D-033):** the browser check of the chat passes 17/17 with the real model; AI notice and acknowledgement (D-023); the mock stays behind `?mock=1`. **Admin views checked on the real backend on 1 Dec** (`admin-flow.browser.mjs`, 23/23); the Latentia crest on every page |
 | 8 Acceptance runner | done (D-020): **GO** 3/3 and smoke SM-01 **GO** with prompt `agent-v3` on the development PC (D-033) |
-| 9 Docker arm64 and runbook | **"done when" met on 1 Dec (D-040):** compose rehearsal with the chat GO, arm64 images build; runbook section 3b (logs to keep). Spark run pending |
+| 9 Docker arm64 and runbook | **"done when" met on 1 Dec (D-041):** compose rehearsal with the chat GO, arm64 images build; runbook section 3b (logs to keep). Spark run pending |
 | 9b Streamlit back-office | P1; deferred |
 | 10 Presentation and go/no-go | not started (Thu 3 Dec); `docs/rag-for-dummies.md` is the base |
 
@@ -167,7 +167,7 @@ Ollama must be running for embeddings: `ollama serve`. It was stopped at the end
   - `latentia-app:arm64` and `latentia-dummy-cases:arm64` (release builds);
   - `latentia-app:dev` (compose);
   - `latentia-rehearsal-*` (rehearsal, can be removed);
-  - `latentia-app:pre-release`, `latentia-dummy-cases:pre-release` and their `-arm64` tags: the 1 Dec rehearsal (D-040).
+  - `latentia-app:pre-release`, `latentia-dummy-cases:pre-release` and their `-arm64` tags: the 1 Dec rehearsal (D-041).
 
 ## Step 3, retrieval evaluation: done
 

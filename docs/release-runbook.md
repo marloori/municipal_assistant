@@ -4,7 +4,7 @@ How to deploy the Latentia assistant on the shared DGX Spark, check it and decid
 
 - **Sequence:** 5-minute presentation, then deploy, then rerun the tests against the hosted services.
 - **Markers:** **TO DECIDE** marks a choice still open; **TO VERIFY** marks a fact to check on the day, because it changes between releases.
-- **Rehearsed on 28 Nov, and with the chat on 1 Dec (D-040):** the steps marked *(rehearsed)*, in compose on the development PC (amd64) with Ollama in place of vLLM. On 1 Dec: the model probe (checklist D3) passed in the app container, the smoke check (section 4) was GO on the empty index, the acceptance run (section 5) GO 8/8, and the logs were saved as in section 3b. The images themselves are built and checked for arm64.
+- **Rehearsed on 28 Nov, and with the chat on 1 Dec (D-041):** the steps marked *(rehearsed)*, in compose on the development PC (amd64) with Ollama in place of vLLM. On 1 Dec: the model probe (checklist D3) passed in the app container, the smoke check (section 4) was GO on the empty index, the acceptance run (section 5) GO 8/8, and the logs were saved as in section 3b. The images themselves are built and checked for arm64.
 
 ## 0. The day before (checklist)
 
@@ -21,7 +21,7 @@ How to deploy the Latentia assistant on the shared DGX Spark, check it and decid
 
   Keep the previous good tag's tar too: it is the rollback.
 
-  **On the development PC,** Avast's HTTPS scanning re-signs every TLS connection with its own root, which the build containers do not trust, so `uv sync` in the Dockerfiles fails with "client error (Connect)" (D-040). Either pause Avast's HTTPS scanning for the build, or build from local copies of the Dockerfiles that trust the Avast root as a build secret, as on 1 Dec (D-040 gives the commands). Nothing of it reaches the image, and the Spark needs neither. Built that way on 1 Dec: both arm64 images report `aarch64`.
+  **On the development PC,** Avast's HTTPS scanning re-signs every TLS connection with its own root, which the build containers do not trust, so `uv sync` in the Dockerfiles fails with "client error (Connect)" (D-041). Either pause Avast's HTTPS scanning for the build, or build from local copies of the Dockerfiles that trust the Avast root as a build secret, as on 1 Dec (D-041 gives the commands). Nothing of it reaches the image, and the Spark needs neither. Built that way on 1 Dec: both arm64 images report `aarch64`.
 - [ ] **On the Spark:** the repository is cloned at the release commit. The tar is copied over (scp or USB) and loaded with `docker load -i latentia-$TAG.tar`.
   - Building on the Spark instead also works when it has network: `docker compose build`, native arm64.
 - [ ] **vLLM container:** pick the newest `nvcr.io/nvidia/vllm` tag from the [NGC catalog](https://catalog.ngc.nvidia.com/orgs/nvidia/containers/vllm) and write it down here: `VLLM_TAG=__________` (**TO VERIFY**). NVIDIA's [Spark playbook](https://build.nvidia.com/spark/vllm/instructions) uses this container; some tags need NGC credentials (`docker login nvcr.io`). It must be vLLM ≥ 0.17 (Qwen3.6 recipe, D-022).
@@ -303,7 +303,7 @@ Docker keeps a container's log until the container is **removed**. `docker rm`, 
    ```
 
    - `-t` adds Docker's UTC timestamp to every line, so the app's lines and the servers' lines can be read side by side.
-   - The app's own lines read `<UTC time> <level> <request id> <logger>: <message>` (D-039). The request id is the response's `X-Request-ID` and the audit row's `request_id`, so `grep <id>` on the app log finds every line of one request: its model calls, its searches, and its request line (`municipal_assistant.api.requests`: method, path, status, duration). Uvicorn's access lines carry no id.
+   - The app's own lines read `<UTC time> <level> <request id> <logger>: <message>` (D-040). The request id is the response's `X-Request-ID` and the audit row's `request_id`, so `grep <id>` on the app log finds every line of one request: its model calls, its searches, and its request line (`municipal_assistant.api.requests`: method, path, status, duration). Uvicorn's access lines carry no id.
    - `2>&1` matters: `docker logs` replays the container's stderr on stderr, and vLLM writes most of its log there.
    - After a fallback (section 1, steps 5–6), `vllm-chat` is a new container: save the old one **before** `docker rm -f vllm-chat`.
    - "No such container" means it was already removed, and its log is gone.
@@ -413,5 +413,5 @@ Read the "Release gates" table at the top of `report.md`.
 - **Before Thursday:** fill the SSD for plan B (section 0); test `infra/vllm/probe_models.py` once against OpenRouter or Ollama with the release environment, so its only unknown on Friday is the server.
 - **Not rehearsed:** a real arm64 run on the Spark with vLLM; the hosted case service.
 - **Compose:** Lorenzo owns `compose.yaml`. It does not forward `CONTEXT_WINDOW` or `MAX_OUTPUT_TOKENS` to the app (section 2); forward them only together with a matching `--max-model-len`.
-  - **A local compose run against Ollama** (8192-token window) needs an override file that sets `CONTEXT_WINDOW: "8192"` and `RETRIEVED_CONTEXT_BUDGET: "3500"` for the app, otherwise Ollama cuts long prompts silently (D-031, D-040). Keep it out of the repository and pass it with a second `-f`.
+  - **A local compose run against Ollama** (8192-token window) needs an override file that sets `CONTEXT_WINDOW: "8192"` and `RETRIEVED_CONTEXT_BUDGET: "3500"` for the app, otherwise Ollama cuts long prompts silently (D-031, D-041). Keep it out of the repository and pass it with a second `-f`.
   - It does not forward `PROMPT_AGENT_*` either (D-038), so the container uses the highest prompt version on disk at the release commit. To pin a version, add the variables to the `app` service first.

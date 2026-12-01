@@ -78,7 +78,7 @@ def line_runs(chars: list, font_size: float) -> list[list]:
 
     A trace run holds consecutive characters with the same attributes, and some PDF
     producers write a whole paragraph, or several, as one run. Its box then covers all
-    those lines, and quarantining it would drop every line inside the box (D-041). A new
+    those lines, and quarantining it would drop every line inside the box (D-042). A new
     line starts where the baseline moves by more than half the font size; superscripts
     and subscripts move less and stay on their line.
     """

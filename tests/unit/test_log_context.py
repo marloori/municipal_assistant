@@ -1,4 +1,4 @@
-"""Every app log line carries a UTC time and the id of its request (D-039).
+"""Every app log line carries a UTC time and the id of its request (D-040).
 
 The id on a record must equal the `X-Request-ID` header of the response, for an async
 endpoint, for a sync endpoint (run by Starlette in a worker thread) and for two requests

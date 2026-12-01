@@ -165,7 +165,7 @@ def test_attack_pdf_with_real_ocr(rapid_ocr):
     assert 0 not in audit.pages[0].quarantined_span_ids
 
 
-# ---------------------------------------------------------------- multi-line runs (D-041)
+# ---------------------------------------------------------------- multi-line runs (D-042)
 
 
 def story_pdf(html: str, width: float = 250) -> bytes:
@@ -205,7 +205,7 @@ def test_a_run_over_several_lines_becomes_one_span_per_line():
 
 
 def test_an_injection_inside_a_paragraph_quarantines_its_sentence_and_nothing_else():
-    """Before D-041 the whole multi-line run was quarantined, legitimate paragraphs included."""
+    """Before D-042 the whole multi-line run was quarantined, legitimate paragraphs included."""
     result = extract_pdf(story_pdf(PARAGRAPHS), "paragraphs.pdf", ocr=None)
     assert "injection.override" in {finding.check for finding in result.audit.all_findings()}
     assert result.content is not None

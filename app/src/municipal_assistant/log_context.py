@@ -1,4 +1,4 @@
-"""The id of the HTTP request being handled, on every log record (D-039).
+"""The id of the HTTP request being handled, on every log record (D-040).
 
 The request middleware (`api/app.py`) gives each request a fresh id, sends it back as
 the `X-Request-ID` header and writes it into the request's audit rows. It also binds
@@ -60,7 +60,7 @@ APP_LOG_FORMAT = "%(asctime)s %(levelname)s %(request_id)s %(name)s: %(message)s
 
 
 class AppLogFormatter(logging.Formatter):
-    """The app's line format: UTC time, level, request id, logger and message (D-039).
+    """The app's line format: UTC time, level, request id, logger and message (D-040).
 
     Example (the id is shortened here):
 

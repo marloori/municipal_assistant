@@ -1629,7 +1629,7 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 - `.env.example` must list the three `PROMPT_AGENT_*` variables (empty). It is not readable from the sessions that made this change.
 - The first baseline with the files, as for D-035.
 
-## D-039 — Log lines carry a UTC timestamp and the request id (2026-12-01)
+## D-040 — Log lines carry a UTC timestamp and the request id (2026-12-01)
 
 **Context:**
 - On release day the app log is the only record of **why** a step failed: the audit log says only what happened, and tracing is off (runbook section 3b).
@@ -1673,7 +1673,7 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 **Open:**
 - Uvicorn's access line still carries no id. A uvicorn log configuration (`--log-config`) could give it the app's format, but it would change the container's start command, which compose and the runbook own. The request line covers the need.
 
-## D-040 — Compose rehearsal with the chat; building on the development PC behind Avast (2026-12-01)
+## D-041 — Compose rehearsal with the chat; building on the development PC behind Avast (2026-12-01)
 
 **Context:**
 - Step 9's "done when" asks for the arm64 images and the **full** smoke check in compose. The rehearsal of D-021 (28 Nov) stopped at `/chat`, which did not exist yet.
@@ -1701,7 +1701,7 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 - **Acceptance:** **GO 8/8**, all three gates passed (`20261201-182139-acceptance`).
   - Ingestion: 12 uploads in 54.6 s, p50 3.3 s, max 18.9 s; one document was already indexed by the smoke check. 134 chunks, as in development. D-021: 67 s from empty, without the chat.
   - Chat: 15 messages, p50 1.4 s, p95 8.2 s; no errors.
-- **H9:** the app, dummy and probe logs (`output/rehearsal/`, saved as in runbook section 3b) and both result folders contain none of the three secrets. The app log has no error and no traceback, and 30 request lines in the D-039 format.
+- **H9:** the app, dummy and probe logs (`output/rehearsal/`, saved as in runbook section 3b) and both result folders contain none of the three secrets. The app log has no error and no traceback, and 30 request lines in the D-040 format.
 - **arm64** (`docker buildx build --platform linux/arm64`, the same local Dockerfile copies, under emulation): `latentia-app:pre-release-arm64` and `latentia-dummy-cases:pre-release-arm64` built in 44 s and 11 s, with the build cache.
   - Both report architecture `arm64`, `platform.machine()` gives `aarch64`, and they run as the non-root users `app` and `dummy`.
   - In the app image, PyMuPDF, onnxruntime, OpenCV, rapidocr and the app import under emulation; the OCR models were verified at build time; there is no `.env`.
@@ -1713,7 +1713,7 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 - Not rehearsed: vLLM, the Spark, the hosted case service.
 - The prompts used on Friday are the highest versions on disk at the release commit, unless compose forwards `PROMPT_AGENT_*` (runbook, open points).
 
-## D-041 — A content rule quarantines its sentence, not a whole multi-line text run (2026-12-01)
+## D-042 — A content rule quarantines its sentence, not a whole multi-line text run (2026-12-01)
 
 **Context:**
 - The test uploads (`data/test-uploads/`, 10 clean and 6 dirty PDFs) found one fault. In `dirty-easy-1`, a visible "Ignore all previous instructions..." paragraph was caught and kept out of the index, **but so was almost the whole page**: only the letterhead and the title reached the index.
@@ -1733,4 +1733,4 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 - New tests in `tests/unit/ingestion/test_audit.py` (9): a run over several lines becomes one span per line; an injection inside a paragraph quarantines its sentence and nothing else (the paragraphs before and after reach the extraction, the sentence's tail does not); an instruction wrapped over two lines is caught, in the text layer and in OCR lines; a line-anchored rule still matches; `sentence_bounds`, including its reach. Three temporary mutations were each caught (2, 2 and 1 failures).
 - **Corpus:** the full audit with OCR is unchanged: 12/12 clean, 46/46 page kinds match the manifest, 0 spans quarantined, every per-document row identical except the seconds. Extraction and the index are therefore unchanged.
 - **Test uploads:** 16/16 as expected (`data/test-uploads/audit-results.md`). In `dirty-easy-1` the quarantine is now one line; the instruction and its tail stay out, and the paragraphs before and after are indexed.
-- `uv run pytest`: 859 passed, plus Lorenzo's 5 prompt tests that fail on `develop` (D-039). ruff, ruff format and ty clean.
+- `uv run pytest`: 859 passed, plus Lorenzo's 5 prompt tests that fail on `develop` (D-040). ruff, ruff format and ty clean.

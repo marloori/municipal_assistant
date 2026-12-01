@@ -188,7 +188,7 @@ def content_matches(text: str) -> list[TextMatch]:
     all previous" / "instructions") would pass the first reading; the second reads the same
     text with spaces, which keeps every offset. Rules anchored to the start of a line
     ("SYSTEM:") need the first reading. A match that quarantines is widened to its sentence,
-    so the rest of an instruction written on the next line is not indexed either (D-041).
+    so the rest of an instruction written on the next line is not indexed either (D-042).
     """
     found: dict[tuple[str, int, int], TextMatch] = {}
     for reading in (text, text.replace("\n", " ")):
