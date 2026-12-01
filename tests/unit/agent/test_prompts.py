@@ -2,7 +2,6 @@
 immutability of used files, and one changelog entry per version."""
 
 import re
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -31,12 +30,18 @@ RELEASED = {
 
 @pytest.fixture
 def prompts_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A copy of the prompt folder, with a v4 system prompt, read by the loader."""
-    for path in loader.PROMPTS_DIR.glob("*.txt"):
-        shutil.copy(path, tmp_path / path.name)
-    (tmp_path / "agent_system_v4.txt").write_text("You are a test assistant.\n")
-    (tmp_path / "agent_system_v10.txt").write_text("Version ten.\n")
-    (tmp_path / "agent_system_vfinal.txt").write_text("Not a version.\n")
+    """A prompt folder of its own, read by the loader: independent of the real one, so
+    adding a prompt version to the project never breaks these tests."""
+    files = {
+        "agent_system_v3.txt": "You are the municipal assistant. " * 40,  # the long one
+        "agent_system_v4.txt": "You are a test assistant.",
+        "agent_system_v10.txt": "Version ten.",
+        "agent_system_vfinal.txt": "Not a version.",
+        "agent_final_passages_v3.txt": "Answer as JSON, citing the passages.",
+        "agent_final_no_passages_v3.txt": "Answer as JSON, citing nothing.",
+    }
+    for name, text in files.items():
+        (tmp_path / name).write_text(text + "\n", encoding="utf-8")
     monkeypatch.setattr(loader, "PROMPTS_DIR", tmp_path)
     return tmp_path
 

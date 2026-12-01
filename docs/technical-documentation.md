@@ -510,6 +510,7 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 | D-036 | One uv workspace, run from the root only |
 | D-037 | The first terminal chat is removed; the agent is the only chat |
 | D-038 | The agent's prompts as versioned files, selected in `.env`, stored in Phoenix's Prompts |
+| D-039 | A monitoring dashboard: Streamlit over Phoenix, live and offline |
 | D-040 | Log lines carry a UTC timestamp and the request id |
 | D-041 | Compose rehearsal with the chat; building on the development PC behind Avast |
 | D-042 | A content rule quarantines its sentence, not a whole multi-line text run |

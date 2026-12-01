@@ -139,6 +139,18 @@ class Settings(BaseSettings):
     prompt_agent_final_passages: str = Field(default="", alias="PROMPT_AGENT_FINAL_PASSAGES")
     prompt_agent_final_no_passages: str = Field(default="", alias="PROMPT_AGENT_FINAL_NO_PASSAGES")
 
+    # Monitoring dashboard (`municipal-assistant-dashboard`, D-039). It reads Phoenix: the live
+    # project PHOENIX_PROJECT_NAME and the `evaluators` project. Live panels refresh every
+    # DASHBOARD_REFRESH_S seconds and read at most DASHBOARD_MAX_SPANS spans of each kind.
+    dashboard_refresh_s: int = Field(default=10, ge=2)
+    dashboard_max_spans: int = Field(default=5_000, ge=100)
+    # Price per million tokens, to estimate cost: the spans carry token counts, not money.
+    # Empty: cost panels show tokens only. A local model has no per-token price; set what
+    # the hosted equivalent would cost to compare, and say so when you report it.
+    dashboard_price_input_per_mtok: float | None = Field(default=None, ge=0)
+    dashboard_price_output_per_mtok: float | None = Field(default=None, ge=0)
+    dashboard_currency: str = "USD"
+
     # Web frontend served by the API (same origin, no CORS).
     frontend_dir: Path = Path("frontend/src")
 

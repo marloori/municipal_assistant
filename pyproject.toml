@@ -8,7 +8,11 @@ name = "latentia-workspace"
 version = "0.1.0"
 description = "Workspace root for the Latentia municipal assistant."
 requires-python = ">=3.12,<3.13"
-dependencies = ["municipal-assistant", "dummy-cases"]
+dependencies = [
+    "municipal-assistant",
+    "dummy-cases",
+    "municipal-dashboard",
+]
 
 [tool.uv]
 package = false
@@ -21,9 +25,10 @@ link-mode = "copy"
 [tool.uv.sources]
 municipal-assistant = { workspace = true }
 dummy-cases = { workspace = true }
+municipal-dashboard = { workspace = true }
 
 [tool.uv.workspace]
-members = ["app", "dummy_cases"]
+members = ["app", "dummy_cases", "dashboard"]
 
 [dependency-groups]
 dev = [
@@ -73,7 +78,7 @@ ignore = ["E501"]
 [tool.ty.src]
 # What a plain `uv run ty check` checks: all the repository's own code, no paths to pass.
 # `context/` (read-only course material) is left out.
-include = ["app/src", "dummy_cases/src", "tests", "infra"]
+include = ["app/src", "dummy_cases/src", "dashboard/src", "tests", "infra"]
 
 [tool.ty.analysis]
 # Optional dependency group `rerank`: absent after a plain `uv sync`, imported lazily.

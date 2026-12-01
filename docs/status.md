@@ -2,7 +2,7 @@
 
 **Updated: 2026-12-01 late evening (Tuesday). Release: Friday 4 December 2026.**
 
-This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-042; D-034 to D-038 are Lorenzo's).
+This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-042; D-034 to D-039 are Lorenzo's).
 
 ## Resume here (next session)
 
