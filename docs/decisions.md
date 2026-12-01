@@ -1486,3 +1486,36 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 - With tracing off, the spans go to OpenTelemetry's no-op provider, and `ConversationAnchors` keeps nothing.
 - Conversation anchors live in memory, like the chats. After a restart, a chat continues in a new trace with the same `session.id`.
 - **Open:** the golden-set evaluation still measures `ChatService` (the terminal chat), not the agent that serves `/chat`. Pointing it at the agent is a separate change (its answer format differs: D-032).
+
+## D-035 — Evaluating the agent: outcome and process, as Phoenix experiments (2026-12-01)
+
+**Context:**
+- The golden-set evaluation measured only `ChatService`, the terminal chat (D-034, open point). The agent that serves `POST /chat` was checked only by the acceptance runner (a go/no-go on 8 cases) and by one-off probes (D-032, D-033) that are not in the repository.
+- The evaluation code was spread out: Lorenzo's Phoenix evaluation of the terminal chat, Luca's retrieval evaluation, the acceptance runner.
+- L18 ch8 asks for agents to be evaluated on the outcome **and** the process: a right reply can hide a skipped, forbidden or unsupported call. L16 asks for retrieval and generation to be scored separately, per category, on a versioned golden set.
+
+**Decision** (docs/evaluation.md):
+- **Two new suites in `evaluation/agent/`, each a Phoenix dataset and experiment:**
+  - `agent`: a new golden set, `tests/eval/agent/v1` (18 chats in the five L18 categories, 5 of them multi-turn). Each case gives the contract of its last agent turn: outcomes, tool trajectory (`exact`, `in_order` or `any_order` against admitted alternatives, from the L18 ch8 companion), forbidden tools, arguments, dependencies between tools, proposal and writes;
+  - `rag`: Luca's retrieval golden set, run through the whole agent. Scored on the passages the model was shown: evidence recall, abstention, citation support, and two informational measures (citation precision, cited evidence recall).
+- **The agent is not changed.** It is built as in `api/services.py`, and its turns follow `api/chat.py`. Recorders wrap the model, the toolbox and the retriever, and a span processor reads each tool's `tool.outcome`. The case service is an in-memory fixture (L17 ch7); the model, the embeddings and Qdrant are real.
+- **Reuse:**
+  - the Phoenix flow of the terminal chat's evaluation: dataset upload with stable ids, the prompt hub, the `evaluation.run` trace in `evaluators`, and the run metadata;
+  - Luca's `load_golden` and `source_matches` for the RAG evidence.
+
+  The terminal chat's evaluation keeps working as before. Three small extensions:
+  - `phoenix_registry.upload_examples`;
+  - `sync_prompt(identifier=…)`;
+  - `score_experiment(informational=…)`: metrics shown in Phoenix that never fail a case.
+- **No LLM judge yet:** L16 ch2 asks for one to be calibrated first. Reply patterns are kept as a literal filter only.
+
+**Found while testing:** the `phoenix.otel` tracer provider drops its exporter to Phoenix when another span processor is added, unless `replace_default_processor=False` is passed. Every span then stays local, with no error. `harness.attach_processor` passes it, and a test guards it.
+
+**Verification:**
+- 18 new unit tests (791 in the root suite): the golden sets, the matchers, dependencies and flags, the harness on Luca's real loop with a scripted model (confirm, cancel, history, outage, a resident's role, a stopped turn), and the RAG scorers. The app suite still passes (83).
+- A live run against a throwaway Phoenix (port 16006), with a rule-based model instead of the LLM: the dataset was uploaded idempotently, the prompt stored, 8 runs scored (4 cases × 2 repetitions), 88 scores posted, and the agent's spans attached to each experiment run.
+
+**Open:**
+- **The first real baseline on the development model.** Then freeze agent golden set v1, or change it into v2, before comparing anything.
+- **The environments.** The root `.venv` has the agent's dependencies but not `phoenix.client`, which is in `app`'s dev group; `app/.venv` is stale (no `qdrant_client`). The Phoenix commands, Lorenzo's included, need one environment with both. The layout clean-up is still pending.
+

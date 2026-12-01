@@ -9,6 +9,7 @@ A front-desk assistant for the Civic Services of Latentia (a fictional municipal
 - **Release day:** [docs/release-runbook.md](docs/release-runbook.md).
 - **The whole pipeline in plain words:** [docs/rag-for-dummies.md](docs/rag-for-dummies.md).
 - **Tracing with Phoenix** (chat, agent, retrieval, ingestion, acceptance runs): [docs/tracing.md](docs/tracing.md).
+- **Evaluation** (what measures what; the agent and RAG experiments in Phoenix): [docs/evaluation.md](docs/evaluation.md). To measure a change end to end (ingest the corpus with a new embedding model, rebuild the index, run baseline and candidate experiments, compare them in Phoenix), follow its [step by step section](docs/evaluation.md#step-by-step-measure-a-change). To see which Qdrant collections exist, what they hold and what must be re-ingested, see [the vector index](docs/evaluation.md#the-vector-index-what-is-there-and-what-to-rebuild).
 
 **Status (30 Nov 2026):** done:
 - the safety audit;

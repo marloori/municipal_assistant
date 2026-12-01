@@ -95,6 +95,8 @@ The web API (one request per turn) builds the same tree per chat, with the agent
 
 ## Evaluation (golden set)
 
+This section covers the terminal chat's golden set. The agent behind `POST /chat` and RAG through the agent have their own suites and Phoenix experiments (`municipal-assistant-agent-eval`); [docs/evaluation.md](../docs/evaluation.md) maps every evaluation in the repository.
+
 `src/municipal_assistant/evaluation/` adapts the course evaluation (`context/evaluation/`). The golden set `evaluation/dataset.json` (`workshop-2-golden-v1`) has 10 single-message cases:
 
 - **5 `extract-` cases**: the extracted `fields` must match the reference. Names and text are compared case- and whitespace-insensitively, amounts as decimals, and a `null` reference must stay `null`.

@@ -105,6 +105,7 @@ async def run_phoenix_evaluation(
     experiment_name: str | None,
     dry_run: bool | int,
     concurrency: int,
+    notes: str | None = None,
 ) -> EvaluationRunResult:
     client = AsyncClient(base_url=settings.phoenix_base_url)
     prompt = load_prompt("chat_system")
@@ -119,6 +120,7 @@ async def run_phoenix_evaluation(
     name = experiment_name or f"{provenance.prompt_label}-{model_slug}-{purpose}"
     metadata = provenance.as_metadata() | {
         "purpose": purpose,
+        "notes": notes,
         "dataset_name": dataset_name,
         "dataset_version_id": dataset.version_id,
         "phoenix_prompt": prompt_sync.identifier,
@@ -144,7 +146,8 @@ async def run_phoenix_evaluation(
     set_chain_kind(root)
     set_attributes(
         root,
-        _run_attributes(name, dataset_name, dataset, prompt_sync, provenance, purpose),
+        _run_attributes(name, dataset_name, dataset, prompt_sync, provenance, purpose)
+        | {"evaluation.notes": notes},
     )
     root.set_attribute(
         SpanAttributes.METADATA, json.dumps(metadata, ensure_ascii=False)
@@ -157,6 +160,7 @@ async def run_phoenix_evaluation(
                 "prompt": provenance.prompt_label,
                 "model": settings.model_name,
                 "purpose": purpose,
+                "notes": notes,
             }
         ),
     )
@@ -173,6 +177,7 @@ async def run_phoenix_evaluation(
                 f"dataset version {dataset.version_id}, "
                 f"commit {(provenance.git_commit or 'unknown')[:12]}"
                 f"{' (dirty)' if provenance.git_dirty else ''}."
+                f"{f' Notes: {notes}' if notes else ''}"
             ),
             experiment_metadata=metadata,
             dry_run=dry_run,
@@ -311,6 +316,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--purpose", default="baseline", help="e.g. baseline, candidate")
     run.add_argument("--experiment-name")
+    run.add_argument(
+        "--notes",
+        help="What changed since the baseline, e.g. 'k=8 instead of 5'. Stored in "
+        "the experiment's description and metadata",
+    )
     run.add_argument("--concurrency", type=int, default=3)
     run.add_argument(
         "--dry-run",
@@ -347,6 +357,7 @@ def main(argv: list[str] | None = None) -> int:
                 dataset_name=args.dataset_name,
                 dataset_version=args.dataset_version,
                 purpose=args.purpose,
+                notes=args.notes,
                 experiment_name=args.experiment_name,
                 dry_run=args.dry_run if args.dry_run is not None else False,
                 concurrency=args.concurrency,

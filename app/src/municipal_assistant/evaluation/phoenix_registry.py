@@ -51,15 +51,30 @@ async def upload_dataset(
     dataset_path: Path = DEFAULT_DATASET_PATH,
 ) -> DatasetSync:
     dataset = load_dataset(dataset_path)
-    examples = dataset_examples(dataset)
+    return await upload_examples(
+        client,
+        dataset_name,
+        dataset_examples(dataset),
+        description=(
+            f"Municipal assistant golden set {dataset['dataset_id']} "
+            f"(local version {dataset['version']}): {dataset.get('description', '')}"
+        ),
+    )
+
+
+async def upload_examples(
+    client: AsyncClient,
+    dataset_name: str,
+    examples: list[dict[str, Any]],
+    *,
+    description: str,
+) -> DatasetSync:
+    """Create or update a dataset from ready examples (stable ids: see above)."""
     before = await _latest_dataset_version(client, dataset_name)
     uploaded = await client.datasets.create_dataset(
         name=dataset_name,
         examples=examples,
-        dataset_description=(
-            f"Municipal assistant golden set {dataset['dataset_id']} "
-            f"(local version {dataset['version']}): {dataset.get('description', '')}"
-        ),
+        dataset_description=description,
     )
     return DatasetSync(
         name=dataset_name,
@@ -84,33 +99,42 @@ async def sync_prompt(
     settings: Settings,
     *,
     create: bool = True,
+    identifier: str = PROMPT_IDENTIFIER,
+    model_name: str | None = None,
+    prompt_description: str = "System prompt of the municipal assistant chatbot.",
+    source: str | None = None,
 ) -> PromptSync:
-    latest = await _latest_prompt_version(client)
+    """`identifier`, `model_name` and `source` default to the terminal chat's prompt;
+    the agent evaluation passes its own (evaluation/agent/experiments.py)."""
+    latest = await _latest_prompt_version(client, identifier)
     if latest is not None and latest.metadata.get("content_hash") == prompt.version:
-        return PromptSync(PROMPT_IDENTIFIER, latest.id, created_version=False)
+        return PromptSync(identifier, latest.id, created_version=False)
     if not create:
-        return PromptSync(PROMPT_IDENTIFIER, None, created_version=False)
+        return PromptSync(identifier, None, created_version=False)
+    source = source or f"prompts/{prompt.name}.txt"
     created = await client.prompts.create(
-        name=PROMPT_IDENTIFIER,
-        prompt_description="System prompt of the municipal assistant chatbot.",
+        name=identifier,
+        prompt_description=prompt_description,
         version=PromptVersion(
             [{"role": "system", "content": prompt.text}],
-            model_name=settings.model_name,
-            model_provider="OPENAI",  # OpenAI-compatible API, served via OpenRouter
+            model_name=model_name or settings.model_name,
+            model_provider="OPENAI",  # OpenAI-compatible API (OpenRouter, Ollama, vLLM)
             template_format="NONE",
-            description=f"{prompt.name}.txt, content hash {prompt.version}",
-            metadata=_prompt_metadata(prompt),
+            description=f"{source}, content hash {prompt.version}",
+            metadata=_prompt_metadata(prompt, source),
         ),
     )
-    return PromptSync(PROMPT_IDENTIFIER, created.id, created_version=True)
+    return PromptSync(identifier, created.id, created_version=True)
 
 
-def _prompt_metadata(prompt: PromptTemplate) -> dict[str, Any]:
-    return {"content_hash": prompt.version, "file": f"prompts/{prompt.name}.txt"}
+def _prompt_metadata(prompt: PromptTemplate, source: str) -> dict[str, Any]:
+    return {"content_hash": prompt.version, "file": source}
 
 
-async def _latest_prompt_version(client: AsyncClient) -> PromptVersion | None:
+async def _latest_prompt_version(
+    client: AsyncClient, identifier: str = PROMPT_IDENTIFIER
+) -> PromptVersion | None:
     try:
-        return await client.prompts.get(prompt_identifier=PROMPT_IDENTIFIER)
+        return await client.prompts.get(prompt_identifier=identifier)
     except Exception:  # no prompt with this identifier yet
         return None
