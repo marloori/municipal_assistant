@@ -20,11 +20,23 @@ function attribute(tag, name) {
   return match ? match[1] : undefined;
 }
 
-/** Width and height of a PNG, read from its IHDR chunk. */
-function pngSize(path) {
+/** Width and height of a PNG (its IHDR chunk) or a JPEG (its start-of-frame segment). */
+function imageSize(path) {
   const bytes = readFileSync(path);
-  assert.equal(bytes.toString("latin1", 1, 4), "PNG", `${path} is not a PNG`);
-  return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+  if (bytes.toString("latin1", 1, 4) === "PNG") {
+    return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+  }
+  assert.ok(bytes[0] === 0xff && bytes[1] === 0xd8, `${path} is neither a PNG nor a JPEG`);
+  let offset = 2;
+  while (offset + 9 < bytes.length) {
+    const marker = bytes[offset + 1];
+    // SOF0-SOF15 carry the size; C4 (Huffman tables), C8 and CC are not frames.
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return { width: bytes.readUInt16BE(offset + 7), height: bytes.readUInt16BE(offset + 5) };
+    }
+    offset += 2 + bytes.readUInt16BE(offset + 2);
+  }
+  assert.fail(`${path}: no JPEG frame header found`);
 }
 
 function tags(pattern) {
@@ -46,7 +58,7 @@ test("every image exists, has an alt attribute and its real 1x size", () => {
     assert.notEqual(attribute(tag, "alt"), undefined, `${name}: no alt in ${tag}`);
     const file = join(src, attribute(tag, "src"));
     assert.ok(existsSync(file), `${name}: missing ${file}`);
-    const { width, height } = pngSize(file);
+    const { width, height } = imageSize(file);
     assert.equal(Number(attribute(tag, "width")), width, `${name}: width of ${tag}`);
     assert.equal(Number(attribute(tag, "height")), height, `${name}: height of ${tag}`);
   }
@@ -58,8 +70,8 @@ test("every srcset entry exists, and the 2x file is twice the 1x file", () => {
     const byDensity = Object.fromEntries(entries.map(([path, density]) => [density, path]));
     assert.equal(byDensity["1x"], attribute(tag, "src"), `${name}: 1x must be the src`);
     for (const path of Object.values(byDensity)) assert.ok(existsSync(join(src, path)), path);
-    const one = pngSize(join(src, byDensity["1x"]));
-    const two = pngSize(join(src, byDensity["2x"]));
+    const one = imageSize(join(src, byDensity["1x"]));
+    const two = imageSize(join(src, byDensity["2x"]));
     assert.equal(two.height, 2 * one.height, `${name}: 2x height`);
     assert.ok(Math.abs(two.width - 2 * one.width) <= 1, `${name}: 2x width`);
   }
@@ -73,7 +85,7 @@ test("every page declares the PNG favicons, at their real sizes", () => {
       assert.equal(attribute(tag, "type"), "image/png", `${name}: ${tag}`);
       const file = join(src, attribute(tag, "href"));
       assert.ok(existsSync(file), `${name}: missing ${file}`);
-      const { width, height } = pngSize(file);
+      const { width, height } = imageSize(file);
       assert.equal(attribute(tag, "sizes"), `${width}x${height}`, `${name}: ${tag}`);
     }
   }
