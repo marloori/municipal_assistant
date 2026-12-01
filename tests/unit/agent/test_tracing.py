@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from municipal_assistant import tracing
+from municipal_assistant.agent.prompt import AgentPrompts
 from opentelemetry import trace
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
@@ -126,7 +127,9 @@ def test_the_turn_tree_holds_the_phases_the_tool_and_the_retrieval(tmp_path, spa
     assert attrs(run)["agent.outcome"] == "answered"
     assert attrs(run)["agent.model_calls"] == 3
     # The prompt files that answered, by label and content hash (D-038), never their text.
-    assert attrs(run)["agent.prompt.agent_system"] == "v3"
+    latest = AgentPrompts.load()  # an Agent without `prompts` uses the latest files
+    assert attrs(run)["agent.prompt.agent_system"] == latest.system.label
+    assert attrs(run)["agent.prompt.agent_system.hash"] == latest.system.version
     assert len(attrs(run)["agent.prompt.agent_final_no_passages.hash"]) == 12
     assert list(attrs(run)["agent.tools_called"]) == ["search_policies"]
     assert attrs(answer_phase)["answer.status"] == "answered"
