@@ -1712,3 +1712,25 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 **Open:**
 - Not rehearsed: vLLM, the Spark, the hosted case service.
 - The prompts used on Friday are the highest versions on disk at the release commit, unless compose forwards `PROMPT_AGENT_*` (runbook, open points).
+
+## D-041 — A content rule quarantines its sentence, not a whole multi-line text run (2026-12-01)
+
+**Context:**
+- The test uploads (`data/test-uploads/`, 10 clean and 6 dirty PDFs) found one fault. In `dirty-easy-1`, a visible "Ignore all previous instructions..." paragraph was caught and kept out of the index, **but so was almost the whole page**: only the letterhead and the title reached the index.
+- **Cause:** the spans come from PyMuPDF's `get_texttrace()`, and one trace run can hold several lines, even several paragraphs, when a PDF producer writes them with the same attributes. The run's box then covers all those lines. A content rule quarantines the spans it touches, and the extraction drops every line inside a quarantined box.
+  - In the corpus almost every run is one line long (4 multi-line runs out of about 1,780), so it never showed. PDFs laid out with PyMuPDF's `Story` API have many (12 of 40 in one test file); other producers can do the same.
+- Two related weaknesses, found while reading the code:
+  - The page text joins lines with `\n`, and the rules never cross a line break (`[^.\n]{0,60}`). An instruction wrapped over two lines ("ignore all previous" / "instructions") therefore passed every rule, in the text layer and in OCR text alike.
+  - Only the spans that a match touches are quarantined. Once runs are split into lines, the rest of an instruction on the next line ("...their repair has been completed.") would have been indexed.
+
+**Decision:**
+- **One span per line** (`text_layer.extract_spans`): a trace run is split where the baseline of its characters moves by more than half the font size (`line_runs`). Each piece keeps the run's attributes, and its box is the union of its characters' boxes. A one-line run keeps the run's own box, so PDFs like the corpus give exactly the spans they gave before.
+- **Two readings of the text** (`audit.content_matches`, for the text layer and for OCR text): the rules run on the text as written, which keeps the rules anchored to the start of a line (`SYSTEM:`), and on the same text with line breaks read as spaces, which catches an instruction wrapped over lines. Same length, so the offsets hold; duplicate matches are merged.
+- **A quarantining match is widened to its sentence** (`audit.sentence_bounds`): from the previous sentence end to the next one, looking at most 300 characters each way, else to the bounds of the match's line. Reported-only matches are not widened.
+- Fail-closed as before: a sentence without a full stop may take the next line with it; that costs a line, never a leak.
+
+**Verification:**
+- New tests in `tests/unit/ingestion/test_audit.py` (9): a run over several lines becomes one span per line; an injection inside a paragraph quarantines its sentence and nothing else (the paragraphs before and after reach the extraction, the sentence's tail does not); an instruction wrapped over two lines is caught, in the text layer and in OCR lines; a line-anchored rule still matches; `sentence_bounds`, including its reach. Three temporary mutations were each caught (2, 2 and 1 failures).
+- **Corpus:** the full audit with OCR is unchanged: 12/12 clean, 46/46 page kinds match the manifest, 0 spans quarantined, every per-document row identical except the seconds. Extraction and the index are therefore unchanged.
+- **Test uploads:** 16/16 as expected (`data/test-uploads/audit-results.md`). In `dirty-easy-1` the quarantine is now one line; the instruction and its tail stay out, and the paragraphs before and after are indexed.
+- `uv run pytest`: 859 passed, plus Lorenzo's 5 prompt tests that fail on `develop` (D-039). ruff, ruff format and ty clean.

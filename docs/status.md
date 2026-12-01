@@ -2,7 +2,7 @@
 
 **Updated: 2026-12-01 late evening (Tuesday). Release: Friday 4 December 2026.**
 
-This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-040; D-034 to D-038 are Lorenzo's).
+This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-041; D-034 to D-038 are Lorenzo's).
 
 ## Resume here (next session)
 
@@ -12,7 +12,9 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
   - 6: the Latentia crest; the 390 px browser check fixed, since it could never fail;
   - 4: `admin-flow.browser.mjs`, 23/23 twice on the real backend; no fault in the app;
   - 1: compose rehearsal with the chat, probe 7/7, SM-01 GO, acceptance GO 8/8; arm64 images build (D-040). **Step 9's "done when" is met**; the Spark run stays open.
-- **After the review:** one commit per point (the plan's "After the five points"), the push, the PR description in `output/pr/`, and the message for Lorenzo. Then point **2** (local vLLM test) on Wed 2 Dec.
+  - The seven commits are made (reviewed by the owner). **After them:** test uploads in `data/test-uploads/` (10 clean, 6 dirty PDFs on three levels, with a checker), which found a quarantine fault, fixed in D-041 (one span per line, rules read across line breaks, a match quarantines its sentence). 16/16 test files as expected; the corpus audit unchanged.
+- **Next:** commit the test uploads and D-041, then the push, the PR description in `output/pr/`, and the message for Lorenzo. Then point **2** (local vLLM test) on Wed 2 Dec.
+- **Test uploads in the index:** after manual tests, rebuild the development index from the corpus (`uv run python -m municipal_assistant.ingestion.index_corpus data/corpus --recreate`); there is no endpoint to delete a document.
 - **`develop` moved to `4d6c07a`:** Lorenzo's PR #12, the prompts as versioned files (D-038). With `PROMPT_AGENT_*` empty, the app uses the highest versions on disk: `agent_system` v5 and the final instructions v4. They passed the acceptance suite twice tonight (host and compose). Compose does not forward the variables, so Friday runs the highest versions at the release commit unless they are pinned (to agree with Lorenzo).
 - **5 tests fail on `develop`,** not because of us: Lorenzo's `test_prompts.py` (4) and `test_tracing.py` (1) expect v3 to be the latest prompt, and `1b64d99` added v4 and v5. To tell Lorenzo.
 - **Building images on this PC** needs the Avast workaround, or Avast's HTTPS scanning paused (D-040, runbook section 0).
@@ -37,7 +39,7 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
 | 9b Streamlit back-office | P1; deferred |
 | 10 Presentation and go/no-go | not started (Thu 3 Dec); `docs/rag-for-dummies.md` is the base |
 
-Tests (1 Dec, `feat/pre-release`): `uv run pytest` 855, of which 850 pass and 5 of Lorenzo's prompt tests fail (above); frontend 75/75 (`node --test frontend/tests/`); browser checks: notice 24/24 on the mock and 21/21 on the real backend, chat 17/17, admin 23/23 (real backend).
+Tests (1 Dec, `feat/pre-release`): `uv run pytest` 864, of which 859 pass and 5 of Lorenzo's prompt tests fail (above); frontend 75/75 (`node --test frontend/tests/`); browser checks: notice 24/24 on the mock and 21/21 on the real backend, chat 17/17, admin 23/23 (real backend).
 
 **Branches** (local, each built on the previous one, all pushed to Lorenzo's repository as `review/...`):
 

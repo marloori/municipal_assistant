@@ -12,10 +12,11 @@ import argparse
 import hashlib
 import json
 import logging
+import re
 import sys
 import time
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -30,7 +31,7 @@ from municipal_assistant.ingestion.hidden_text import (
     check_contrast,
     check_visibility,
 )
-from municipal_assistant.ingestion.injection import find_urls, scan_text, url_domain
+from municipal_assistant.ingestion.injection import TextMatch, find_urls, scan_text, url_domain
 from municipal_assistant.ingestion.inventory import (
     PageInventory,
     build_inventory,
@@ -154,12 +155,57 @@ def page_text_with_offsets(spans: list[TextSpan]) -> tuple[str, list[tuple[int, 
     return "".join(parts), offsets
 
 
+_SENTENCE_END = re.compile(r"[.!?](?=\s|$)")
+SENTENCE_REACH = 300  # characters searched on each side of a match for its sentence's ends
+
+
+def sentence_bounds(
+    text: str, start: int, end: int, reach: int = SENTENCE_REACH
+) -> tuple[int, int]:
+    """Widen [start, end) to the sentence around it, looking at most `reach` characters away.
+
+    The sentence starts after the previous sentence end, or at the start of the match's line
+    when there is none within reach; it finishes at the next sentence end, or at the end of
+    the line. The result never shrinks the match.
+    """
+    lower = max(0, start - reach)
+    ends = [found.end() for found in _SENTENCE_END.finditer(text, lower, start)]
+    new_start = ends[-1] if ends else max(text.rfind("\n", lower, start) + 1, lower)
+    upper = min(len(text), end + reach)
+    found = _SENTENCE_END.search(text, max(end - 1, start), upper)
+    if found:
+        new_end = found.end()
+    else:
+        newline = text.find("\n", end, upper)
+        new_end = newline if newline != -1 else upper
+    return min(new_start, start), max(new_end, end)
+
+
+def content_matches(text: str) -> list[TextMatch]:
+    """The content rules on page text, read as written and with its line breaks as spaces.
+
+    The rules never cross a line break, so an instruction wrapped over two lines ("ignore
+    all previous" / "instructions") would pass the first reading; the second reads the same
+    text with spaces, which keeps every offset. Rules anchored to the start of a line
+    ("SYSTEM:") need the first reading. A match that quarantines is widened to its sentence,
+    so the rest of an instruction written on the next line is not indexed either (D-041).
+    """
+    found: dict[tuple[str, int, int], TextMatch] = {}
+    for reading in (text, text.replace("\n", " ")):
+        for match in scan_text(reading):
+            if match.action == Action.QUARANTINE:
+                start, end = sentence_bounds(text, match.start, match.end)
+                match = replace(match, start=start, end=end)
+            found.setdefault((match.check, match.start, match.end), match)
+    return sorted(found.values(), key=lambda match: (match.start, match.check))
+
+
 def scan_spans(spans: list[TextSpan], page_number: int) -> list[Finding]:
     """Content rules on the text layer; each match is mapped back to the spans it touches."""
     text, offsets = page_text_with_offsets(spans)
     by_index = {span.index: span for span in spans}
     findings = []
-    for match in scan_text(text):
+    for match in content_matches(text):
         affected = [
             index for start, end, index in offsets if start < match.end and match.start < end
         ]
@@ -190,7 +236,7 @@ def scan_ocr_lines(lines: list[OcrLine], page_number: int) -> list[Finding]:
         starts.append((position, position + len(line.text), line))
         position += len(line.text) + 1
     findings = []
-    for match in scan_text(text):
+    for match in content_matches(text):
         touched = [line for start, end, line in starts if start < match.end and match.start < end]
         if not touched:
             continue

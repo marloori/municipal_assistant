@@ -181,7 +181,7 @@ The references are the OWASP Top 10 for LLM and web applications, and MITRE ATLA
 
 | Concern | Measure | Status |
 | --- | --- | --- |
-| Hidden or injected document text | Documents are data. At ingestion the audit detects white-on-white text, tiny fonts, invisible render mode, text outside the page, and text-layer words missing from an OCR of the rendered page; it also scans for prompt-injection patterns. Flagged spans are quarantined, logged and never indexed (D-007) | built |
+| Hidden or injected document text | Documents are data. At ingestion the audit detects white-on-white text, tiny fonts, invisible render mode, text outside the page, and text-layer words missing from an OCR of the rendered page; it also scans for prompt-injection patterns. Flagged spans are quarantined, logged and never indexed (D-007) Content rules read the page text twice, as written and with line breaks as spaces, so an instruction wrapped over lines is caught; a match quarantines its whole sentence, and multi-line text runs are split per line so that nothing else is lost (D-041). Proven on the test uploads in `data/test-uploads/` (6 planted attacks on three levels, 10 clean files) | built |
 | Prompt injection | Prompts mark retrieved text as untrusted data; each role gets the least-privileged tool set | Step 6 |
 | Excessive agency | Writes only through the confirm flow (§2.3) | Step 6 |
 | Uploads | `%PDF-` signature, at most 25 MB and 300 pages; the client file name is never used as a path; uploads are processed one at a time; processing one upload is limited to `INGEST_MAX_S` (180 s by default), checked before each page, before embedding and before indexing, so a document over the limit is refused with 422 and nothing indexed | built (D-024) |
@@ -511,5 +511,6 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 | D-038 | The agent's prompts as versioned files, selected in `.env`, stored in Phoenix's Prompts |
 | D-039 | Log lines carry a UTC timestamp and the request id |
 | D-040 | Compose rehearsal with the chat; building on the development PC behind Avast |
+| D-041 | A content rule quarantines its sentence, not a whole multi-line text run |
 
 *Sections to complete as the work progresses: 3.3 and 8 (after Step 6), 12 (acceptance results), 13 (run on the Spark), plus a final section with the go/no-go record of 4 December.*

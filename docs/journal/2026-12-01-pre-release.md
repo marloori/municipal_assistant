@@ -52,9 +52,16 @@ Points 3, 7, 6, 4 and 1 of `docs/plan-pre-release.md`, in that order, on branch 
 - **arm64** (same local Dockerfile copies, under emulation): both images built (app 44 s, dummy 11 s, with the cache), report `aarch64`, run as non-root users, and the app's main libraries import. App 1.25 GB on disk (28 Nov: 1.23 GB), dummy 236 MB.
 - Teardown of the rehearsal project only; the development stack is back with its 134 points and its users. **Step 9's "done when" is met**; the Spark run stays open.
 
+### After the review: test uploads, and a quarantine fault fixed (D-041)
+
+- The owner ran the host checks and a few prompt-injection attempts of their own, then asked for test documents.
+- **`data/test-uploads/`:** 10 clean PDFs (letters, an invoice with a deliberate billing error, a circular, new procedures, a scanned notice, a mixed form) and 6 dirty ones on three levels: visible instruction and white on white (easy); 1-point text and invisible rendering mode with no trigger words (medium); text covered by a white box with no trigger words, and an instruction printed inside an image (hard). `README.md` describes each file and the questions to try; `make_documents.py` regenerates them and `--check` audits them with the real OCR.
+- **First check: 15/16.** No false alarm, every attack caught, but `dirty-easy-1` lost almost its whole page: the quarantine took a whole multi-line text run. Two related weaknesses came out of the code: an instruction wrapped over two lines passed every rule, and splitting the runs alone would have let the tail of an instruction through.
+- **Fix (D-041, the owner agreed to do it before the push):** one span per line; the rules read the text as written and with line breaks as spaces; a quarantining match is widened to its sentence. 9 new tests, three mutations caught; the corpus audit is unchanged (12/12 clean, 0 quarantined, identical rows); **16/16**.
+
 ## Checks
 
-- `uv run pytest`: 855 tests, 850 pass, 5 fail. The 5 are Lorenzo's prompt tests (`test_prompts.py`, 4; `test_tracing.py`, 1): they expect v3 to be the latest prompt, and `1b64d99` added v4 and v5. They fail without tonight's changes too (checked with a stash).
+- `uv run pytest`: 855 tests, 850 pass, 5 fail (after D-041: 864 tests, 859 pass, the same 5 fail). The 5 are Lorenzo's prompt tests (`test_prompts.py`, 4; `test_tracing.py`, 1): they expect v3 to be the latest prompt, and `1b64d99` added v4 and v5. They fail without tonight's changes too (checked with a stash).
 - `ruff check`, `ruff format --check`, `ty check`: clean.
 - `node --test frontend/tests/`: 75/75.
 - Browser checks: notice 24/24 (mock) and 21/21 (real, admin); chat 17/17 (real); admin 23/23 twice (real).
