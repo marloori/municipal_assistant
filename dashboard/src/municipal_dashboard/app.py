@@ -1,7 +1,13 @@
 """The monitoring dashboard (D-039). Start it with `uv run municipal-assistant-dashboard`.
 
-Live: the traffic of the window, refreshed every DASHBOARD_REFRESH_S seconds without
-reloading the page. Read-only: it never writes to Phoenix, the app or the database.
+- Header: the prompt in production and how it scored, at a glance.
+- Live: the traffic of the window, refreshed every DASHBOARD_REFRESH_S seconds without
+  reloading the page.
+- Offline: the evaluation runs (agent and RAG suites), their trend and a run-to-run
+  comparison on the same dataset version.
+- Prompts: the prompt files, their versions and changelog entries.
+
+Read-only: it never writes to Phoenix, the app or the database.
 """
 
 import html
@@ -14,7 +20,7 @@ import pandas as pd
 import streamlit as st
 from municipal_assistant.config import Settings, get_settings
 
-from municipal_dashboard import charts, metrics, theme
+from municipal_dashboard import charts, metrics, prompts, theme
 from municipal_dashboard.metrics import Prices, Rate
 from municipal_dashboard.source import (
     FixtureReader,
@@ -44,8 +50,13 @@ def fixture_key() -> str:
 # ---------------------------------------------------------------- formatting
 
 
+def missing(value: object) -> bool:
+    """None, NaN or NaT: a value Phoenix did not record."""
+    return value is None or bool(pd.isna(value))  # type: ignore[arg-type]
+
+
 def number(value: float | int | None, digits: int = 0) -> str:
-    if value is None:
+    if missing(value):
         return "—"
     return f"{value:,.{digits}f}".replace(",", " ")  # thin space: 12 345
 
@@ -58,7 +69,7 @@ def percent(rate: Rate) -> tuple[str, str]:
 
 
 def money(value: float | None, currency: str) -> str:
-    if value is None:
+    if value is None or missing(value):
         return "—"
     symbol = {"USD": "$", "EUR": "€", "GBP": "£"}.get(currency.upper())
     amount = f"{value:,.4f}" if value >= 0.01 else f"{value:.6f}"
@@ -72,7 +83,7 @@ def local_time(times: pd.Series) -> pd.Series:
 
 
 def seconds(value: float | None) -> str:
-    return "—" if value is None else f"{value:.1f}s"
+    return "—" if value is None or missing(value) else f"{value:.1f}s"
 
 
 def ago(moment: datetime | None) -> str:
@@ -147,6 +158,19 @@ def source(fixture: str = "") -> PhoenixSource:
 @st.cache_data(ttl=SETTINGS.dashboard_refresh_s, show_spinner=False)
 def live_data(window: str, fixture: str = "") -> LiveData:
     return source(fixture).live(datetime.now(UTC) - WINDOWS[window])
+
+
+EVALUATIONS_TTL_S = 60  # evaluation runs change only when someone runs one
+
+
+@st.cache_data(ttl=EVALUATIONS_TTL_S, show_spinner=False)
+def evaluation_runs(fixture: str = "") -> pd.DataFrame:
+    return source(fixture).evaluation_runs()
+
+
+@st.cache_data(ttl=SETTINGS.dashboard_refresh_s, show_spinner=False)
+def latest_run(fixture: str = "") -> pd.DataFrame:
+    return source(fixture).latest_run()
 
 
 def prices() -> Prices:
@@ -307,6 +331,302 @@ def live(window: str) -> None:
         )
 
 
+# ---------------------------------------------------------------- header: the deployed prompt
+
+SUITES = {"agent": "Agent suite", "rag": "RAG suite"}
+
+
+def score_card(score: metrics.SuiteScore) -> Card:
+    title = f"{SUITES.get(score.suite, score.suite)} · pass rate"
+    if score.run is None:
+        return Card(
+            title,
+            "not evaluated",
+            f"municipal-assistant-agent-eval run --suite {score.suite}",
+            "warn",
+        )
+    rate = score.run.get("pass_rate")
+    value = "—" if rate is None or pd.isna(rate) else f"{rate:.0%}"
+    delta = score.delta("pass_rate")
+    when = ago(score.run["start"].to_pydatetime()) if pd.notna(score.run.get("start")) else ""
+    if delta is None:
+        detail = f"no other prompt on this dataset version · {when}"
+    else:
+        detail = f"{delta * 100:+.1f} pts vs {score.reference.get('prompt_label') if score.reference is not None else '?'} · {when}"
+    tone = "bad" if delta is not None and delta < 0 else "accent"
+    return Card(title, value, detail, tone)
+
+
+def deployed_header() -> None:
+    """The prompt in production, and the scores of its latest evaluation, per suite."""
+    local = prompts.local_selection(SETTINGS)
+    try:
+        newest = latest_run(fixture_key())
+        evaluations = evaluation_runs(fixture_key())
+    except SourceUnavailable as error:
+        st.error(str(error))
+        return
+    deployed = metrics.deployed_prompt(newest, local.versions)
+    versions = deployed["versions"]
+    if deployed["source"] == "live":
+        seen = deployed["seen"].to_pydatetime() if deployed["seen"] is not None else None
+        origin = f"served live · last turn {ago(seen)}"
+    else:
+        origin = "selected in .env · no live turn yet"
+    items = [
+        Card(
+            "Prompt in production",
+            prompts.short_versions(versions) or "unknown",
+            origin,
+            "accent",
+        )
+    ]
+    if local.error:
+        items.append(Card(".env selection", "invalid", local.error, "bad"))
+    elif deployed["source"] == "live" and local.versions and local.versions != versions:
+        items.append(
+            Card(
+                "Not deployed yet",
+                prompts.short_versions(local.versions),
+                "selected in .env here; restart the API to serve it",
+                "warn",
+            )
+        )
+    scores = metrics.prompt_scorecard(evaluations, versions, tuple(SUITES))
+    items.extend(score_card(score) for score in scores)
+    evaluated = [s.run for s in scores if s.run is not None]
+    if evaluated:
+        latest = max(evaluated, key=lambda run: run["start"])
+        items.append(
+            Card(
+                "Evaluated with",
+                str(latest.get("model") or "unknown model"),
+                f"dataset {str(latest.get('dataset_version') or '?')[:18]}",
+            )
+        )
+    cards(items)
+    if any(s.run is not None for s in scores):
+        with st.expander("Scorecard of the prompt in production · every metric and category"):
+            for score in scores:
+                if score.run is None:
+                    continue
+                left, right = st.columns(2)
+                name = SUITES.get(score.suite, score.suite)
+                with left:
+                    plot(
+                        charts.metric_comparison(
+                            score.run,
+                            score.reference,
+                            metrics.metric_columns(evaluations, "metric."),
+                            f"{name} · metrics",
+                        )
+                    )
+                with right:
+                    plot(
+                        charts.metric_comparison(
+                            score.run,
+                            score.reference,
+                            metrics.metric_columns(evaluations, "category."),
+                            f"{name} · by category",
+                        )
+                    )
+            st.caption(
+                "Grey: the latest run of another prompt on the same dataset version (L5 ch5: "
+                "same frozen dataset, one change). Informational metrics never fail a case."
+            )
+
+
+# ---------------------------------------------------------------- offline
+
+
+def run_title(run: pd.Series) -> str:
+    start = (
+        run["start"].tz_convert(datetime.now().astimezone().tzinfo)
+        if pd.notna(run.get("start"))
+        else None
+    )
+    when = f"{start:%d %b %H:%M}" if start is not None else "?"
+    return (
+        f"{when} · {run.get('experiment') or run.get('suite')} · prompt {run.get('prompt_label')}"
+    )
+
+
+def offline() -> None:
+    try:
+        evaluations = evaluation_runs(fixture_key())
+    except SourceUnavailable as error:
+        st.error(str(error))
+        return
+    if evaluations.empty or "suite" not in evaluations:
+        st.info(
+            "No evaluation run in Phoenix yet. Run `uv run municipal-assistant-agent-eval run "
+            "--suite agent` (docs/evaluation.md)."
+        )
+        return
+    suite = st.radio(
+        "Suite",
+        [s for s in SUITES if s in set(evaluations["suite"])]
+        or list(evaluations["suite"].unique()),
+        format_func=lambda key: SUITES.get(key, key),
+        horizontal=True,
+    )
+    runs = evaluations[evaluations["suite"] == suite].reset_index(drop=True)
+    trend = runs.assign(start=local_time(runs["start"]))
+    plot(charts.pass_rate_trend(trend, f"{SUITES.get(suite, suite)} · pass rate per run"))
+
+    titles = [run_title(row) for _, row in runs.iterrows()]
+    left, right = st.columns(2)
+    with left:
+        chosen = st.selectbox("Run", range(len(runs)), format_func=lambda i: titles[i])
+    run = runs.iloc[chosen]
+    same_dataset = [
+        i
+        for i in range(len(runs))
+        if i != chosen and runs.iloc[i]["dataset_version"] == run["dataset_version"]
+    ]
+    with right:
+        options = [None, *same_dataset]
+        default = next(
+            (i for i in same_dataset if runs.iloc[i]["prompt_label"] != run["prompt_label"]), None
+        )
+        compared = st.selectbox(
+            "Compare with (same dataset version)",
+            options,
+            index=options.index(default),
+            format_func=lambda i: "nothing" if i is None else titles[i],
+        )
+    reference = runs.iloc[compared] if compared is not None else None
+
+    def delta(column: str) -> str:
+        if reference is None or pd.isna(run.get(column)) or pd.isna(reference.get(column)):
+            return ""
+        return f"{(run[column] - reference[column]) * 100:+.1f} pts vs compared run"
+
+    cases, passed = run.get("cases"), run.get("cases_passed")
+    cards(
+        [
+            Card(
+                "Pass rate",
+                "—" if pd.isna(run.get("pass_rate")) else f"{run['pass_rate']:.0%}",
+                delta("pass_rate")
+                or (f"{number(passed)} of {number(cases)} runs" if pd.notna(cases) else ""),
+                "accent",
+            ),
+            Card("Prompt", str(run.get("prompt_label")), str(run.get("purpose") or "")),
+            Card(
+                "Model",
+                str(run.get("model") or "—"),
+                f"dataset {str(run.get('dataset_version') or '?')[:18]}",
+            ),
+            Card("Model calls", number(run.get("model_calls_mean"), 1), "per chat"),
+            Card("Tokens", number(run.get("total_tokens")), "whole run"),
+            Card("Latency p50", seconds(run.get("latency_p50_s")), "per chat"),
+        ]
+    )
+    if run.get("notes"):
+        st.markdown(f"**Notes** · {html.escape(str(run['notes']))}")
+    if run.get("experiment_url"):
+        st.markdown(f"[Open the experiment in Phoenix]({run['experiment_url']})")
+    left, right = st.columns(2)
+    with left:
+        plot(
+            charts.metric_comparison(
+                run, reference, metrics.metric_columns(runs, "metric."), "Metrics"
+            )
+        )
+    with right:
+        plot(
+            charts.metric_comparison(
+                run, reference, metrics.metric_columns(runs, "category."), "By category"
+            )
+        )
+    st.caption(
+        "A metric that does not apply to a case is not scored, never 0 (L16 ch2). Read RAG "
+        "metrics in pipeline order: evidence recall first, then the citations (docs/evaluation.md)."
+    )
+
+    eyebrow("All runs of this suite")
+    table = runs[
+        [
+            "start",
+            "experiment",
+            "purpose",
+            "prompt_label",
+            "model",
+            "dataset_version",
+            "pass_rate",
+            "cases",
+            "notes",
+            "experiment_url",
+        ]
+    ].assign(start=local_time(runs["start"]), pass_rate=runs["pass_rate"] * 100)
+    st.dataframe(
+        table,
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "start": st.column_config.DatetimeColumn("when", format="D MMM HH:mm"),
+            "prompt_label": "prompt",
+            "dataset_version": "dataset version",
+            "pass_rate": st.column_config.ProgressColumn(
+                "pass rate", min_value=0, max_value=100, format="%.0f%%"
+            ),
+            "experiment_url": st.column_config.LinkColumn("Phoenix", display_text="open"),
+        },
+    )
+
+
+# ---------------------------------------------------------------- prompts
+
+
+def prompt_files() -> None:
+    local = prompts.local_selection(SETTINGS)
+    try:
+        newest = latest_run(fixture_key())
+    except SourceUnavailable:
+        newest = pd.DataFrame()
+    live = metrics.deployed_prompt(newest, {})["versions"] if not newest.empty else {}
+    changelog = prompts.read_changelog()
+    if local.error:
+        st.error(f".env selects a prompt that does not exist: {local.error}")
+    st.caption(
+        "Files in app/src/municipal_assistant/prompts/, selected by PROMPT_AGENT_* in .env "
+        "(empty: the latest). A used file never changes; a new text is a new version (D-038)."
+    )
+    for name, title in (
+        ("agent_system", "System prompt"),
+        ("agent_final_passages", "Final instruction · with passages"),
+        ("agent_final_no_passages", "Final instruction · without passages"),
+    ):
+        eyebrow(title)
+        selected = local.versions.get(name)
+        served = live.get(name)
+        on_disk = prompts.versions_on_disk(name)
+        cards(
+            [
+                Card(
+                    "Served live",
+                    served[0] if served else "—",
+                    f"hash {served[1]}" if served else "no live turn yet",
+                ),
+                Card(
+                    "Selected in .env",
+                    selected[0] if selected else "—",
+                    f"hash {selected[1]}" if selected else "",
+                    "warn" if served and selected and served != selected else "",
+                ),
+                Card("On disk", ", ".join(on_disk) or "none", f"{len(on_disk)} versions"),
+            ]
+        )
+        label = (served or selected or ("", ""))[0]
+        entry = prompts.changelog_entry(changelog, name, label) if label else None
+        with st.expander(f"{name} {label} · changelog and text"):
+            st.markdown(entry or "_No changelog entry for this version._")
+            text = prompts.prompt_text(name, label) if label else None
+            if text:
+                st.code(text, language=None, wrap_lines=True)
+
+
 # ---------------------------------------------------------------- page
 
 
@@ -345,9 +665,15 @@ def main() -> None:
             "not from Phoenix. They are not a measurement.</div>",
             unsafe_allow_html=True,
         )
-    (live_tab,) = st.tabs(["Live"])
+    every = SETTINGS.dashboard_refresh_s if auto else None
+    st.fragment(run_every=every)(deployed_header)()
+    live_tab, offline_tab, prompts_tab = st.tabs(["Live", "Offline evaluation", "Prompts"])
     with live_tab:
-        st.fragment(run_every=SETTINGS.dashboard_refresh_s if auto else None)(live)(window)
+        st.fragment(run_every=every)(live)(window)
+    with offline_tab:
+        offline()
+    with prompts_tab:
+        prompt_files()
 
 
 main()

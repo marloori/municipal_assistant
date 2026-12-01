@@ -240,14 +240,14 @@ class PhoenixSource:
         self._reader: SpanReader = reader or _PhoenixReader(self.base_url)
 
     def _spans(
-        self, project: str, since: datetime | None, **filters: str
+        self, project: str, since: datetime | None, limit: int | None = None, **filters: str
     ) -> list[Mapping[str, Any]]:
         try:
             return list(
                 self._reader.get_spans(
                     project_identifier=project,
                     start_time=since,
-                    limit=self.max_spans,
+                    limit=limit or self.max_spans,
                     **filters,  # type: ignore[arg-type]
                 )
             )
@@ -272,6 +272,12 @@ class PhoenixSource:
             confirms=spans_to_frame(self._spans(p, since, name="chat.confirm"), CONFIRM_ATTRIBUTES),
             since=utc_timestamp(since),
         )
+
+    def latest_run(self) -> pd.DataFrame:
+        """The newest `agent.run`, whatever its age: the prompt the server last answered with.
+        Phoenix returns the newest spans first; a fixture is in time order."""
+        spans = self._spans(self.project, None, limit=1, name="agent.run")
+        return spans_to_frame(spans, RUN_ATTRIBUTES).tail(1)
 
     def evaluation_runs(self) -> pd.DataFrame:
         return evaluation_runs_frame(self._spans(EVALUATORS_PROJECT, None, name="evaluation.run"))

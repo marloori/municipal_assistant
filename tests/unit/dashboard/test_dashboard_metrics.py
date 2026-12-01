@@ -317,3 +317,35 @@ def test_the_demo_fixture_feeds_every_live_panel() -> None:
     assert summary.turns == 60 and summary.cost and not math.isnan(summary.cost)
     traffic = metrics.prompts_in_traffic(live.runs)
     assert set(traffic["prompt_agent_system"]) == {"v3", "v4"}
+
+
+def test_no_known_prompt_matches_no_run() -> None:
+    evaluations = evaluation_runs_frame(demo_fixture(NOW)["evaluators"])
+    assert metrics.runs_for_prompt(evaluations, {}).empty
+    assert all(score.run is None for score in metrics.prompt_scorecard(evaluations, {}))
+
+
+def test_the_changelog_entry_of_a_version_is_found() -> None:
+    from municipal_dashboard.prompts import changelog_entry, short_versions
+
+    changelog = "# Log\n\n### agent_system v4\n\n- Language rule.\n\n### agent_system v3\n\n- Old.\n\n## chat_system\n"
+    assert changelog_entry(changelog, "agent_system", "v4") == "- Language rule."
+    assert changelog_entry(changelog, "agent_system", "v3") == "- Old."
+    assert changelog_entry(changelog, "agent_system", "v9") is None
+    assert short_versions({"agent_system": ("v5", "h"), "agent_final_passages": ("v4", "f")}) == (
+        "system v5 · final v4"
+    )
+
+
+def test_the_local_selection_reports_a_missing_version_instead_of_raising() -> None:
+    from municipal_assistant.config import Settings
+    from municipal_dashboard.prompts import local_selection
+
+    good = local_selection(Settings(_env_file=None))
+    assert good.error is None and set(good.versions) == {
+        "agent_system",
+        "agent_final_passages",
+        "agent_final_no_passages",
+    }
+    bad = local_selection(Settings(_env_file=None, PROMPT_AGENT_SYSTEM="v999"))
+    assert bad.versions == {} and "v999" in (bad.error or "")

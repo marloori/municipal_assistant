@@ -84,3 +84,24 @@ def test_the_launcher_binds_to_localhost_with_the_theme() -> None:
     assert "--server.address=127.0.0.1" in args
     assert "--browser.gatherUsageStats=false" in args
     assert any(a.startswith("--theme.backgroundColor=") for a in args)
+
+
+def test_the_header_shows_the_prompt_in_production_and_its_scores(fixture_file: Path) -> None:
+    app = run_app()
+    assert not app.exception, app.exception
+    text = page_text(app)
+    assert "Prompt in production" in text
+    assert "system v4" in text  # the newest live agent.run of the demo spans
+    assert "Agent suite · pass rate" in text and "RAG suite · pass rate" in text
+    assert "pts vs v3" in text  # compared with the other prompt on the same dataset version
+
+
+def test_the_offline_and_prompts_tabs_render(fixture_file: Path) -> None:
+    app = run_app()
+    assert not app.exception, app.exception
+    assert [tab.label for tab in app.tabs] == ["Live", "Offline evaluation", "Prompts"]
+    assert app.radio[0].options == ["Agent suite", "RAG suite"]
+    app.radio[0].set_value("rag").run()
+    assert not app.exception, app.exception
+    text = page_text(app)
+    assert "Selected in .env" in text and "On disk" in text

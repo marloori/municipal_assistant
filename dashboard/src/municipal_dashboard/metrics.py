@@ -409,9 +409,10 @@ def deployed_prompt(runs: pd.DataFrame, local: Mapping[str, tuple[str, str]]) ->
 def runs_for_prompt(
     evaluations: pd.DataFrame, versions: Mapping[str, tuple[str, str]]
 ) -> pd.DataFrame:
-    """Evaluation runs made with exactly these prompt files (every label and hash equal)."""
-    if evaluations.empty:
-        return evaluations
+    """Evaluation runs made with exactly these prompt files (every label and hash equal).
+    No versions known: no run matches (never "every run")."""
+    if evaluations.empty or not versions:
+        return evaluations.iloc[0:0]
     mask = pd.Series(True, index=evaluations.index)
     for name, (label, content_hash) in versions.items():
         mask &= (
