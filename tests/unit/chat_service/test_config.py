@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from tests.unit.fakes import make_settings
+from .fakes import make_settings
 
 
 def test_defaults_follow_the_course_setup() -> None:
@@ -64,9 +64,7 @@ def test_environment_overrides_and_empty_values(
 def test_api_tracing_is_off_unless_asked(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("TRACE_ENABLED", raising=False)
     assert make_settings().trace_enabled is False
-    monkeypatch.setenv(
-        "TRACE_ENABLED", "true"
-    )  # what `municipal-assistant-serve --trace` sets
+    monkeypatch.setenv("TRACE_ENABLED", "true")  # what `municipal-assistant-serve --trace` sets
     assert make_settings().trace_enabled is True
 
 
@@ -86,7 +84,7 @@ def test_dotenv_is_found_at_repo_root_from_any_directory(
 ) -> None:
     from municipal_assistant.config import ENV_FILES, REPO_ROOT, Settings
 
-    assert (REPO_ROOT / "CLAUDE.md").exists()  # REPO_ROOT really is the root
+    assert (REPO_ROOT / "uv.lock").exists()  # REPO_ROOT really is the root (the workspace lock)
     assert ENV_FILES[0] == REPO_ROOT / ".env"
 
     env = tmp_path / ".env"

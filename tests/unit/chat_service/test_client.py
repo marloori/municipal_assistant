@@ -1,6 +1,5 @@
 import httpx2 as httpx  # the transport openai>=3 is built on (as in L19)
 import pytest
-
 from municipal_assistant.llm.client import (
     LLMAuthenticationError,
     LLMBadRequestError,
@@ -11,15 +10,14 @@ from municipal_assistant.llm.client import (
     LLMServerError,
 )
 from municipal_assistant.llm.tokens import InputMessage
-from tests.unit.fakes import FakeOpenRouter, make_settings, response_json
+
+from .fakes import FakeOpenRouter, make_settings, response_json
 
 USER: list[InputMessage] = [{"role": "user", "content": "Ciao"}]
 
 
 async def generate(client: LLMClient):
-    return await client.generate(
-        instructions="Be brief.", input=USER, max_output_tokens=50
-    )
+    return await client.generate(instructions="Be brief.", input=USER, max_output_tokens=50)
 
 
 async def test_request_body_matches_course_conventions(
@@ -77,9 +75,7 @@ async def test_truncated_answer_is_flagged(fake_api: FakeOpenRouter) -> None:
 
 
 async def test_empty_answer_raises(fake_api: FakeOpenRouter) -> None:
-    fake_api.responder = lambda body: httpx.Response(
-        200, json=response_json("  ", body["model"])
-    )
+    fake_api.responder = lambda body: httpx.Response(200, json=response_json("  ", body["model"]))
     with pytest.raises(LLMEmptyResponseError):
         await generate(LLMClient(make_settings(), client=fake_api.client()))
 

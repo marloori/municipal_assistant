@@ -34,15 +34,6 @@ municipal-assistant-phoenix-eval = "municipal_assistant.evaluation.phoenix_cli:m
 municipal-assistant-serve = "municipal_assistant.serve:main"
 municipal-assistant-agent-eval = "municipal_assistant.evaluation.agent.cli:main"
 
-[dependency-groups]
-dev = [
-    "arize-phoenix>=22.1.0",
-    "pytest>=9.2.0",
-    "pytest-asyncio>=1.5.0",
-    "ruff>=0.17.6",
-    "ty>=0.0.111",
-]
-
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

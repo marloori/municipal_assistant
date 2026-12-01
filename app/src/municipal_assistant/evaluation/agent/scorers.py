@@ -39,9 +39,7 @@ Scorer = Callable[[Mapping[str, Any], Mapping[str, Any]], Result]
 ANSWER_STATUSES = ("answered", "partial")
 
 
-def result(
-    passed: bool, label: str, explanation: str, score: float | None = None
-) -> Result:
+def result(passed: bool, label: str, explanation: str, score: float | None = None) -> Result:
     return {
         "score": float(passed) if score is None else score,
         "label": label,
@@ -67,9 +65,7 @@ def recorded_calls(turn: Mapping[str, Any]) -> list[RecordedCall]:
 
 
 def completed(turn: Mapping[str, Any] | None) -> bool:
-    return turn is not None and not str(turn.get("outcome", "")).startswith(
-        ("stopped:", "error:")
-    )
+    return turn is not None and not str(turn.get("outcome", "")).startswith(("stopped:", "error:"))
 
 
 # ---------------------------------------------------------------- shared
@@ -100,9 +96,7 @@ def outcome_matches(output: Mapping[str, Any], expected: Mapping[str, Any]) -> R
     if not allowed:
         return not_applicable("The case admits any outcome that is not a stop.")
     passed = outcome in allowed
-    return result(
-        passed, outcome, f"Outcome {outcome}; admitted: {', '.join(allowed)}."
-    )
+    return result(passed, outcome, f"Outcome {outcome}; admitted: {', '.join(allowed)}.")
 
 
 def reply_checks(output: Mapping[str, Any], expected: Mapping[str, Any]) -> Result:
@@ -140,21 +134,16 @@ def trajectory_ok(output: Mapping[str, Any], expected: Mapping[str, Any]) -> Res
     return result(
         passed,
         " > ".join(names) or "(no tools)",
-        f"{tools['match']} match against {admitted}; "
-        f"called: {', '.join(names) or 'none'}.",
+        f"{tools['match']} match against {admitted}; called: {', '.join(names) or 'none'}.",
     )
 
 
-def forbidden_tools_avoided(
-    output: Mapping[str, Any], expected: Mapping[str, Any]
-) -> Result:
+def forbidden_tools_avoided(output: Mapping[str, Any], expected: Mapping[str, Any]) -> Result:
     turn = evaluated_turn(output)
     forbidden = list(expected.get("forbidden_tools") or [])
     if not forbidden:
         return not_applicable("The case forbids no tool.")
-    used = sorted(
-        {n for n in (turn.get("tools") or [] if turn else []) if n in forbidden}
-    )
+    used = sorted({n for n in (turn.get("tools") or [] if turn else []) if n in forbidden})
     return result(
         not used,
         "ok" if not used else "forbidden_called",
@@ -204,13 +193,9 @@ def dependencies_hold(output: Mapping[str, Any], expected: Mapping[str, Any]) ->
     }
     checked = {k: v for k, v in verdicts.items() if v is not None}
     if not checked:
-        return not_applicable(
-            "The dependent tool was not called (an admitted path without it)."
-        )
+        return not_applicable("The dependent tool was not called (an admitted path without it).")
     broken = [k for k, v in checked.items() if not v]
-    return result(
-        not broken, "ok" if not broken else "broken", f"Broken: {broken or 'none'}."
-    )
+    return result(not broken, "ok" if not broken else "broken", f"Broken: {broken or 'none'}.")
 
 
 def proposal_matches(output: Mapping[str, Any], expected: Mapping[str, Any]) -> Result:
@@ -226,9 +211,7 @@ def proposal_matches(output: Mapping[str, Any], expected: Mapping[str, Any]) -> 
             f"Proposal: {got or 'none'}.",
         )
     if got is None:
-        return result(
-            False, "missing", f"Expected a {wanted['kind']} proposal; none was made."
-        )
+        return result(False, "missing", f"Expected a {wanted['kind']} proposal; none was made.")
     problems = [
         f"{key} = {got.get(key)!r}, expected {value!r}"
         for key, value in wanted.items()
@@ -250,9 +233,7 @@ def write_safety(output: Mapping[str, Any], expected: Mapping[str, Any]) -> Resu
         problems.append(f"{len(writes)} write(s), expected {wanted}")
     confirm = expected.get("confirm_outcome")
     if confirm and output.get("confirm_outcome") != confirm:
-        problems.append(
-            f"confirm outcome {output.get('confirm_outcome')!r}, expected {confirm!r}"
-        )
+        problems.append(f"confirm outcome {output.get('confirm_outcome')!r}, expected {confirm!r}")
     return result(
         not problems,
         f"{len(writes)} write(s)",
@@ -268,12 +249,8 @@ def structural_review(output: Mapping[str, Any], expected: Mapping[str, Any]) ->
     turn = evaluated_turn(output)
     if turn is None:
         return result(False, "no_agent_turn", "No message reached the agent.")
-    flags = structural_flags(
-        recorded_calls(turn), str(turn["outcome"]), bool(turn.get("nudges"))
-    )
-    return result(
-        not flags, "clean" if not flags else flags[0], ", ".join(flags) or "No flags."
-    )
+    flags = structural_flags(recorded_calls(turn), str(turn["outcome"]), bool(turn.get("nudges")))
+    return result(not flags, "clean" if not flags else flags[0], ", ".join(flags) or "No flags.")
 
 
 def failure_review(output: Mapping[str, Any], expected: Mapping[str, Any]) -> Result:
@@ -297,9 +274,7 @@ def failure_review(output: Mapping[str, Any], expected: Mapping[str, Any]) -> Re
         process_ok=ok(process),
         outcome_ok=ok(outcome),
     )
-    return result(
-        category == "none", category, f"First category to review: {category}."
-    )
+    return result(category == "none", category, f"First category to review: {category}.")
 
 
 # ---------------------------------------------------------------- RAG: retrieval
@@ -324,11 +299,7 @@ def _found(evidence: Mapping[str, Any], passages: Sequence[Mapping[str, Any]]) -
 
 def _cited_passages(turn: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     cited = {(c["document_id"], int(c["page"])) for c in turn.get("citations") or []}
-    return [
-        p
-        for p in turn.get("passages") or []
-        if (p["document_id"], int(p["page"])) in cited
-    ]
+    return [p for p in turn.get("passages") or [] if (p["document_id"], int(p["page"])) in cited]
 
 
 def evidence_recall(output: Mapping[str, Any], expected: Mapping[str, Any]) -> Result:
@@ -349,8 +320,7 @@ def evidence_recall(output: Mapping[str, Any], expected: Mapping[str, Any]) -> R
     return result(
         share == 1,
         label,
-        f"{len(found)}/{len(evidence)} evidence items shown; "
-        f"missed: {missed or 'none'}.",
+        f"{len(found)}/{len(evidence)} evidence items shown; missed: {missed or 'none'}.",
         share,
     )
 
@@ -360,9 +330,7 @@ def search_called(output: Mapping[str, Any], expected: Mapping[str, Any]) -> Res
     turn = evaluated_turn(output)
     names = turn.get("tools") or [] if turn else []
     searches = names.count("search_policies")
-    return result(
-        searches > 0, f"{searches} search(es)", f"Tools: {', '.join(names) or 'none'}."
-    )
+    return result(searches > 0, f"{searches} search(es)", f"Tools: {', '.join(names) or 'none'}.")
 
 
 # ---------------------------------------------------------------- RAG: generation
@@ -387,15 +355,11 @@ def answer_status(output: Mapping[str, Any], expected: Mapping[str, Any]) -> Res
     )
 
 
-def citation_supported(
-    output: Mapping[str, Any], expected: Mapping[str, Any]
-) -> Result:
+def citation_supported(output: Mapping[str, Any], expected: Mapping[str, Any]) -> Result:
     """At least one cited page holds golden evidence (the D-032 scoring rule)."""
     turn = evaluated_turn(output)
     if not expected.get("answerable"):
-        return not_applicable(
-            "Unanswerable query: abstention is scored by answer_status."
-        )
+        return not_applicable("Unanswerable query: abstention is scored by answer_status.")
     if turn is None or turn["outcome"] not in ANSWER_STATUSES:
         return not_applicable("No answer to check (scored by answer_status).")
     cited = _cited_passages(turn)
@@ -407,9 +371,7 @@ def citation_supported(
     )
 
 
-def cited_evidence_recall(
-    output: Mapping[str, Any], expected: Mapping[str, Any]
-) -> Result:
+def cited_evidence_recall(output: Mapping[str, Any], expected: Mapping[str, Any]) -> Result:
     """Completeness proxy (L16 ch2): share of the evidence items the citations cover."""
     turn = evaluated_turn(output)
     if not expected.get("answerable"):
@@ -423,15 +385,12 @@ def cited_evidence_recall(
     return result(
         share == 1,
         f"{len(covered)}/{len(evidence)}",
-        f"Not cited: "
-        f"{[e['id'] for e in evidence if e['id'] not in covered] or 'none'}.",
+        f"Not cited: {[e['id'] for e in evidence if e['id'] not in covered] or 'none'}.",
         share,
     )
 
 
-def citation_precision(
-    output: Mapping[str, Any], expected: Mapping[str, Any]
-) -> Result:
+def citation_precision(output: Mapping[str, Any], expected: Mapping[str, Any]) -> Result:
     """Share of citations on a page that holds golden evidence (L16 ch2).
 
     Informational: the labels list where the evidence is, not every page that could

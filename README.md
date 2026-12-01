@@ -33,7 +33,7 @@ Still to build: the chat agent and `POST /chat` (Step 6), then the frontend wiri
 ## Quick start
 
 ```powershell
-uv sync                                    # .venv with the app, the dummy case service and the dev tools
+uv sync                                    # one .venv: the app, the dummy case service, every dev group
 Copy-Item .env.example .env                # then replace every "change-me"
 uv run python -m municipal_assistant.ingestion.ocr prepare   # once: download and verify the OCR models
 docker compose up -d qdrant postgres       # databases, bound to 127.0.0.1
@@ -41,6 +41,8 @@ uv run python -m dummy_cases               # dummy case service on 127.0.0.1:800
 uv run uvicorn --factory municipal_assistant.api.app:create_app --host 127.0.0.1 --port 8000
 uv run python -m municipal_assistant.acceptance --app-url http://127.0.0.1:8000   # acceptance cases
 ```
+
+Run uv from the repository root only: it is one workspace with one `uv.lock` and one `.venv` (D-001, D-036).
 
 Checks: `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`, `uv run ty check` and `node --test frontend/tests/`. The whole stack also runs in containers: `docker compose up -d --build app dummy_cases`.
 

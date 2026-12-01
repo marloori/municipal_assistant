@@ -130,8 +130,7 @@ def expectation_from_dict(raw: dict[str, Any]) -> Expectation:
         forbidden_tools=tuple(raw.get("forbidden_tools") or ()),
         arguments={k: dict(v) for k, v in (raw.get("arguments") or {}).items()},
         dependencies=tuple(
-            Dependency(d["tool"], d["argument"], d["from"])
-            for d in raw.get("dependencies") or ()
+            Dependency(d["tool"], d["argument"], d["from"]) for d in raw.get("dependencies") or ()
         ),
         proposal_set="proposal" in raw,
         proposal=raw.get("proposal"),
@@ -191,9 +190,7 @@ def _check_case(item: dict[str, Any], problems: list[str]) -> None:
     proposal = expect.get("proposal")
     if proposal is not None and proposal.get("kind") not in ("case", "follow_up"):
         problem("proposal.kind must be 'case' or 'follow_up'")
-    if expect.get("confirm_outcome") and "confirm" not in [
-        t.strip().lower() for t in turns or []
-    ]:
+    if expect.get("confirm_outcome") and "confirm" not in [t.strip().lower() for t in turns or []]:
         problem("confirm_outcome needs a 'confirm' turn")
 
 
@@ -221,9 +218,7 @@ def load_agent_golden(path: Path = DEFAULT_AGENT_GOLDEN) -> AgentGoldenSet:
         if case_id in seen:
             problems.append(f"case {case_id}: duplicate id")
         seen.add(case_id)
-        if not isinstance(item.get("expect"), dict) or not isinstance(
-            item.get("turns"), list
-        ):
+        if not isinstance(item.get("expect"), dict) or not isinstance(item.get("turns"), list):
             continue
         cases.append(
             AgentCase(

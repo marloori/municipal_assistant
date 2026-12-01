@@ -84,9 +84,7 @@ def validate_assistant_output(raw_output: str) -> ValidationResult:
 
     fields = output["fields"]
     if not isinstance(fields, Mapping) or set(fields) != set(EXTRACTION_FIELDS):
-        errors.append(
-            "The 'fields' object must contain exactly the documented extraction fields."
-        )
+        errors.append("The 'fields' object must contain exactly the documented extraction fields.")
     else:
         _append_nullable_string_error(errors, fields, "person_name")
         _append_nullable_string_error(errors, fields, "reference_number")
@@ -99,9 +97,7 @@ def validate_assistant_output(raw_output: str) -> ValidationResult:
 
     urgency_level = output["urgency_level"]
     if urgency_level not in ALLOWED_URGENCY_LEVELS:
-        errors.append(
-            "The 'urgency_level' field must be routine, time_sensitive, or urgent."
-        )
+        errors.append("The 'urgency_level' field must be routine, time_sensitive, or urgent.")
 
     rationale = output["urgency_rationale"]
     if not isinstance(rationale, str) or not rationale.strip():
@@ -114,9 +110,7 @@ def validate_assistant_output(raw_output: str) -> ValidationResult:
     }
 
 
-def _append_nullable_string_error(
-    errors: list[str], fields: Mapping[str, Any], field: str
-) -> None:
+def _append_nullable_string_error(errors: list[str], fields: Mapping[str, Any], field: str) -> None:
     value = fields[field]
     if value is not None and not isinstance(value, str):
         errors.append(f"The '{field}' field must be a string or null.")

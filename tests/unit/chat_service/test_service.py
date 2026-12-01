@@ -3,14 +3,14 @@ from collections.abc import Callable
 
 import httpx2 as httpx  # the transport openai>=3 is built on (as in L19)
 import pytest
+from municipal_assistant.assistant_output import ASSISTANT_OUTPUT_SCHEMA
+from municipal_assistant.chat.history import SUMMARY_PREFIX
+from municipal_assistant.chat.service import ChatError, ChatService
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
 )
 
-from municipal_assistant.assistant_output import ASSISTANT_OUTPUT_SCHEMA
-from municipal_assistant.chat.history import SUMMARY_PREFIX
-from municipal_assistant.chat.service import ChatError, ChatService
-from tests.unit.fakes import FakeOpenRouter, contract_json, response_json
+from .fakes import FakeOpenRouter, contract_json, response_json
 
 MakeService = Callable[..., ChatService]
 
@@ -52,9 +52,7 @@ async def test_history_is_resent_on_the_next_turn(
     ]
 
 
-async def test_sessions_are_isolated(
-    make_service: MakeService, fake_api: FakeOpenRouter
-) -> None:
+async def test_sessions_are_isolated(make_service: MakeService, fake_api: FakeOpenRouter) -> None:
     service = make_service()
     await service.reply("a", "Hello from a")
     await service.reply("b", "Hello from b")
@@ -109,9 +107,7 @@ async def test_failed_summary_falls_back_to_truncation(
 async def test_truncate_strategy_never_calls_the_summariser(
     make_service: MakeService, fake_api: FakeOpenRouter
 ) -> None:
-    service = make_service(
-        **SMALL | {"CONTEXT_WINDOW": 620}, HISTORY_STRATEGY="truncate"
-    )
+    service = make_service(**SMALL | {"CONTEXT_WINDOW": 620}, HISTORY_STRATEGY="truncate")
     replies = [await service.reply("s", question(i)) for i in range(12)]
 
     assert fake_api.summary_requests == []
@@ -128,9 +124,7 @@ async def test_model_failure_is_reported_and_turn_not_stored(
 ) -> None:
     service = make_service()
     await service.reply("s", "first")
-    fake_api.responder = lambda body: httpx.Response(
-        503, json={"error": {"message": "x"}}
-    )
+    fake_api.responder = lambda body: httpx.Response(503, json={"error": {"message": "x"}})
 
     with pytest.raises(ChatError) as info:
         await service.reply("s", "second")
@@ -243,9 +237,7 @@ async def test_contract_violations_are_reported_not_stored(
     span_exporter: InMemorySpanExporter,
     raw: str,
 ) -> None:
-    fake_api.responder = lambda body: httpx.Response(
-        200, json=response_json(raw, body["model"])
-    )
+    fake_api.responder = lambda body: httpx.Response(200, json=response_json(raw, body["model"]))
     service = make_service()
     span_exporter.clear()
     with pytest.raises(ChatError) as info:
@@ -277,9 +269,7 @@ async def test_contract_attributes_respect_payload_hiding(
     for hide in (False, True):
         span_exporter.clear()
         await make_service(TRACE_HIDE_PAYLOADS=hide).reply("s", "help")
-        turn = next(
-            s for s in span_exporter.get_finished_spans() if s.name == "chat.turn"
-        )
+        turn = next(s for s in span_exporter.get_finished_spans() if s.name == "chat.turn")
         attrs = dict(turn.attributes or {})
         assert attrs["chat.output.contract_valid"] is True
         assert attrs["chat.output.urgency_level"] == "urgent"
@@ -343,9 +333,7 @@ async def test_failed_turn_span_records_the_error(
     fake_api: FakeOpenRouter,
     span_exporter: InMemorySpanExporter,
 ) -> None:
-    fake_api.responder = lambda body: httpx.Response(
-        429, json={"error": {"message": "x"}}
-    )
+    fake_api.responder = lambda body: httpx.Response(429, json={"error": {"message": "x"}})
     span_exporter.clear()
     with pytest.raises(ChatError):
         await make_service().reply("s", "hello")
@@ -393,9 +381,7 @@ async def test_failed_turns_are_marked_and_located_in_the_conversation(
     ok = FakeOpenRouter.default_responder
     with service.conversation("conv-2"):
         await service.reply("conv-2", "primo")
-        fake_api.responder = lambda body: httpx.Response(
-            503, json={"error": {"message": "down"}}
-        )
+        fake_api.responder = lambda body: httpx.Response(503, json={"error": {"message": "down"}})
         with pytest.raises(ChatError):
             await service.reply("conv-2", "secondo")
         fake_api.responder = ok
@@ -411,9 +397,7 @@ async def test_failed_turns_are_marked_and_located_in_the_conversation(
     failed = dict(turns[1].attributes or {})
     assert failed["error.kind"] == "server"
     # The retry takes the stored position of the failed message.
-    assert (
-        failed["chat.turn_index"] == dict(turns[2].attributes or {})["chat.turn_index"]
-    )
+    assert failed["chat.turn_index"] == dict(turns[2].attributes or {})["chat.turn_index"]
 
     assert all(t.parent and t.parent.span_id == root.context.span_id for t in turns)
     end = next(s for s in spans if s.name == "chat.conversation.end")

@@ -5,10 +5,9 @@ cause: authentication (key), connection (network), bad request (model name).
 """
 
 import pytest
-
 from municipal_assistant.llm.client import LLMClient
 
-pytestmark = pytest.mark.integration
+pytestmark = pytest.mark.live
 
 
 async def test_model_connection(llm_client: LLMClient) -> None:

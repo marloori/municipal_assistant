@@ -6,13 +6,6 @@ from typing import Any
 
 import httpx2 as httpx  # the transport openai>=3 is built on (as in L19)
 import pytest
-from opentelemetry.context import Context
-from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
-    InMemorySpanExporter,
-)
-
 from municipal_assistant.chat.service import ChatService
 from municipal_assistant.evaluation.dataset import dataset_examples, load_dataset
 from municipal_assistant.evaluation.phoenix_cli import EVALUATORS
@@ -25,11 +18,16 @@ from municipal_assistant.evaluation.run_trace import (
 )
 from municipal_assistant.evaluation.task import EvaluationTask
 from municipal_assistant.llm.client import LLMResult
-from tests.unit.fakes import FakeOpenRouter, response_json
+from opentelemetry.context import Context
+from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+    InMemorySpanExporter,
+)
 
-EXAMPLES = [
-    ex | {"node_id": f"node-{ex['id']}"} for ex in dataset_examples(load_dataset())
-]
+from .fakes import FakeOpenRouter, response_json
+
+EXAMPLES = [ex | {"node_id": f"node-{ex['id']}"} for ex in dataset_examples(load_dataset())]
 
 
 def reference_output(example: dict[str, Any], **changes: Any) -> dict[str, Any]:
@@ -102,21 +100,15 @@ async def test_one_root_with_examples_and_evaluators_beneath(tracer_and_spans) -
     assert {format(s.context.trace_id, "032x") for s in spans} == {trace_id}
 
     cases = children(spans, root)
-    assert [c.name for c in cases] == [
-        f"evaluation.example {e['id']}" for e in EXAMPLES
-    ]
+    assert [c.name for c in cases] == [f"evaluation.example {e['id']}" for e in EXAMPLES]
     for case, example in zip(cases, EXAMPLES, strict=True):
         attrs = dict(case.attributes or {})
         assert attrs["evaluation.case_id"] == example["id"]
         assert attrs["evaluation.experiment_run_id"] == f"run-{example['id']}"
         assert attrs["evaluation.task_trace_id"] == f"task-trace-{example['id']}"
         evaluators = children(spans, case)
-        assert [e.name for e in evaluators] == [
-            f"Evaluation: {e.name}" for e in EVALUATORS
-        ]
-        kinds = {
-            dict(e.attributes or {})["openinference.span.kind"] for e in evaluators
-        }
+        assert [e.name for e in evaluators] == [f"Evaluation: {e.name}" for e in EVALUATORS]
+        kinds = {dict(e.attributes or {})["openinference.span.kind"] for e in evaluators}
         assert kinds == {"EVALUATOR"}
         assert all(s.status.is_ok or s.status.is_unset for s in [case, *evaluators])
 
@@ -158,20 +150,14 @@ async def test_failures_are_red_and_located(tracer_and_spans) -> None:
     assert summary.failed_cases == ["urgency-001", "urgency-005"]
     case = next(s for s in spans if s.name == "evaluation.example urgency-001")
     assert not case.status.is_ok and not case.status.is_unset
-    assert dict(case.attributes or {})["evaluation.failed_evaluators"] == (
-        "urgency_level_matches",
-    )
+    assert dict(case.attributes or {})["evaluation.failed_evaluators"] == ("urgency_level_matches",)
     failed_eval = next(
-        s
-        for s in children(spans, case)
-        if s.name == "Evaluation: urgency_level_matches"
+        s for s in children(spans, case) if s.name == "Evaluation: urgency_level_matches"
     )
     assert not failed_eval.status.is_unset and not failed_eval.status.is_ok
     # The off-dimension evaluator is not_applicable, not a failure.
     skipped = next(
-        s
-        for s in children(spans, case)
-        if s.name == "Evaluation: extraction_fields_match"
+        s for s in children(spans, case) if s.name == "Evaluation: extraction_fields_match"
     )
     assert skipped.status.is_unset or skipped.status.is_ok
     broken_case = next(s for s in spans if s.name == "evaluation.example urgency-005")

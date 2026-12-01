@@ -78,10 +78,7 @@ async def _upload(settings: Settings, dataset_name: str, path: Path) -> int:
     client = AsyncClient(base_url=settings.phoenix_base_url)
     sync = await upload_dataset(client, dataset_name, path)
     state = "new version" if sync.created_version else "unchanged, latest version"
-    print(
-        f"Phoenix dataset '{sync.name}': {sync.examples} examples, "
-        f"{state} {sync.version_id}"
-    )
+    print(f"Phoenix dataset '{sync.name}': {sync.examples} examples, {state} {sync.version_id}")
     return 0
 
 
@@ -131,9 +128,7 @@ async def run_phoenix_evaluation(
     provider = setup_tracing(settings)
     # Evaluation spans: own provider, `evaluators` project; nothing on a dry run.
     eval_provider = None if dry_run else evaluators_tracer_provider(settings)
-    tracer = (
-        eval_provider.get_tracer(TRACER_NAME) if eval_provider else trace.NoOpTracer()
-    )
+    tracer = eval_provider.get_tracer(TRACER_NAME) if eval_provider else trace.NoOpTracer()
     http = httpx.AsyncClient(base_url=settings.phoenix_base_url, timeout=30)
     service = ChatService.from_settings(settings)
     task = EvaluationTask(service)
@@ -149,9 +144,7 @@ async def run_phoenix_evaluation(
         _run_attributes(name, dataset_name, dataset, prompt_sync, provenance, purpose)
         | {"evaluation.notes": notes},
     )
-    root.set_attribute(
-        SpanAttributes.METADATA, json.dumps(metadata, ensure_ascii=False)
-    )
+    root.set_attribute(SpanAttributes.METADATA, json.dumps(metadata, ensure_ascii=False))
     root.set_attribute(
         SpanAttributes.INPUT_VALUE,
         json.dumps(
@@ -214,9 +207,7 @@ async def run_phoenix_evaluation(
             root=root,
             submit=None if dry_run else submit,
         )
-        usage = usage_attributes(task.calls) | task_latency_attributes(
-            experiment["task_runs"]
-        )
+        usage = usage_attributes(task.calls) | task_latency_attributes(experiment["task_runs"])
         set_attributes(root, usage | summary_attributes(summary))
         root.set_attribute(
             "evaluation.evaluation_phase_seconds", round(perf_counter() - eval_start, 3)
@@ -383,9 +374,7 @@ def _print_result(result: EvaluationRunResult) -> None:
         f"(Phoenix version {meta['phoenix_prompt_version_id']}), {meta['model']}"
     )
     print(f"  cases passed: {summary.passed}/{len(summary.cases)}", end="")
-    print(
-        f" (failed: {', '.join(summary.failed_cases)})" if summary.failed_cases else ""
-    )
+    print(f" (failed: {', '.join(summary.failed_cases)})" if summary.failed_cases else "")
     for name, counts in summary.evaluators.items():
         print(f"    {name}: {counts['passed']}/{counts['applicable']}")
     print(
@@ -396,10 +385,7 @@ def _print_result(result: EvaluationRunResult) -> None:
         f"run {result.duration_seconds}s"
     )
     if result.trace_id:
-        print(
-            f"  evaluation trace: project '{EVALUATORS_PROJECT}', "
-            f"trace {result.trace_id}"
-        )
+        print(f"  evaluation trace: project '{EVALUATORS_PROJECT}', trace {result.trace_id}")
 
 
 if __name__ == "__main__":

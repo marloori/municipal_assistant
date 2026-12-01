@@ -75,9 +75,7 @@ from municipal_assistant.tracing import (
 
 AGENT_PROMPT_IDENTIFIER = "municipal-assistant-agent"
 AGENT_PROMPT_SOURCE = "app/src/municipal_assistant/agent/prompt.py + agent/tools.py"
-TASK_TIMEOUT_S = (
-    900  # a multi-turn chat on a local model; each turn has its own deadline
-)
+TASK_TIMEOUT_S = 900  # a multi-turn chat on a local model; each turn has its own deadline
 
 
 def agent_prompt() -> PromptTemplate:
@@ -91,8 +89,7 @@ def agent_prompt() -> PromptTemplate:
             SYSTEM_PROMPT,
             "--- final instruction (with passages) ---\n" + FINAL_INSTRUCTION,
             "--- final instruction (no passages) ---\n" + FINAL_INSTRUCTION_NO_PASSAGES,
-            "--- tools ---\n"
-            + json.dumps(tool_specs(STAFF_TOOLS), indent=1, sort_keys=True),
+            "--- tools ---\n" + json.dumps(tool_specs(STAFF_TOOLS), indent=1, sort_keys=True),
         ]
     )
     return PromptTemplate(name=PROMPT_VERSION, text=text)
@@ -114,9 +111,7 @@ def agent_provenance(settings: Settings, prompt: PromptTemplate) -> dict[str, An
         "max_output_tokens": settings.max_output_tokens,
         "retrieved_context_budget": settings.retrieved_context_budget,
         "embedding_model": settings.embedding_model,
-        "retrieval": json.dumps(
-            asdict(RetrievalConfig.from_settings(settings)), default=str
-        ),
+        "retrieval": json.dumps(asdict(RetrievalConfig.from_settings(settings)), default=str),
         **code_state(),
         "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
     }
@@ -127,9 +122,7 @@ def phoenix_evaluators(scorers: Mapping[str, Scorer]) -> list[Any]:
 
     def wrap(name: str, scorer: Scorer) -> Any:
         @create_evaluator(name=name, kind="CODE")
-        def evaluate(
-            output: Mapping[str, Any], expected: Mapping[str, Any]
-        ) -> dict[str, Any]:
+        def evaluate(output: Mapping[str, Any], expected: Mapping[str, Any]) -> dict[str, Any]:
             return scorer(output or {}, expected or {})
 
         return evaluate
@@ -162,16 +155,10 @@ def usage_totals(task_runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     calls = [int(u.get("model_calls") or 0) for u in usage]
     return {
         "evaluation.agent.model_calls": sum(calls),
-        "evaluation.agent.model_calls_mean": round(statistics.fmean(calls), 3)
-        if calls
-        else None,
-        "evaluation.agent.tool_calls": sum(
-            int(u.get("tool_calls") or 0) for u in usage
-        ),
+        "evaluation.agent.model_calls_mean": round(statistics.fmean(calls), 3) if calls else None,
+        "evaluation.agent.tool_calls": sum(int(u.get("tool_calls") or 0) for u in usage),
         "evaluation.agent.total_tokens": (
-            None
-            if not tokens or any(t is None for t in tokens)
-            else sum(t for t in tokens if t)
+            None if not tokens or any(t is None for t in tokens) else sum(t for t in tokens if t)
         ),
         "evaluation.agent.model_seconds": round(
             sum(float(u.get("model_seconds") or 0) for u in usage), 3
@@ -187,9 +174,7 @@ def dimension_attributes(summary: RunSummary) -> dict[str, Any]:
     attributes: dict[str, Any] = {}
     for name, passed in sorted(groups.items()):
         attributes[f"evaluation.dimension.{name}.runs"] = len(passed)
-        attributes[f"evaluation.dimension.{name}.pass_rate"] = round(
-            sum(passed) / len(passed), 4
-        )
+        attributes[f"evaluation.dimension.{name}.pass_rate"] = round(sum(passed) / len(passed), 4)
     return attributes
 
 
@@ -242,9 +227,7 @@ async def run_experiment(
     outcome_collector()
     rig = rig_from_settings(settings)
     eval_provider = None if dry_run else evaluators_tracer_provider(settings)
-    tracer = (
-        eval_provider.get_tracer(TRACER_NAME) if eval_provider else trace.NoOpTracer()
-    )
+    tracer = eval_provider.get_tracer(TRACER_NAME) if eval_provider else trace.NoOpTracer()
     http = httpx.AsyncClient(base_url=settings.phoenix_base_url, timeout=30)
 
     async def task(input: Mapping[str, Any]) -> dict[str, Any]:
@@ -378,19 +361,13 @@ def print_result(result: ExperimentResult) -> None:
         f"model {meta['model']}"
     )
     print(f"  runs passed: {summary.passed}/{len(summary.cases)}", end="")
-    print(
-        f" (failed: {', '.join(summary.failed_cases)})" if summary.failed_cases else ""
-    )
+    print(f" (failed: {', '.join(summary.failed_cases)})" if summary.failed_cases else "")
     for name, counts in summary.evaluators.items():
         print(f"    {name}: {counts['passed']}/{counts['applicable']}")
-    dimensions = sorted(
-        {k.split(".")[2] for k in a if k.startswith("evaluation.dimension.")}
-    )
+    dimensions = sorted({k.split(".")[2] for k in a if k.startswith("evaluation.dimension.")})
     print(
         "  by category: "
-        + ", ".join(
-            f"{d} {a[f'evaluation.dimension.{d}.pass_rate']:.0%}" for d in dimensions
-        )
+        + ", ".join(f"{d} {a[f'evaluation.dimension.{d}.pass_rate']:.0%}" for d in dimensions)
     )
     print(
         f"  {a.get('evaluation.agent.model_calls')} model calls, "
@@ -400,7 +377,4 @@ def print_result(result: ExperimentResult) -> None:
         f"run {result.duration_seconds}s"
     )
     if result.trace_id:
-        print(
-            f"  evaluation trace: project '{EVALUATORS_PROJECT}', "
-            f"trace {result.trace_id}"
-        )
+        print(f"  evaluation trace: project '{EVALUATORS_PROJECT}', trace {result.trace_id}")

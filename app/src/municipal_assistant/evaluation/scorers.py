@@ -18,9 +18,7 @@ def output_contract_valid(output: Mapping[str, Any]) -> bool:
     return output.get("_contract_valid") is True
 
 
-def extraction_fields_match(
-    output: Mapping[str, Any], expected: Mapping[str, Any]
-) -> bool:
+def extraction_fields_match(output: Mapping[str, Any], expected: Mapping[str, Any]) -> bool:
     """Compare extracted values with the reference output."""
     fields = output.get("fields")
     expected_fields = expected.get("fields")
@@ -46,9 +44,7 @@ def _extracted_value_matches(field: str, actual: Any, expected: Any) -> bool:
             return False
     if not isinstance(actual, str) or not isinstance(expected, str):
         return actual == expected
-    return _normalize_extracted_text(field, actual) == _normalize_extracted_text(
-        field, expected
-    )
+    return _normalize_extracted_text(field, actual) == _normalize_extracted_text(field, expected)
 
 
 def _normalize_extracted_text(field: str, value: str) -> str:
@@ -59,9 +55,7 @@ def _normalize_extracted_text(field: str, value: str) -> str:
     return normalized
 
 
-def urgency_level_matches(
-    output: Mapping[str, Any], expected: Mapping[str, Any]
-) -> bool:
+def urgency_level_matches(output: Mapping[str, Any], expected: Mapping[str, Any]) -> bool:
     """Compare an allowed urgency level with its reference value."""
     urgency_level = output.get("urgency_level")
     return urgency_level in ALLOWED_URGENCY_LEVELS and urgency_level == expected.get(

@@ -9,13 +9,13 @@ Start Phoenix, then add the switch to whatever you run:
 | What | Switch | Phoenix project |
 | --- | --- | --- |
 | The API (web chat, uploads) | `uv run municipal-assistant-serve --trace`, or `TRACE_ENABLED=true` with `uvicorn --factory municipal_assistant.api.app:create_app` | `PHOENIX_PROJECT_NAME` |
-| The terminal chat | `uv run --project app municipal-assistant --trace` | `PHOENIX_PROJECT_NAME` |
+| The terminal chat | `uv run municipal-assistant --trace` | `PHOENIX_PROJECT_NAME` |
 | The acceptance runner | `uv run python -m municipal_assistant.acceptance --trace` | `PHOENIX_PROJECT_NAME` |
-| The golden-set evaluation | `uv run --project app municipal-assistant-phoenix-eval run` | its experiment, plus `evaluators` |
-| The agent and RAG evaluation | `uv run --project app municipal-assistant-agent-eval run` (docs/evaluation.md) | its experiment (the agent's spans per run), plus `evaluators` |
+| The golden-set evaluation | `uv run municipal-assistant-phoenix-eval run` | its experiment, plus `evaluators` |
+| The agent and RAG evaluation | `uv run municipal-assistant-agent-eval run` (docs/evaluation.md) | its experiment (the agent's spans per run), plus `evaluators` |
 
 ```bash
-uv run --project app phoenix serve                  # UI and collector on http://localhost:6006
+uv run phoenix serve                  # UI and collector on http://localhost:6006
 uv run municipal-assistant-serve --trace            # the API on 127.0.0.1:8000, traced
 uv run python -m municipal_assistant.acceptance --trace   # optional: the cases, one trace each
 ```

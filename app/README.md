@@ -2,13 +2,13 @@
 
 Python package (`src/municipal_assistant/`) for a chatbot over municipal documents. At the moment it provides a **multi-turn CLI chatbot** on top of OpenRouter, with a structured output contract, history retention, context-window management, optional Phoenix tracing, and a **golden-set evaluation** that runs locally or as versioned Phoenix experiments. The HTTP API, retrieval and ingestion are not built yet.
 
-All commands below are run from this directory (`app/`) unless noted.
+All commands below are run from the **repository root**. The repository is one uv workspace (D-001, D-036): one `uv.lock` and one `.venv`, at the root, for the app, the dummy case service and every dev tool. Do not run uv from `app/`: there `uv sync` would install this package's dependencies only, and remove the rest.
 
 ## Setup
 
 ```bash
-uv sync                      # install dependencies from uv.lock
-cp ../.env.example ../.env   # first time only, from the repo root
+uv sync                      # every member and every dependency group, from the root uv.lock
+cp .env.example .env         # first time only
 ```
 
 The single `.env` lives at the **repository root**. The app finds it from any working directory; a `.env` in the current directory, if present, overrides it, and real environment variables override both.
@@ -170,14 +170,14 @@ To change the golden set, edit `dataset.json`, bump its `version`, and run `uplo
 ## Tests
 
 ```bash
-uv run pytest                          # unit tests (live tests are excluded)
-uv run pytest tests/unit               # same, explicitly
-uv run pytest tests/smoke -m integration
+uv run pytest tests/unit/chat_service  # this package's chat and evaluation tests
+uv run pytest                          # the whole suite (live tests are excluded)
+uv run pytest tests/smoke -m live      # live, paid model calls
 ```
 
-- `tests/unit/`: no network. The real OpenAI SDK runs over a mocked transport, so request building and response parsing are exercised. Covers config, budget, prompt assembly with long conversations, the client and its errors, the chat service and its spans, the output contract, and the evaluation (dataset, scorers, runner, Phoenix dataset and prompt versioning against a fake client).
-- `tests/smoke/`: **live, paid** OpenRouter calls, run only with `-m integration`. They need `OPENAI_API_KEY` and cover the connection, multi-turn conversations with the output contract, span creation and live summarisation. They check structure, not answer quality.
-- `tests/acceptance/`: the graded HTTP cases (not written yet).
+- `tests/unit/chat_service/` (in the root `tests/`): no network. The real OpenAI SDK runs over a mocked transport, so request building and response parsing are exercised. Covers config, budget, prompt assembly with long conversations, the client and its errors, the chat service and its spans, the output contract, and the evaluation (dataset, scorers, runner, Phoenix dataset and prompt versioning against a fake client).
+- `tests/smoke/`: **live, paid** OpenRouter calls, run only with `-m live`. They need `OPENAI_API_KEY` and cover the connection, multi-turn conversations with the output contract, span creation and live summarisation. They check structure, not answer quality.
+- `tests/acceptance/`: the graded HTTP cases.
 
 The test process uses an in-memory span exporter, so Phoenix is not needed.
 
@@ -186,7 +186,7 @@ The test process uses an in-memory span exporter, so Phoenix is not needed.
 ```bash
 uv run ruff check .
 uv run ruff format --check .
-uv run ty check src tests
+uv run ty check app/src tests
 ```
 
 ## Layout
@@ -201,6 +201,7 @@ src/municipal_assistant/
   chat/          # history, context budget, prompt assembly, chat service
   prompts/       # prompt templates (.txt), loader, changelog.md
   evaluation/    # golden set, scorers, local and Phoenix runners
-tests/           # unit/, smoke/ (acceptance/ to come)
 data/corpus/     # PDFs for ingestion tests
 ```
+
+The tests live in the root `tests/`, with the rest of the repository's: `tests/unit/chat_service/` and `tests/smoke/`.

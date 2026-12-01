@@ -9,7 +9,6 @@ from typing import Any
 
 import httpx2 as httpx  # the transport openai>=3 is built on (as in L19)
 import pytest
-
 from municipal_assistant.assistant_output import (
     ALLOWED_URGENCY_LEVELS,
     ASSISTANT_OUTPUT_SCHEMA,
@@ -33,7 +32,8 @@ from municipal_assistant.evaluation.scorers import (
 )
 from municipal_assistant.evaluation.task import EvaluationTask
 from municipal_assistant.prompts.loader import load_prompt
-from tests.unit.fakes import FakeOpenRouter, make_settings, response_json
+
+from .fakes import FakeOpenRouter, make_settings, response_json
 
 MakeService = Callable[..., ChatService]
 DATASET = load_dataset()
@@ -70,9 +70,7 @@ def test_golden_set_is_the_fixed_ten_case_snapshot() -> None:
 
 def test_phoenix_examples_have_stable_ids_and_dimension() -> None:
     examples = dataset_examples(DATASET)
-    assert [e["id"] for e in examples] == [
-        c["metadata"]["case_id"] for c in DATASET["cases"]
-    ]
+    assert [e["id"] for e in examples] == [c["metadata"]["case_id"] for c in DATASET["cases"]]
     first = examples[0]
     assert set(first) == {"id", "input", "output", "metadata"}
     assert first["metadata"]["dimension"] == "information_extraction"
@@ -106,12 +104,8 @@ def test_extraction_normalises_only_presentation() -> None:
 
 
 def test_urgency_requires_an_allowed_matching_level() -> None:
-    assert urgency_level_matches(
-        {"urgency_level": "urgent"}, {"urgency_level": "urgent"}
-    )
-    assert not urgency_level_matches(
-        {"urgency_level": "routine"}, {"urgency_level": "urgent"}
-    )
+    assert urgency_level_matches({"urgency_level": "urgent"}, {"urgency_level": "urgent"})
+    assert not urgency_level_matches({"urgency_level": "routine"}, {"urgency_level": "urgent"})
 
 
 def test_phoenix_evaluators_skip_other_dimensions() -> None:
@@ -144,9 +138,7 @@ def golden_responder(wrong: set[str], broken: set[str]) -> Callable:
                 "urgency_rationale": expected["urgency_rationale"],
             }
             if text in wrong:
-                out["urgency_level"] = (
-                    "urgent" if out["urgency_level"] != "urgent" else "routine"
-                )
+                out["urgency_level"] = "urgent" if out["urgency_level"] != "urgent" else "routine"
                 out["fields"] = dict.fromkeys(EXTRACTION_FIELDS) | {"person_name": "X"}
             raw = json.dumps(out)
         return httpx.Response(200, json=response_json(raw, body["model"]))
@@ -155,11 +147,7 @@ def golden_responder(wrong: set[str], broken: set[str]) -> Callable:
 
 
 def case_text(case_id: str) -> str:
-    return next(
-        c["input"]["text"]
-        for c in DATASET["cases"]
-        if c["metadata"]["case_id"] == case_id
-    )
+    return next(c["input"]["text"] for c in DATASET["cases"] if c["metadata"]["case_id"] == case_id)
 
 
 async def test_local_run_scores_the_real_chat_path(
@@ -215,9 +203,7 @@ async def test_each_case_is_a_fresh_conversation(
 async def test_api_errors_stop_the_task(
     make_service: MakeService, fake_api: FakeOpenRouter
 ) -> None:
-    fake_api.responder = lambda body: httpx.Response(
-        401, json={"error": {"message": "x"}}
-    )
+    fake_api.responder = lambda body: httpx.Response(401, json={"error": {"message": "x"}})
     with pytest.raises(ChatError) as info:
         await EvaluationTask(make_service()).run_task("hello")
     assert info.value.kind == "authentication"
@@ -230,9 +216,7 @@ async def test_phoenix_task_marks_contract_failures(
     task = EvaluationTask(make_service())
     ok = await task.run_dataset_case({"text": case_text("extract-001")})
     bad = await task.run_dataset_case({"text": case_text("urgency-001")})
-    assert (
-        ok["_contract_valid"] is True and ok["fields"]["reference_number"] == "CS-4827"
-    )
+    assert ok["_contract_valid"] is True and ok["fields"]["reference_number"] == "CS-4827"
     assert bad["_contract_valid"] is False and bad["_errors"]
 
 

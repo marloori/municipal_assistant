@@ -52,18 +52,18 @@ The first three were cherry-picked without conflicts from the old `ai-notice`. B
 
 **Integration check of the branch on `develop` (29 Nov, evening):**
 - Our tests: 455 passed. Frontend: 68/68.
-- Lorenzo's tests live in `app/tests/`. The root `uv run pytest` does not collect them (`testpaths = ["tests"]`). They need `app/pytest.ini` and the `dev` group of `app/pyproject.toml`: `cd app; uv run pytest` gives 82 passed, 7 deselected. Running them that way installs his dev group into the shared `.venv`; `uv sync` at the root removes it again.
+- **Resolved 1 Dec (D-036):** one workspace, one `.venv`; the tests are in the root `tests/`, and `uv run pytest` runs them all. *Previously:* Lorenzo's tests live in `app/tests/`. The root `uv run pytest` does not collect them (`testpaths = ["tests"]`). They need `app/pytest.ini` and the `dev` group of `app/pyproject.toml`: `cd app; uv run pytest` gives 82 passed, 7 deselected. Running them that way installs his dev group into the shared `.venv`; `uv sync` at the root removes it again.
 - **Two ruff conventions:**
   - the root `pyproject.toml` (ours): line length 100, E501 ignored, rules E, W, F, I, B, UP, S and PLE;
   - `app/ruff.toml` (his): line length 88, E501 enforced, rules E, F, I, B and UP. It applies to all of `app/`, our code included: 530 findings in our files, mostly line length. It also drops the S (bandit) and PLE (hidden-character) checks for the backend.
 
-  With the root config, our files are clean, while 16 of his files would be reformatted (plus `S101` in `app/tests` and `S603`/`S607` in `evaluation/provenance.py`). **One convention must be agreed.**
+  With the root config, our files are clean, while 16 of his files would be reformatted (plus `S101` in `app/tests` and `S603`/`S607` in `evaluation/provenance.py`). **One convention must be agreed.** *Resolved 1 Dec (D-036): the root config for the whole repository; `app/ruff.toml` is removed.*
 - **ty: 12 diagnostics.**
   - 4 come from his `evaluation/phoenix_*.py` and `scorers.py`, which import `phoenix.client`, a package of his `dev` group, not of the app;
   - 8 are in our tests. Starlette 1.10 bases `TestClient` on `httpx2` when it is installed, and `openai` 3.60 (his upgrade from 2.54) installs `httpx2`, while our code declares `httpx.Client`. At runtime everything passes. The old environment (`openai` 2.54) was clean.
 - **For Lorenzo, with his answers of 29 Nov (evening):**
-  - **Tests and lock files** (`app/tests` not collected from the root, `test_config.py:80` requiring `CLAUDE.md`, the second `app/uv.lock`): his proposal is to **move `app/tests` into the root `tests/`**. That also removes `app/pytest.ini`; the `CLAUDE.md` assertion and `app/uv.lock` still have to go. Who does it: to agree.
-  - **Markers:** keep **`live`**; `integration` in his tests becomes `live`.
+  - **Tests and lock files** (done 1 Dec, D-036) (`app/tests` not collected from the root, `test_config.py:80` requiring `CLAUDE.md`, the second `app/uv.lock`): his proposal is to **move `app/tests` into the root `tests/`**. That also removes `app/pytest.ini`; the `CLAUDE.md` assertion and `app/uv.lock` still have to go. Who does it: to agree.
+  - **Markers:** keep **`live`**; `integration` in his tests becomes `live`. Done (D-036).
   - **`phoenix.client`** stays in the `dev` group: it serves only the developers' monitoring, not an installation of the app. Proposal: add `phoenix.**` to `allowed-unresolved-imports` in the root `pyproject.toml`, as for `fastembed` and `truststore`. That clears the 4 ty diagnostics, provided those modules stay out of the app's import path.
   - **The two ruff conventions:** not clear to him yet. To explain (the journal of 29 Nov has a short explanation) and agree before anyone reformats.
   - **The `config.py` docstrings and import order, and `httpx`/`httpx2`:** fixed by us in Step 6, with his OK. `chat/service.py:66` (cites `CLAUDE.md`) goes with them.
@@ -116,7 +116,7 @@ The first three were cherry-picked without conflicts from the old `ai-notice`. B
 - **Decisions still needed:**
   - **the answer format:** Lorenzo asks to keep his extraction fields next to `status`, `reply` and `cited_ids` (`docs/plan-step-6.md`, to decide at the start of 6e);
   - **one ruff convention;**
-  - **who moves `app/tests`** into `tests/`;
+  - ~~**who moves `app/tests`** into `tests/`~~ (done 1 Dec, D-036);
   - **who prepares the slides.**
 - **The Spark is FusionLab's machine.** How to use it and its settings are known only on Friday 4 Dec, in the morning, so no rehearsal on it is possible before then. Until Friday the chat model is tested locally (Ollama, quantised) and on OpenRouter (the same model, D-022); both test the model's behaviour, not the vLLM settings. The frontend and databases owner runs every model test: Lorenzo's GPU has 4 GB. About 50–60 GB of the Spark's 128 GB of unified memory are expected to be free for us.
 

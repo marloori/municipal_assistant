@@ -1,8 +1,8 @@
 """Terminal chat for trying the multi-turn assistant, with optional Phoenix tracing.
 
-    uv run --project app municipal-assistant                    # interactive
-    uv run --project app municipal-assistant --trace            # + Phoenix spans
-    uv run --project app municipal-assistant -m "Ciao" -m "E poi?" --stats
+    uv run municipal-assistant                    # interactive
+    uv run municipal-assistant --trace            # + Phoenix spans
+    uv run municipal-assistant -m "Ciao" -m "E poi?" --stats
 
 Lifecycle follows L19's launcher: tracing is configured before any client is
 created and flushed in `finally`, so spans are not lost on errors or Ctrl-C.
@@ -34,9 +34,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Export OpenTelemetry spans to a running Phoenix collector at "
         "PHOENIX_COLLECTOR_ENDPOINT (start it with `phoenix serve`)",
     )
-    parser.add_argument(
-        "--session-id", help="Session id to use (default: a new random id)"
-    )
+    parser.add_argument("--session-id", help="Session id to use (default: a new random id)")
     parser.add_argument(
         "-m",
         "--message",
@@ -99,10 +97,7 @@ async def _run(args: argparse.Namespace, settings: Settings) -> int:
     conversation.enter_context(service.conversation(session_id))
     try:
         if args.message:
-            results = [
-                await _send(service, session_id, text, args.stats)
-                for text in args.message
-            ]
+            results = [await _send(service, session_id, text, args.stats) for text in args.message]
             return 0 if all(results) else 1
 
         print(f"session {session_id}. {HELP}")
@@ -120,10 +115,7 @@ async def _run(args: argparse.Namespace, settings: Settings) -> int:
                 print(f"session {session_id}")
             elif line == "/history":
                 stored = await service.store.get(session_id)
-                print(
-                    f"{len(stored.turns)} turns stored, "
-                    f"{stored.summarized_turns} summarised"
-                )
+                print(f"{len(stored.turns)} turns stored, {stored.summarized_turns} summarised")
                 if stored.summary:
                     print(f"summary:\n{stored.summary.text}")
             elif line:
@@ -139,9 +131,7 @@ def main(argv: list[str] | None = None) -> int:
         settings = get_settings()
     except ValidationError as exc:
         # Pydantic hides SecretStr values, so this never prints the key.
-        print(
-            f"Configuration error (check .env / environment):\n{exc}", file=sys.stderr
-        )
+        print(f"Configuration error (check .env / environment):\n{exc}", file=sys.stderr)
         return 2
 
     provider = None

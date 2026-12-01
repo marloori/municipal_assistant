@@ -2,7 +2,6 @@
 truncation: a three-turn test would never exercise it."""
 
 import pytest
-
 from municipal_assistant.chat.budget import ContextBudget, ContextOverflowError
 from municipal_assistant.chat.context import AssembledPrompt, assemble_prompt
 from municipal_assistant.chat.history import (
@@ -10,15 +9,14 @@ from municipal_assistant.chat.history import (
     ConversationSummary,
     Turn,
 )
-from tests.unit.fakes import WordCounter
+
+from .fakes import WordCounter
 
 SYSTEM = "Answer only in JSON. Use supplied evidence."  # 7 words
 
 
 def turns(n: int) -> list[Turn]:
-    return [
-        Turn(user=f"question {i} a b", assistant=f"answer {i} c d") for i in range(n)
-    ]
+    return [Turn(user=f"question {i} a b", assistant=f"answer {i} c d") for i in range(n)]
 
 
 def build(

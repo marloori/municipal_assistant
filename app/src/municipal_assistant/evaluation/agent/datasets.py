@@ -90,9 +90,7 @@ def _evidence(item: Evidence) -> dict[str, Any]:
     }
 
 
-def rag_examples(
-    path: Path = DEFAULT_RAG_GOLDEN, corpus_dir: Path = DEFAULT_CORPUS
-) -> Examples:
+def rag_examples(path: Path = DEFAULT_RAG_GOLDEN, corpus_dir: Path = DEFAULT_CORPUS) -> Examples:
     golden = load_golden(path, corpus_dir)
     raw: Mapping[str, Any] = {
         q["id"]: q for q in json.loads(path.read_text(encoding="utf-8"))["queries"]

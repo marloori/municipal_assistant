@@ -201,9 +201,7 @@ class ConversationAnchors:
                 parent = remote_parent if remote_parent is not None else Context()
                 root = get_tracer().start_span("chat.conversation", context=parent)
                 set_chain_kind(root)
-                set_attributes(
-                    root, {SpanAttributes.SESSION_ID: session_id, **(attributes or {})}
-                )
+                set_attributes(root, {SpanAttributes.SESSION_ID: session_id, **(attributes or {})})
                 root.end()
                 if not root.get_span_context().is_valid:  # tracing is off: keep nothing
                     return Context(), 1
@@ -216,9 +214,7 @@ class ConversationAnchors:
             conversation.messages += 1
             return conversation.parent, conversation.messages
 
-    def finish_turn(
-        self, session_id: str, number: int, failed_kind: str | None
-    ) -> None:
+    def finish_turn(self, session_id: str, number: int, failed_kind: str | None) -> None:
         with self._lock:
             conversation = self._conversations.get(session_id)
             if conversation is None:
@@ -248,9 +244,7 @@ class ConversationAnchors:
                     },
                 )
                 for number, kind in conversation.failed:
-                    span.add_event(
-                        "turn.failed", {"message_number": number, "error.kind": kind}
-                    )
+                    span.add_event("turn.failed", {"message_number": number, "error.kind": kind})
                 failed = [n for n, _ in conversation.failed]
                 if failed:
                     span.set_attribute("conversation.failed_messages", failed)

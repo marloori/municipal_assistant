@@ -74,9 +74,7 @@ _USER_MESSAGES: dict[str, str] = {
     "empty_response": "I could not produce an answer. Please rephrase your question.",
     "invalid_output": "I could not produce a valid answer. Please try again.",
 }
-_DEFAULT_USER_MESSAGE = (
-    "The assistant is not available right now. Please try again later."
-)
+_DEFAULT_USER_MESSAGE = "The assistant is not available right now. Please try again later."
 
 
 class ChatError(Exception):
@@ -154,12 +152,8 @@ class ChatService:
     def from_settings(
         cls, settings: Settings, store: ConversationStore | None = None
     ) -> "ChatService":
-        counter = TiktokenCounter(
-            settings.tokenizer_encoding, settings.message_overhead_tokens
-        )
-        return cls(
-            settings=settings, llm=LLMClient(settings), counter=counter, store=store
-        )
+        counter = TiktokenCounter(settings.tokenizer_encoding, settings.message_overhead_tokens)
+        return cls(settings=settings, llm=LLMClient(settings), counter=counter, store=store)
 
     @property
     def store(self) -> ConversationStore:
@@ -273,9 +267,7 @@ class ChatService:
             try:
                 if not message:
                     raise ChatError("empty_message")
-                outcome = await self._maybe_summarize(
-                    conversation, message, retrieved_chunks
-                )
+                outcome = await self._maybe_summarize(conversation, message, retrieved_chunks)
                 span.set_attribute("chat.summary_outcome", outcome)
                 prompt = self._assemble(conversation, message, retrieved_chunks)
                 # On the turn span too, so a failed call still shows the budget.
@@ -449,9 +441,7 @@ class ChatService:
 
     # -- tracing helpers -----------------------------------------------------------
 
-    def _record_result(
-        self, span: Span, stats: ContextStats, result: LLMResult
-    ) -> None:
+    def _record_result(self, span: Span, stats: ContextStats, result: LLMResult) -> None:
         set_attributes(span, stats.as_attributes())
         estimate_error = (
             result.input_tokens - stats.estimated_input_tokens
@@ -464,9 +454,7 @@ class ChatService:
                 "chat.llm.requested_model": result.requested_model,
                 "chat.llm.response_model": result.model,
                 # L2 ch2: a typo can silently route to another model.
-                "chat.llm.model_mismatch": not result.model.startswith(
-                    result.requested_model
-                ),
+                "chat.llm.model_mismatch": not result.model.startswith(result.requested_model),
                 "chat.llm.provider": result.provider,
                 "chat.llm.response_id": result.response_id,
                 "chat.llm.status": result.status,
@@ -486,18 +474,14 @@ class ChatService:
         if result.truncated:
             span.add_event("output.truncated", {"limit": self._budget.output_buffer})
 
-    def _record_contract(
-        self, span: Span, validation: ValidationResult, raw_output: str
-    ) -> None:
+    def _record_contract(self, span: Span, validation: ValidationResult, raw_output: str) -> None:
         """Contract outcome on the turn span. Labels are always recorded; values
         that may contain personal data follow TRACE_HIDE_PAYLOADS."""
         span.set_attribute("chat.output.contract_valid", validation["valid"])
         output = validation["output"]
         if not validation["valid"] or output is None:
             span.set_attribute("chat.output.contract_errors", validation["errors"])
-            span.add_event(
-                "output.contract_violation", {"errors": validation["errors"]}
-            )
+            span.add_event("output.contract_violation", {"errors": validation["errors"]})
             self._set_payload(span, "chat.output.raw", raw_output)
             return
         fields = output["fields"]
@@ -506,9 +490,7 @@ class ChatService:
             "chat.output.fields_present",
             [name for name in EXTRACTION_FIELDS if fields[name] is not None],
         )
-        self._set_payload(
-            span, "chat.output.urgency_rationale", output["urgency_rationale"]
-        )
+        self._set_payload(span, "chat.output.urgency_rationale", output["urgency_rationale"])
         for name in EXTRACTION_FIELDS:
             if fields[name] is not None:
                 self._set_payload(span, f"chat.output.fields.{name}", str(fields[name]))

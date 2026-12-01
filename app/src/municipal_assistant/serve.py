@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> int:
         "--trace",
         action="store_true",
         help="export spans to the Phoenix collector at PHOENIX_COLLECTOR_ENDPOINT "
-        "(start it first, e.g. `uv run --project app phoenix serve`)",
+        "(start it first, e.g. `uv run phoenix serve`)",
     )
     parser.add_argument("--reload", action="store_true", help="restart on code changes")
     args = parser.parse_args(argv)

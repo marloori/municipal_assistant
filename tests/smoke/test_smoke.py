@@ -6,14 +6,13 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from municipal_assistant.assistant_output import ALLOWED_URGENCY_LEVELS
+from municipal_assistant.chat.service import ChatService
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
 )
 
-from municipal_assistant.assistant_output import ALLOWED_URGENCY_LEVELS
-from municipal_assistant.chat.service import ChatService
-
-pytestmark = pytest.mark.integration
+pytestmark = pytest.mark.live
 
 MakeService = Callable[..., ChatService]
 
@@ -52,11 +51,7 @@ async def test_turn_emits_business_and_llm_spans(
     names = [s.name for s in spans]
     assert "chat.turn" in names, f"Spans found: {names}"
     turn = next(s for s in spans if s.name == "chat.turn")
-    llm = [
-        s
-        for s in spans
-        if dict(s.attributes or {}).get("openinference.span.kind") == "LLM"
-    ]
+    llm = [s for s in spans if dict(s.attributes or {}).get("openinference.span.kind") == "LLM"]
     assert llm, f"No LLM span; spans found: {names}"
     assert llm[0].parent is not None
     assert llm[0].parent.span_id == turn.context.span_id
@@ -64,10 +59,14 @@ async def test_turn_emits_business_and_llm_spans(
 
 
 async def test_long_history_is_summarised_live(make_live_service: MakeService) -> None:
+    # A small window, so that three turns trigger a summary. The instruction zone is the
+    # app's default (800): the real prompt must fit it whole (it is never truncated),
+    # and it has grown past 400 tokens. History gets what is left, as before:
+    # 4400 - 1200 output - 800 instructions = 2400, minus the margin.
     service = make_live_service(
-        CONTEXT_WINDOW=4000,
+        CONTEXT_WINDOW=4400,
         MAX_OUTPUT_TOKENS=1200,
-        SYSTEM_INSTRUCTION_BUDGET=400,
+        SYSTEM_INSTRUCTION_BUDGET=800,
         RETRIEVED_CONTEXT_BUDGET=0,
         SUMMARY_TRIGGER_RATIO=0.05,
         KEEP_RECENT_TURNS=1,
