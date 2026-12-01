@@ -1,44 +1,69 @@
 """Shape of the evaluation-run trace (`evaluators` project) and the results
 posted to the experiment. Own in-memory tracer: nothing leaves the process."""
 
-from collections.abc import Callable
 from typing import Any
 
-import httpx2 as httpx  # the transport openai>=3 is built on (as in L19)
 import pytest
-from municipal_assistant.chat.service import ChatService
-from municipal_assistant.evaluation.dataset import dataset_examples, load_dataset
-from municipal_assistant.evaluation.phoenix_cli import EVALUATORS
 from municipal_assistant.evaluation.run_trace import (
     score_experiment,
     summary_attributes,
     task_latency_attributes,
     trace_id_hex,
-    usage_attributes,
 )
-from municipal_assistant.evaluation.task import EvaluationTask
-from municipal_assistant.llm.client import LLMResult
 from opentelemetry.context import Context
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
 )
+from phoenix.client.experiments import create_evaluator
 
-from .fakes import FakeOpenRouter, response_json
+# Ten cases in two dimensions, five each, as Phoenix returns examples (node ids).
+EXAMPLES = [
+    {
+        "id": f"{dimension}-{i:03d}",
+        "node_id": f"node-{dimension}-{i:03d}",
+        "input": {"text": f"question {dimension} {i}"},
+        "output": {"fields": {"amount": str(i)}, "urgency_level": "routine"},
+        "metadata": {"case_id": f"{dimension}-{i:03d}", "dimension": dimension},
+    }
+    for dimension in ("extract", "urgency")
+    for i in range(1, 6)
+]
 
-EXAMPLES = [ex | {"node_id": f"node-{ex['id']}"} for ex in dataset_examples(load_dataset())]
+
+def _not_applicable() -> dict[str, Any]:
+    return {"score": None, "label": "not_applicable", "explanation": "other dimension"}
+
+
+@create_evaluator(name="contract_valid", kind="CODE")
+def contract_valid(output: Any) -> bool:
+    return isinstance(output, dict) and output.get("_contract_valid") is True
+
+
+@create_evaluator(name="extraction_fields_match", kind="CODE")
+def extraction_fields_match(
+    output: Any, expected: Any, metadata: Any = None, **kwargs: object
+) -> bool | dict[str, Any]:
+    if (metadata or {}).get("dimension") != "extract":
+        return _not_applicable()
+    return isinstance(output, dict) and output.get("fields") == expected["fields"]
+
+
+@create_evaluator(name="urgency_level_matches", kind="CODE")
+def urgency_level_matches(
+    output: Any, expected: Any, metadata: Any = None, **kwargs: object
+) -> bool | dict[str, Any]:
+    if (metadata or {}).get("dimension") != "urgency":
+        return _not_applicable()
+    return isinstance(output, dict) and output.get("urgency_level") == expected["urgency_level"]
+
+
+EVALUATORS = [contract_valid, extraction_fields_match, urgency_level_matches]
 
 
 def reference_output(example: dict[str, Any], **changes: Any) -> dict[str, Any]:
-    expected = example["output"]
-    return {
-        "answer": "Gentile cittadino, ecco le informazioni.",
-        "fields": expected["fields"],
-        "urgency_level": expected["urgency_level"],
-        "urgency_rationale": expected["urgency_rationale"],
-        "_contract_valid": True,
-    } | changes
+    return example["output"] | {"_contract_valid": True} | changes
 
 
 def task_run(example: dict[str, Any], output: Any, error: str | None = None) -> dict:
@@ -180,58 +205,9 @@ async def test_task_errors_are_failed_cases_without_scores(tracer_and_spans) -> 
     assert len(submitted) == 27  # nothing posted for the failed task
 
 
-def llm(cost: float | None, latency: float, tokens: int | None = 100) -> LLMResult:
-    return LLMResult(
-        text="{}",
-        response_id="r",
-        requested_model="m",
-        model="m",
-        status="completed",
-        incomplete_reason=None,
-        input_tokens=tokens,
-        output_tokens=20,
-        reasoning_tokens=5,
-        cached_tokens=0,
-        cost=cost,
-        provider=None,
-        latency_seconds=latency,
-    )
-
-
-def test_usage_totals() -> None:
-    attrs = usage_attributes([llm(0.001, 1.0), llm(0.002, 3.0), llm(None, 2.0, None)])
-    assert attrs["evaluation.llm.calls"] == 3
-    assert attrs["evaluation.llm.input_tokens"] == 200
-    assert attrs["evaluation.llm.output_tokens"] == 60
-    assert attrs["evaluation.llm.total_tokens"] == 260
-    assert attrs["evaluation.llm.cost"] == 0.003
-    assert attrs["evaluation.llm.latency_mean_seconds"] == 2.0
-    assert attrs["evaluation.llm.latency_max_seconds"] == 3.0
-    assert usage_attributes([llm(None, 1.0)])["evaluation.llm.cost"] is None
-
-
 def test_task_latency_from_run_timestamps() -> None:
     runs = [task_run(ex, None) for ex in EXAMPLES[:3]]
     runs[2]["end_time"] = "2026-11-28T10:00:05+00:00"
     attrs = task_latency_attributes(runs)
     assert attrs["evaluation.task.latency_max_seconds"] == 5.0
     assert attrs["evaluation.task.latency_p50_seconds"] == 2.0
-
-
-async def test_task_records_every_model_call(
-    make_service: Callable[..., ChatService], fake_api: FakeOpenRouter
-) -> None:
-    replies = iter(["Not JSON at all.", None])
-
-    def respond(body: dict) -> httpx.Response:
-        raw = next(replies)
-        if raw is None:
-            return FakeOpenRouter.default_responder(body)
-        return httpx.Response(200, json=response_json(raw, body["model"]))
-
-    fake_api.responder = respond
-    task = EvaluationTask(make_service())
-    await task.run_task("first")  # contract violation: still a paid call
-    await task.run_task("second")
-    assert len(task.calls) == 2
-    assert all(call.input_tokens == 42 for call in task.calls)

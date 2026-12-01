@@ -9,9 +9,7 @@ Start Phoenix, then add the switch to whatever you run:
 | What | Switch | Phoenix project |
 | --- | --- | --- |
 | The API (web chat, uploads) | `uv run municipal-assistant-serve --trace`, or `TRACE_ENABLED=true` with `uvicorn --factory municipal_assistant.api.app:create_app` | `PHOENIX_PROJECT_NAME` |
-| The terminal chat | `uv run municipal-assistant --trace` | `PHOENIX_PROJECT_NAME` |
 | The acceptance runner | `uv run python -m municipal_assistant.acceptance --trace` | `PHOENIX_PROJECT_NAME` |
-| The golden-set evaluation | `uv run municipal-assistant-phoenix-eval run` | its experiment, plus `evaluators` |
 | The agent and RAG evaluation | `uv run municipal-assistant-agent-eval run` (docs/evaluation.md) | its experiment (the agent's spans per run), plus `evaluators` |
 
 ```bash
@@ -33,7 +31,7 @@ TRACE_ENABLED=true docker compose up -d app
 | --- | --- | --- |
 | `TRACE_ENABLED` | `false` | The API traces. The command-line tools use `--trace` instead. |
 | `PHOENIX_COLLECTOR_ENDPOINT` | `http://localhost:6006/v1/traces` | Where spans go (OTLP over HTTP). In compose: `CONTAINER_PHOENIX_COLLECTOR_ENDPOINT`, default `http://phoenix:6006/v1/traces`. |
-| `PHOENIX_PROJECT_NAME` | `municipal-assistant` | One project for all live traffic: CLI, web, acceptance. |
+| `PHOENIX_PROJECT_NAME` | `municipal-assistant` | One project for all live traffic: web, acceptance. |
 | `TRACE_HIDE_PAYLOADS` | `false` | `true` keeps texts out of the spans; see Privacy. |
 
 If tracing is on and Phoenix is not running, the app works normally. The exporter logs that it cannot send, and the spans are lost.
@@ -42,7 +40,7 @@ If tracing is on and Phoenix is not running, the app works normally. The exporte
 
 ### A web chat: one trace per chat
 
-The web API serves one turn per request. Each chat (one `chat_id` cookie) still gets a single trace, with the same shape as a terminal conversation:
+The web API serves one turn per request. Each chat (one `chat_id` cookie) still gets a single trace:
 
 ```
 chat.conversation                      session.id, chat.role; child of the caller's traceparent, if any
@@ -67,13 +65,9 @@ chat.conversation                      session.id, chat.role; child of the calle
 └─ chat.conversation.end               on "New chat": messages, turns ok and failed (red if any failed)
 ```
 
-- The anchor `chat.conversation` is ended as soon as it starts, so each turn appears in Phoenix as soon as it finishes. This is the terminal chat's pattern (`chat/service.py`); the web version is `ConversationAnchors` in `tracing.py`.
+- The anchor `chat.conversation` is ended as soon as it starts, so each turn appears in Phoenix as soon as it finishes. The pattern comes from the first terminal chat (removed, D-037); here it is `ConversationAnchors` in `tracing.py`.
 - A chat is kept in memory like its history. After a restart, a chat continues in a new trace with the same `session.id`, and Phoenix's **Sessions** view still groups the turns.
 - Every chat and upload response carries `X-Trace-Id`. With `X-Request-ID` and the `request.id` attribute, a trace and its audit records point to each other.
-
-### The terminal chat
-
-The same `chat.conversation` → `chat.turn` tree, with `chat.assemble_context` and `chat.summarize_history` under each turn (app/README.md, "Tracing").
 
 ### An upload
 

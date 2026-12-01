@@ -9,7 +9,6 @@ How the assistant is measured, where each check lives, and how to run it. The ag
 | **The chat agent** behind `POST /chat`: tool choice, arguments, dependencies, proposals, writes, outcome | `evaluation/agent/` | `tests/eval/agent/v1/golden.json` (18 cases) | `municipal-assistant-agent-eval run --suite agent` | experiment on dataset `municipal-assistant-agent` |
 | **RAG through the agent**: evidence shown to the model, abstention, citations | `evaluation/agent/` (scorers reuse `evaluation/metrics.py`) | `tests/eval/retrieval/v1/golden.json` (Luca's, 50 queries) | `municipal-assistant-agent-eval run --suite rag` | experiment on dataset `municipal-assistant-rag` |
 | **Retrieval alone**: recall@k, MRR, canaries, embedding and fusion variants | `evaluation/retrieval_eval.py` | the same retrieval golden set | `python -m municipal_assistant.evaluation.retrieval_eval` | none: report in `docs/retrieval-eval.md` |
-| **The terminal chat** (`ChatService`): extraction and urgency fields | `evaluation/` (task, scorers, `phoenix_cli.py`) | `evaluation/dataset.json` | `municipal-assistant-phoenix-eval run` | experiment on dataset `municipal-assistant-golden` |
 | **The release**: the Delivery Pack cases over HTTP and the three gates | `acceptance/` | `tests/acceptance/cases/v1/` | `python -m municipal_assistant.acceptance` | traces only (`--trace`) |
 | **Text extraction** of the corpus | `ingestion/evaluate_extraction.py` | `data/corpus/` | see `docs/extraction-eval.md` | none |
 
@@ -116,11 +115,11 @@ The experiment metadata records what the run was made of (L16 ch5–6):
 - the embedding model and the retrieval settings;
 - the git commit and whether the tree had uncommitted changes.
 
-The same prompt text is stored in **Prompts** as `municipal-assistant-agent`, with a new version only when it changes. The scores also form one trace per run in the `evaluators` project (`evaluation.run`), with pass rates per metric and per category, cost and latency, like the terminal chat's evaluation (app/README.md).
+The same prompt text is stored in **Prompts** as `municipal-assistant-agent`, with a new version only when it changes. The scores also form one trace per run in the `evaluators` project (`evaluation.run`), with pass rates per metric and per category, cost and latency. (The first terminal chat had its own golden set and evaluation; both were removed with it, D-037.)
 
 **To compare two versions** (a prompt, a model, the retrieval settings):
 1. Run a `baseline`, make one change, then run a `candidate` with `--notes` saying what changed, on the **same dataset version**, and compare the experiments in Phoenix.
-   The notes go into the experiment's description (shown in the experiments list), its metadata (`notes`) and the `evaluation.notes` attribute of the run trace. The terminal chat's `municipal-assistant-phoenix-eval run` takes the same option.
+   The notes go into the experiment's description (shown in the experiments list), its metadata (`notes`) and the `evaluation.notes` attribute of the run trace.
 2. Read the regressed cases one by one, per category (L16 ch5). A different path that still meets the contract is not a regression (L18 ch8).
 
 **To change a golden set:**

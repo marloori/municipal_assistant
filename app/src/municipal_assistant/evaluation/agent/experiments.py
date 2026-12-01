@@ -1,6 +1,6 @@
 """The agent and RAG suites as Phoenix experiments ("Datasets & Experiments" tab).
 
-The same flow as the terminal chat's evaluation (`evaluation/phoenix_cli.py`), reusing
+The same flow as the first terminal chat's evaluation (removed, D-037), reusing
 its parts:
 
 - the dataset is uploaded with stable example ids, and a new Phoenix version is made
@@ -196,7 +196,6 @@ async def run_experiment(
     prompt_sync = await sync_prompt(
         client,
         prompt,
-        settings,
         create=not dry_run,  # a dry run leaves no records behind
         identifier=AGENT_PROMPT_IDENTIFIER,
         model_name=settings.llm_model,

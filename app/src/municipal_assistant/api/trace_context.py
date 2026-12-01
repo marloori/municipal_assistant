@@ -1,6 +1,6 @@
 """Tracing of the web API's requests: chat turns and uploads (docs/tracing.md).
 
-A web chat gets the same trace as a terminal chat: one `chat.conversation` per chat,
+A web chat gets one trace: one `chat.conversation` per chat,
 with one `chat.turn` per message (`ConversationAnchors`). The turn holds either the
 confirm flow (`chat.confirm`) or the agent (`agent.run`), and answers with an
 `X-Trace-Id` header, so a turn can be found in Phoenix from the browser's network tab

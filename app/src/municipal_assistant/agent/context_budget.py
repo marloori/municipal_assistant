@@ -4,11 +4,13 @@ Zones: system instruction, history, retrieved context, user request, output
 buffer, plus a safety margin. Instruction and retrieved context are fixed
 allocations; history is the flexible zone that absorbs what is left. Impossible
 allocations raise instead of silently producing a zero-length history.
+
+Written for the first, terminal chat (removed, D-037); the agent's `TurnBudget`
+(`agent/budget.py`) builds one per app, with the instruction zone estimated
+from the real prompt and tool specs.
 """
 
 from dataclasses import dataclass
-
-from municipal_assistant.config import Settings
 
 
 @dataclass(frozen=True)
@@ -28,16 +30,6 @@ class ContextBudget:
             raise ValueError("No space remains for input")
         if self.system_instruction + self.retrieved_context > self.available_for_input:
             raise ValueError("Fixed zone allocations exceed the input budget")
-
-    @classmethod
-    def from_settings(cls, settings: Settings) -> "ContextBudget":
-        return cls(
-            context_window=settings.context_window,
-            output_buffer=settings.max_output_tokens,
-            system_instruction=settings.system_instruction_budget,
-            retrieved_context=settings.retrieved_context_budget,
-            margin=settings.context_margin,
-        )
 
     @property
     def available_for_input(self) -> int:

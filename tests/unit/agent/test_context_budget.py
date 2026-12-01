@@ -1,7 +1,5 @@
 import pytest
-from municipal_assistant.chat.budget import ContextBudget, ContextOverflowError
-
-from .fakes import make_settings
+from municipal_assistant.agent.context_budget import ContextBudget, ContextOverflowError
 
 
 def test_lecture_example_history_allocation() -> None:
@@ -9,11 +7,6 @@ def test_lecture_example_history_allocation() -> None:
     budget = ContextBudget(8192, 1000, 400, 3000)
     assert budget.available_for_input == 8192 - 1000 - 32
     assert budget.history_budget(200) == 3560
-
-
-def test_output_buffer_is_max_output_tokens() -> None:
-    settings = make_settings(MAX_OUTPUT_TOKENS=1234)
-    assert ContextBudget.from_settings(settings).output_buffer == 1234
 
 
 @pytest.mark.parametrize(

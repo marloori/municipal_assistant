@@ -6,27 +6,18 @@ Both syncs are idempotent, so they can run on every evaluation:
   upload against its latest version by id and content: unchanged cases are
   carried over, edited ones patched, removed ones deleted, new ones added, and
   a new dataset version is created only when something changed.
-- Prompt: the chat system prompt is stored in Phoenix's prompt hub. A new
+- Prompt: the agent's prompt is stored in Phoenix's prompt hub. A new
   prompt version is created only when the template's content hash differs
   from the latest stored version.
 """
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 from phoenix.client import AsyncClient
 from phoenix.client.types import PromptVersion
 
-from municipal_assistant.config import Settings
-from municipal_assistant.evaluation.dataset import (
-    DEFAULT_DATASET_PATH,
-    dataset_examples,
-    load_dataset,
-)
 from municipal_assistant.prompts.loader import PromptTemplate
-
-PROMPT_IDENTIFIER = "municipal-assistant-chat-system"
 
 
 @dataclass(frozen=True)
@@ -43,23 +34,6 @@ class PromptSync:
     identifier: str
     version_id: str | None  # None only when not created (dry run, absent)
     created_version: bool
-
-
-async def upload_dataset(
-    client: AsyncClient,
-    dataset_name: str,
-    dataset_path: Path = DEFAULT_DATASET_PATH,
-) -> DatasetSync:
-    dataset = load_dataset(dataset_path)
-    return await upload_examples(
-        client,
-        dataset_name,
-        dataset_examples(dataset),
-        description=(
-            f"Municipal assistant golden set {dataset['dataset_id']} "
-            f"(local version {dataset['version']}): {dataset.get('description', '')}"
-        ),
-    )
 
 
 async def upload_examples(
@@ -96,28 +70,25 @@ async def _latest_dataset_version(client: AsyncClient, name: str) -> str | None:
 async def sync_prompt(
     client: AsyncClient,
     prompt: PromptTemplate,
-    settings: Settings,
     *,
     create: bool = True,
-    identifier: str = PROMPT_IDENTIFIER,
-    model_name: str | None = None,
-    prompt_description: str = "System prompt of the municipal assistant chatbot.",
-    source: str | None = None,
+    identifier: str,
+    model_name: str,
+    prompt_description: str,
+    source: str,
 ) -> PromptSync:
-    """`identifier`, `model_name` and `source` default to the terminal chat's prompt;
-    the agent evaluation passes its own (evaluation/agent/experiments.py)."""
+    """Store `prompt` under `identifier`, unless its content hash is already the latest."""
     latest = await _latest_prompt_version(client, identifier)
     if latest is not None and latest.metadata.get("content_hash") == prompt.version:
         return PromptSync(identifier, latest.id, created_version=False)
     if not create:
         return PromptSync(identifier, None, created_version=False)
-    source = source or f"prompts/{prompt.name}.txt"
     created = await client.prompts.create(
         name=identifier,
         prompt_description=prompt_description,
         version=PromptVersion(
             [{"role": "system", "content": prompt.text}],
-            model_name=model_name or settings.model_name,
+            model_name=model_name,
             model_provider="OPENAI",  # OpenAI-compatible API (OpenRouter, Ollama, vLLM)
             template_format="NONE",
             description=f"{source}, content hash {prompt.version}",
@@ -131,9 +102,7 @@ def _prompt_metadata(prompt: PromptTemplate, source: str) -> dict[str, Any]:
     return {"content_hash": prompt.version, "file": source}
 
 
-async def _latest_prompt_version(
-    client: AsyncClient, identifier: str = PROMPT_IDENTIFIER
-) -> PromptVersion | None:
+async def _latest_prompt_version(client: AsyncClient, identifier: str) -> PromptVersion | None:
     try:
         return await client.prompts.get(prompt_identifier=identifier)
     except Exception:  # no prompt with this identifier yet

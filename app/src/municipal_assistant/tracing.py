@@ -6,13 +6,12 @@ before exit so the batch processor flushes. Without setup, every span of the app
 goes to OpenTelemetry's no-op provider and costs nothing.
 
 Who turns it on (docs/tracing.md):
-- the terminal chat and the evaluation: `--trace`;
+- the evaluation: `--trace`;
 - the API: `TRACE_ENABLED=true`, or `municipal-assistant-serve --trace`;
 - the acceptance runner: `--trace`.
 
-OpenInference auto-instruments every OpenAI SDK call: `responses.create` (the
-terminal chat), `chat.completions.create` (the web agent) and `embeddings.create`
-(retrieval and ingestion). The app adds business spans on top: `chat.*`,
+OpenInference auto-instruments every OpenAI SDK call: `chat.completions.create`
+(the agent) and `embeddings.create` (retrieval and ingestion). The app adds business spans on top: `chat.*`,
 `agent.*`, the tools, `retrieval.search`, `case_service`, `ingestion.*`.
 
 Privacy: `TRACE_HIDE_PAYLOADS=true` keeps message texts, tool arguments and
@@ -167,10 +166,10 @@ class _Conversation:
 
 
 class ConversationAnchors:
-    """One `chat.conversation` trace per web chat, as in the terminal chat.
+    """One `chat.conversation` trace per web chat.
 
-    The web API serves one turn per request, so the terminal chat's context
-    manager cannot span a conversation. Instead, the first turn of a chat
+    The web API serves one turn per request, so no context manager can span a
+    conversation. Instead, the first turn of a chat
     starts the anchor span and ends it at once (a span reaches Phoenix only
     once ended), and every later turn of that chat is started as its child:
 
