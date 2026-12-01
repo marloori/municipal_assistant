@@ -1517,5 +1517,34 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 
 **Open:**
 - **The first real baseline on the development model.** Then freeze agent golden set v1, or change it into v2, before comparing anything.
-- **The environments.** The root `.venv` has the agent's dependencies but not `phoenix.client`, which is in `app`'s dev group; `app/.venv` is stale (no `qdrant_client`). The Phoenix commands, Lorenzo's included, need one environment with both. The layout clean-up is still pending.
+- ~~**The environments.**~~ Resolved by D-036: one `.venv` at the root now holds the agent's dependencies and `phoenix.client`.
+
+## D-036 — One uv workspace, run from the root only (2026-12-01)
+
+**Context:**
+- D-001 made the root a uv workspace with the members `app` and `dummy_cases`. The terminal chat's branch, merged later, kept `app/` as a standalone project: its own `uv.lock`, `.python-version`, `pytest.ini`, `dev` group and `tests/` (integration brief, overlap 1; `docs/status.md`, 29 Nov).
+- uv takes the nearest `pyproject.toml` as the current project. Running it from `app/` therefore synced `app` alone, with `app`'s dev group, and removed `dummy-cases` and the root tools. Running it from the root removed `arize-phoenix` and `pytest-asyncio` again. The installed packages depended on the directory, and no single environment could run both test suites and the Phoenix commands.
+
+**Decision:**
+- **One lock, one `.venv`, one dev toolchain, all at the root.**
+  - The `dev` group of `app` (`arize-phoenix`, `pytest-asyncio`, newer `pytest`, `ruff`, `ty`) is merged into the root `dev` group. Members declare no dependency groups.
+  - The root sets `default-groups = "all"`, so a plain `uv sync` installs every group, `rerank` included.
+  - `app/uv.lock`, `app/.python-version`, `app/pytest.ini` and `app/.venv` are removed.
+- **Run uv from the root only.** Inside a member directory, `uv sync` still syncs that member alone: uv has no setting against it. The READMEs and `CLAUDE.md` say so.
+- **One test tree:**
+  - `app/tests/unit` moved to `tests/unit/chat_service`, and `app/tests/smoke` to `tests/smoke`;
+  - the `integration` marker became `live`, as agreed on 29 Nov;
+  - `asyncio_mode = "auto"` moved into the root pytest config;
+  - the in-memory span fixture now reuses the process's tracer provider, as the other tracing tests do, and undoes the OpenAI instrumentation after its folder. OpenTelemetry accepts one global provider per process, and both suites now run in one.
+  - `test_config.py` checked `REPO_ROOT` against the git-ignored `CLAUDE.md`; it now checks the root `uv.lock`.
+- **Images:** the Dockerfiles pass `--no-default-groups` instead of `--no-dev`, so no group reaches an image even though they are all defaults now. A dry run of the app image's sync installs no dev tool.
+- **One ruff convention:** `app/ruff.toml` (88 columns, E501 enforced) is removed, and the root config (100 columns, E501 ignored, plus the S and PLE rules) now applies to the whole repository.
+  - Before, `app/ruff.toml` applied to all of `app/`, Luca's code included: `uv run ruff check .` reported 791 findings (778 E501, 13 I001), and 50 files were "unformatted".
+  - After: one import fixed and 18 files reformatted (Lorenzo's terminal chat and the evaluation code, which was written at 88 columns). The `git` calls in `evaluation/provenance.py` get the same `# noqa: S603/S607` as the acceptance runner: fixed subcommands, no user input. `ruff check .` and `ruff format --check .` are clean.
+
+**Verification:**
+- `uv sync` at the root installs the app, the dummy case service, Phoenix with its client, pytest-asyncio, ruff, ty and the `rerank` group. A second `uv sync --locked` changes nothing.
+- `uv run pytest` from the root: 874 passed, 12 skipped, 7 deselected (`live`), in one run. Before, this took two runs in two environments: 791 and 83.
+- `pytest -m live --collect-only tests/smoke` collects the 7 smoke tests.
+- ty no longer reports `phoenix.client` as unresolved; its 11 remaining diagnostics are in older root tests (`TestClient` and `httpx2`, `docs/status.md`).
 

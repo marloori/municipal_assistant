@@ -1,7 +1,7 @@
 import pytest
-
 from municipal_assistant.chat.budget import ContextBudget, ContextOverflowError
-from tests.unit.fakes import make_settings
+
+from .fakes import make_settings
 
 
 def test_lecture_example_history_allocation() -> None:

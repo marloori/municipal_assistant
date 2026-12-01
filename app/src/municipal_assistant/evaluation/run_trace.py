@@ -101,9 +101,7 @@ def evaluators_tracer_provider(settings: Settings) -> TracerProvider:
         resource=Resource({ResourceAttributes.PROJECT_NAME: EVALUATORS_PROJECT})
     )
     provider.add_span_processor(
-        BatchSpanProcessor(
-            OTLPSpanExporter(endpoint=settings.phoenix_collector_endpoint)
-        )
+        BatchSpanProcessor(OTLPSpanExporter(endpoint=settings.phoenix_collector_endpoint))
     )
     return provider
 
@@ -134,9 +132,7 @@ async def score_experiment(
     by_id = {str(ex.get("node_id") or ex["id"]): ex for ex in examples}
     parent = trace.set_span_in_context(root)
     summary = RunSummary(
-        evaluators={
-            e.name: {"applicable": 0, "passed": 0, "errors": 0} for e in evaluators
-        }
+        evaluators={e.name: {"applicable": 0, "passed": 0, "errors": 0} for e in evaluators}
     )
     # Task runs arrive in completion order; score them in dataset order so the
     # trace always reads extract-001 ... urgency-005.
@@ -200,9 +196,7 @@ async def score_experiment(
                 for o in outcomes
                 if o.applicable and not o.passed and o.name not in informational
             ]
-            case = CaseOutcome(
-                case_id, metadata.get("dimension"), run["id"], not failed, failed
-            )
+            case = CaseOutcome(case_id, metadata.get("dimension"), run["id"], not failed, failed)
             summary.cases.append(case)
             case_span.set_attribute("evaluation.passed", case.passed)
             case_span.set_attribute(
@@ -211,9 +205,7 @@ async def score_experiment(
             )
             if failed:
                 case_span.set_attribute("evaluation.failed_evaluators", failed)
-                case_span.set_status(
-                    Status(StatusCode.ERROR, "failed: " + ", ".join(failed))
-                )
+                case_span.set_status(Status(StatusCode.ERROR, "failed: " + ", ".join(failed)))
     return summary
 
 
@@ -275,17 +267,11 @@ async def _evaluate(
                 {
                     "experiment_run_id": run["id"],
                     "name": evaluator.name,
-                    "annotator_kind": str(
-                        getattr(evaluator.kind, "value", evaluator.kind)
-                    ),
+                    "annotator_kind": str(getattr(evaluator.kind, "value", evaluator.kind)),
                     "start_time": started.isoformat(),
                     "end_time": ended.isoformat(),
                     "result": (
-                        {
-                            k: result[k]
-                            for k in ("score", "label", "explanation")
-                            if k in result
-                        }
+                        {k: result[k] for k in ("score", "label", "explanation") if k in result}
                         if result is not None
                         else None
                     ),
@@ -323,9 +309,7 @@ def usage_attributes(calls: Sequence[LLMResult]) -> dict[str, int | float | None
         "evaluation.llm.latency_mean_seconds": (
             round(statistics.fmean(latencies), 3) if latencies else None
         ),
-        "evaluation.llm.latency_max_seconds": (
-            round(max(latencies), 3) if latencies else None
-        ),
+        "evaluation.llm.latency_max_seconds": (round(max(latencies), 3) if latencies else None),
     }
 
 
@@ -364,8 +348,6 @@ def summary_attributes(summary: RunSummary) -> dict[str, int | float]:
         attributes[f"evaluation.evaluator.{name}.applicable"] = counts["applicable"]
         attributes[f"evaluation.evaluator.{name}.passed"] = counts["passed"]
         attributes[f"evaluation.evaluator.{name}.pass_rate"] = (
-            round(counts["passed"] / counts["applicable"], 4)
-            if counts["applicable"]
-            else 0.0
+            round(counts["passed"] / counts["applicable"], 4) if counts["applicable"] else 0.0
         )
     return attributes

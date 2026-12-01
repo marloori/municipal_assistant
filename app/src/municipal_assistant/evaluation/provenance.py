@@ -66,8 +66,9 @@ def _app_version() -> str | None:
 def _git_state() -> tuple[str | None, bool | None]:
     def git(*args: str) -> str | None:
         try:
-            done = subprocess.run(
-                ["git", "-C", str(REPO_ROOT), *args],
+            # Fixed git subcommands, no user input: the subprocess warnings do not apply.
+            done = subprocess.run(  # noqa: S603
+                ["git", "-C", str(REPO_ROOT), *args],  # noqa: S607
                 capture_output=True,
                 text=True,
                 timeout=5,

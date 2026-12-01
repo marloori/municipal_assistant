@@ -17,9 +17,9 @@ WORKDIR /srv
 COPY pyproject.toml uv.lock ./
 COPY app/pyproject.toml app/pyproject.toml
 COPY dummy_cases/pyproject.toml dummy_cases/pyproject.toml
-RUN uv sync --frozen --no-dev --package dummy-cases --no-install-workspace
+RUN uv sync --frozen --no-default-groups --package dummy-cases --no-install-workspace
 COPY dummy_cases/ dummy_cases/
-RUN uv sync --frozen --no-dev --package dummy-cases --no-editable
+RUN uv sync --frozen --no-default-groups --package dummy-cases --no-editable
 
 FROM python:3.12-slim-bookworm
 RUN useradd --system --uid 10001 --no-create-home dummy

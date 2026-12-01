@@ -68,9 +68,7 @@ def history_tokens(
     messages = ([summary_message(summary)] if summary else []) + [
         m for turn in turns for m in turn.messages()
     ]
-    return sum(
-        counter.count_messages([m]) - counter.count_messages([]) for m in messages
-    )
+    return sum(counter.count_messages([m]) - counter.count_messages([]) for m in messages)
 
 
 def render_request(user_request: str, chunks: Sequence[str]) -> str:
@@ -115,9 +113,9 @@ def assemble_prompt(
     kept_summary = summary
     available = history_tokens(counter, summary, active_turns)
     while True:
-        history: list[InputMessage] = (
-            [summary_message(kept_summary)] if kept_summary else []
-        ) + [m for turn in kept_turns for m in turn.messages()]
+        history: list[InputMessage] = ([summary_message(kept_summary)] if kept_summary else []) + [
+            m for turn in kept_turns for m in turn.messages()
+        ]
         # The instruction travels as `instructions=`; count it as a message anyway.
         estimate = counter.count_messages([instruction_message, *history, final_user])
         if estimate <= budget.available_for_input:
@@ -150,6 +148,4 @@ def assemble_prompt(
         summary_in_prompt=kept_summary is not None,
         estimated_input_tokens=estimate,
     )
-    return AssembledPrompt(
-        instructions=instructions, input=[*history, final_user], stats=stats
-    )
+    return AssembledPrompt(instructions=instructions, input=[*history, final_user], stats=stats)

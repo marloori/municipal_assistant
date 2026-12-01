@@ -19,9 +19,9 @@ WORKDIR /srv
 COPY pyproject.toml uv.lock ./
 COPY app/pyproject.toml app/pyproject.toml
 COPY dummy_cases/pyproject.toml dummy_cases/pyproject.toml
-RUN uv sync --frozen --no-dev --package municipal-assistant --no-install-workspace
+RUN uv sync --frozen --no-default-groups --package municipal-assistant --no-install-workspace
 COPY app/ app/
-RUN uv sync --frozen --no-dev --package municipal-assistant --no-editable
+RUN uv sync --frozen --no-default-groups --package municipal-assistant --no-editable
 
 FROM python:3.12-slim-bookworm
 # opencv-python, pulled in by rapidocr, loads these shared libraries even without a display.

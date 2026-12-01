@@ -6,11 +6,10 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 import httpx2 as httpx  # the transport openai>=3 is built on (as in L19)
-from openai import AsyncOpenAI
-
 from municipal_assistant.assistant_output import EXTRACTION_FIELDS
 from municipal_assistant.config import Settings
 from municipal_assistant.llm.tokens import InputMessage
+from openai import AsyncOpenAI
 
 
 def make_settings(**overrides: Any) -> Settings:
@@ -41,9 +40,7 @@ def response_json(
         "created_at": 0,
         "model": model,
         "status": status,
-        "incomplete_details": (
-            {"reason": incomplete_reason} if incomplete_reason else None
-        ),
+        "incomplete_details": ({"reason": incomplete_reason} if incomplete_reason else None),
         "output": [
             {
                 "type": "message",

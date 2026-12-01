@@ -154,15 +154,9 @@ def failure_category(
 ) -> str:
     """The L18 ch7 category to look at first; the categories can coexist."""
     if not completed:
-        return (
-            "budget_exhausted"
-            if outcome == "stopped:iterations"
-            else "early_termination"
-        )
+        return "budget_exhausted" if outcome == "stopped:iterations" else "early_termination"
     if not process_ok:
         return "wrong_action"
     if not outcome_ok:
-        return (
-            "observation_misuse"  # right tools, wrong reply: compare results and claims
-        )
+        return "observation_misuse"  # right tools, wrong reply: compare results and claims
     return "none"

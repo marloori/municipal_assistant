@@ -13,7 +13,7 @@ How the assistant is measured, where each check lives, and how to run it. The ag
 | **The release**: the Delivery Pack cases over HTTP and the three gates | `acceptance/` | `tests/acceptance/cases/v1/` | `python -m municipal_assistant.acceptance` | traces only (`--trace`) |
 | **Text extraction** of the corpus | `ingestion/evaluate_extraction.py` | `data/corpus/` | see `docs/extraction-eval.md` | none |
 
-Commands run from the repository root with `uv run --project app …`. The suites answer different questions; none replaces another. The acceptance runner gives the go/no-go; the experiments say *why* a behaviour changed, and on which category.
+Commands run from the repository root with `uv run …` (one workspace, one `.venv`: D-036). The suites answer different questions; none replaces another. The acceptance runner gives the go/no-go; the experiments say *why* a behaviour changed, and on which category.
 
 ## The agent suites
 
@@ -88,16 +88,16 @@ When an answer is wrong, read the metrics from retrieval to generation, as L16 c
 Every run makes real model calls, so it can cost money and time. The chat model, the embedding endpoint and Qdrant with the corpus indexed must be up, as for the app; the case service is not needed.
 
 ```bash
-uv run --project app municipal-assistant-agent-eval check                    # both golden sets, no services
-uv run --project app municipal-assistant-agent-eval local --suite agent      # in process, no Phoenix
-uv run --project app municipal-assistant-agent-eval local --suite rag --only Q01,F01 --repetitions 3
+uv run municipal-assistant-agent-eval check                    # both golden sets, no services
+uv run municipal-assistant-agent-eval local --suite agent      # in process, no Phoenix
+uv run municipal-assistant-agent-eval local --suite rag --only Q01,F01 --repetitions 3
 
-uv run --project app phoenix serve                                           # then:
-uv run --project app municipal-assistant-agent-eval upload --suite all       # datasets (idempotent)
-uv run --project app municipal-assistant-agent-eval run --suite agent --dataset-version latest --purpose baseline
-uv run --project app municipal-assistant-agent-eval run --suite agent --dataset-version latest --purpose candidate --notes "k=8 instead of 5"
-uv run --project app municipal-assistant-agent-eval run --suite rag --dataset-version latest --repetitions 3
-uv run --project app municipal-assistant-agent-eval run --suite agent --dry-run 3   # wiring check, nothing saved
+uv run phoenix serve                                           # then:
+uv run municipal-assistant-agent-eval upload --suite all       # datasets (idempotent)
+uv run municipal-assistant-agent-eval run --suite agent --dataset-version latest --purpose baseline
+uv run municipal-assistant-agent-eval run --suite agent --dataset-version latest --purpose candidate --notes "k=8 instead of 5"
+uv run municipal-assistant-agent-eval run --suite rag --dataset-version latest --repetitions 3
+uv run municipal-assistant-agent-eval run --suite agent --dry-run 3   # wiring check, nothing saved
 ```
 
 - **Local runs** print each case, each metric's pass count, a summary by category and the cost counters (model calls, tool calls, tokens and time, kept apart as L18 ch8 asks). They write `output/agent-eval/<timestamp>/<suite>.json`, which is git-ignored.
@@ -135,7 +135,7 @@ This walkthrough compares two versions of the assistant on the same questions. T
 ### 0. Once: the environment and the services
 
 ```bash
-uv sync --project app        # the app's venv, with the dev group (Phoenix client and server)
+uv sync                      # from the root: the app, the dummy case service, every dev tool (Phoenix included)
 ```
 
 The suites call the real services, as the app does: the chat model (`LLM_*`), the embedding server (`EMBEDDING_*`) and Qdrant (`QDRANT_URL`). They read them from `.env`. The case service and PostgreSQL are not needed: the agent suite uses a fixture.
@@ -146,7 +146,7 @@ Pick one way and keep using it, because the experiments live in its storage:
 
 | Way | Command | Where the data lives |
 | --- | --- | --- |
-| On the host | `uv run --project app phoenix serve` | `~/.phoenix`, or the folder in `PHOENIX_WORKING_DIR` |
+| On the host | `uv run phoenix serve` | `~/.phoenix`, or the folder in `PHOENIX_WORKING_DIR` |
 | In compose | `docker compose --profile observability up -d phoenix` | the `phoenix_data` volume; `docker compose down -v` **deletes it** |
 
 Nothing else is needed for storing results. `upload` and `run` find Phoenix at `http://localhost:6006`. Set `PHOENIX_BASE_URL` (REST API) and `PHOENIX_COLLECTOR_ENDPOINT` (traces) only when it runs elsewhere. `TRACE_ENABLED` is not needed: `run` sets up its own tracing. What one `run` stores:
@@ -172,8 +172,8 @@ When unsure, or when the chat model or the system prompt changes, run both: they
 ### 3. Upload the datasets and note their versions
 
 ```bash
-uv run --project app municipal-assistant-agent-eval check                # validates both golden sets, no services
-uv run --project app municipal-assistant-agent-eval upload --suite all
+uv run municipal-assistant-agent-eval check                # validates both golden sets, no services
+uv run municipal-assistant-agent-eval upload --suite all
 # Phoenix dataset 'municipal-assistant-rag' (…@v1): 50 examples, new version RGF0YXNldFZlcnNpb246…
 ```
 
@@ -186,7 +186,7 @@ Two runs can be compared only on the same dataset version. Pass that id to `--da
 With the current settings and index:
 
 ```bash
-uv run --project app municipal-assistant-agent-eval run --suite rag \
+uv run municipal-assistant-agent-eval run --suite rag \
   --dataset-version <id> --purpose baseline --repetitions 3 \
   --notes "bge-m3, hybrid RRF k=60, k=10"
 ```
@@ -209,11 +209,11 @@ Vectors of different models are never mixed. Each embedding model has its own Qd
 
    ```bash
    # Directly, without the API: the quickest
-   uv run --project app python -m municipal_assistant.ingestion.index_corpus data/corpus --recreate
+   uv run python -m municipal_assistant.ingestion.index_corpus data/corpus --recreate
 
    # Or through POST /documents, as the acceptance tests do.
    # Restart the API first, so it reads the new EMBEDDING_MODEL.
-   uv run --project app python -m municipal_assistant.ingestion.ingest_corpus data/corpus --app-url http://127.0.0.1:8000
+   uv run python -m municipal_assistant.ingestion.ingest_corpus data/corpus --app-url http://127.0.0.1:8000
    ```
 
    Both run the same `ingest_pdf` pipeline: extraction, OCR, chunking, embedding and indexing. `index_corpus` ends with a sample search, so you can see at once that the new vectors work.
@@ -226,7 +226,7 @@ For a change that does not touch the index (a prompt, the chat model, `RETRIEVAL
 ### 6. Run the candidate
 
 ```bash
-uv run --project app municipal-assistant-agent-eval run --suite rag \
+uv run municipal-assistant-agent-eval run --suite rag \
   --dataset-version <same id> --purpose candidate --repetitions 3 \
   --notes "embeddings: qwen3-embedding:4b instead of bge-m3"
 ```
@@ -252,7 +252,7 @@ The name is derived from the model: `chunks__` plus the model id in lower case, 
 
 ```bash
 # Development: reads .env from the repository root
-uv run --project app python -c "from municipal_assistant.config import get_settings; from municipal_assistant.ingestion.index import collection_name; print(collection_name(get_settings().embedding_model))"
+uv run python -c "from municipal_assistant.config import get_settings; from municipal_assistant.ingestion.index import collection_name; print(collection_name(get_settings().embedding_model))"
 
 # Production (compose): reads the container's environment
 docker compose exec app python -c "from municipal_assistant.config import get_settings; from municipal_assistant.ingestion.index import collection_name; print(collection_name(get_settings().embedding_model))"

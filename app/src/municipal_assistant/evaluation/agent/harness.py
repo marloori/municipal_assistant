@@ -78,9 +78,7 @@ class OutcomeCollector(SpanProcessor):
         call_id = attributes.get("tool.call_id")
         if call_id is not None:
             with self._lock:
-                self._outcomes[(thread, str(call_id))] = str(
-                    attributes.get("tool.outcome", "ok")
-                )
+                self._outcomes[(thread, str(call_id))] = str(attributes.get("tool.outcome", "ok"))
         if span.name == "agent.tools_phase" and any(
             event.name == "action_as_text.nudge" for event in span.events
         ):
@@ -216,23 +214,17 @@ class RecordingRetriever:
 class RecordingToolbox(Toolbox):
     """Luca's toolbox, unchanged; each call is recorded with its result and outcome."""
 
-    def __init__(
-        self, search: PolicySearch, cases: Any, collector: OutcomeCollector
-    ) -> None:
+    def __init__(self, search: PolicySearch, cases: Any, collector: OutcomeCollector) -> None:
         super().__init__(search, cases)
         self._collector = collector
         self.calls: list[RecordedCall] = []
         self.state: TurnState | None = None
 
-    def execute(
-        self, call: ToolCall, state: TurnState, allowed: tuple[str, ...]
-    ) -> str:
+    def execute(self, call: ToolCall, state: TurnState, allowed: tuple[str, ...]) -> str:
         self.state = state
         result = super().execute(call, state, allowed)
         outcome = self._collector.pop_outcome(call.id)
-        self.calls.append(
-            RecordedCall(call.id, call.name, call.arguments, result, outcome)
-        )
+        self.calls.append(RecordedCall(call.id, call.name, call.arguments, result, outcome))
         return result
 
     def start_turn(self) -> None:
@@ -255,9 +247,7 @@ class FixtureCases:
 
     def list_cases(self) -> list[CaseSummary]:
         self._check()
-        return [
-            CaseSummary.model_validate(c.model_dump()) for c in self._cases.values()
-        ]
+        return [CaseSummary.model_validate(c.model_dump()) for c in self._cases.values()]
 
     def get_case(self, case_reference: str) -> Case:
         self._check()
@@ -280,9 +270,7 @@ class FixtureCases:
             follow_ups=[],
         )
         self._cases[reference] = case
-        self.writes.append(
-            {"kind": "case", "id": reference, "case_reference": reference}
-        )
+        self.writes.append({"kind": "case", "id": reference, "case_reference": reference})
         return case
 
     def add_follow_up(self, case_reference: str, note: str) -> FollowUp:
@@ -343,9 +331,7 @@ class AgentRig:
     model_timeout_s: float = 60.0
     budget: TurnBudget | None = None
 
-    def conversation(
-        self, fixture: Sequence[Case], case_service: str = "ok"
-    ) -> "Conversation":
+    def conversation(self, fixture: Sequence[Case], case_service: str = "ok") -> "Conversation":
         return Conversation(self, fixture, case_service)
 
 
@@ -385,9 +371,7 @@ def rig_from_settings(settings: Settings) -> AgentRig:
 class Conversation:
     """One chat, sent turn by turn as `POST /chat` would handle it."""
 
-    def __init__(
-        self, rig: AgentRig, fixture: Sequence[Case], case_service: str
-    ) -> None:
+    def __init__(self, rig: AgentRig, fixture: Sequence[Case], case_service: str) -> None:
         self._collector = outcome_collector()
         self.model = RecordingModel(rig.model)
         self.retriever = RecordingRetriever(rig.searcher)
@@ -437,11 +421,7 @@ class Conversation:
         self.toolbox.start_turn()
         model_calls_before = len(self.model.calls)
         answer = self.agent.run(message, history, role)
-        reply = (
-            f"{DISCARDED} {answer.reply}"
-            if step.discarded is not None
-            else answer.reply
-        )
+        reply = f"{DISCARDED} {answer.reply}" if step.discarded is not None else answer.reply
         if answer.proposal is not None:
             self.proposals.put(self.chat_id, answer.proposal)
         else:
@@ -504,9 +484,7 @@ def run_chat(
         chat.send(message, role)
     agent_turns = [t.index for t in chat.turns if t.path == "agent"]
     confirm_turns = [
-        t
-        for t in chat.turns
-        if t.path == "confirm" and t.message.strip().lower() == "confirm"
+        t for t in chat.turns if t.path == "confirm" and t.message.strip().lower() == "confirm"
     ]
     model_calls = [c for t in chat.turns for c in t.model_calls]
     return {

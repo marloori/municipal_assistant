@@ -120,9 +120,7 @@ def summarise(results: Sequence[CaseResult], suite: Suite) -> dict[str, Any]:
     metrics: dict[str, dict[str, Any]] = {}
     for name in suite.scorers:
         applicable = [
-            r.scores[name]
-            for r in results
-            if r.scores[name]["label"] != "not_applicable"
+            r.scores[name] for r in results if r.scores[name]["label"] != "not_applicable"
         ]
         values = [s["score"] for s in applicable if s["score"] is not None]
         metrics[name] = {
@@ -135,9 +133,7 @@ def summarise(results: Sequence[CaseResult], suite: Suite) -> dict[str, Any]:
     for r in results:
         by_dimension[r.dimension].append(r)
     usage = [r.output.get("usage") or {} for r in results]
-    tokens = [u.get("prompt_tokens") for u in usage] + [
-        u.get("completion_tokens") for u in usage
-    ]
+    tokens = [u.get("prompt_tokens") for u in usage] + [u.get("completion_tokens") for u in usage]
     seconds = [float(r.output.get("seconds") or 0) for r in results]
     return {
         "runs": len(results),
@@ -152,9 +148,7 @@ def summarise(results: Sequence[CaseResult], suite: Suite) -> dict[str, Any]:
             }
             for d, rs in sorted(by_dimension.items())
         },
-        "failed": sorted(
-            {f"{r.case_id}#{r.repetition}" for r in results if not r.passed}
-        ),
+        "failed": sorted({f"{r.case_id}#{r.repetition}" for r in results if not r.passed}),
         "cost": {
             "model_calls": sum(int(u.get("model_calls") or 0) for u in usage),
             "tool_calls": sum(int(u.get("tool_calls") or 0) for u in usage),
@@ -211,11 +205,7 @@ def print_summary(summary: Mapping[str, Any]) -> None:
     )
     for name, m in summary["metrics"].items():
         note = " (informational)" if m["informational"] else ""
-        mean = (
-            f", mean {m['mean']}"
-            if m["mean"] is not None and m["mean"] not in (0, 1)
-            else ""
-        )
+        mean = f", mean {m['mean']}" if m["mean"] is not None and m["mean"] not in (0, 1) else ""
         print(f"    {name}: {m['passed']}/{m['applicable']}{mean}{note}")
     print("  by category:")
     for name, d in summary["dimensions"].items():

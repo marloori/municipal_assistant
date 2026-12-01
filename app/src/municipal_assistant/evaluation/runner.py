@@ -75,8 +75,7 @@ async def run_evaluation(
 
         output = task_result["output"]
         evaluator_scores = {
-            name: scorer(output, case["output"])
-            for name, scorer in evaluators[dimension].items()
+            name: scorer(output, case["output"]) for name, scorer in evaluators[dimension].items()
         }
         score_value = sum(evaluator_scores.values()) / len(evaluator_scores)
         passed = all(evaluator_scores.values())

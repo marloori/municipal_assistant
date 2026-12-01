@@ -1,6 +1,6 @@
 """`municipal-assistant-agent-eval`: evaluate the chat agent, locally or in Phoenix.
 
-From the repository root (`uv run --project app municipal-assistant-agent-eval ...`):
+From the repository root (`uv run municipal-assistant-agent-eval ...`):
 
     check                                         # validate both golden sets
     local --suite agent                           # in process, no Phoenix needed
@@ -44,29 +44,19 @@ def _parser() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
-    commands.add_parser(
-        "check", help="Validate both golden sets (no model, no Phoenix)"
-    )
+    commands.add_parser("check", help="Validate both golden sets (no model, no Phoenix)")
 
-    def suite_option(
-        command: argparse.ArgumentParser, *, all_allowed: bool = False
-    ) -> None:
+    def suite_option(command: argparse.ArgumentParser, *, all_allowed: bool = False) -> None:
         choices = [*SUITES, "all"] if all_allowed else list(SUITES)
-        command.add_argument(
-            "--suite", choices=choices, default="all" if all_allowed else "agent"
-        )
+        command.add_argument("--suite", choices=choices, default="all" if all_allowed else "agent")
 
     local = commands.add_parser("local", help="Run a suite in process, without Phoenix")
     suite_option(local)
     local.add_argument("--only", help="Comma-separated case ids, e.g. A01,A13")
     local.add_argument("--repetitions", type=int, default=1)
-    local.add_argument(
-        "--trace", action="store_true", help="Send the agent's spans to Phoenix"
-    )
+    local.add_argument("--trace", action="store_true", help="Send the agent's spans to Phoenix")
 
-    upload = commands.add_parser(
-        "upload", help="Create or update the Phoenix dataset(s)"
-    )
+    upload = commands.add_parser("upload", help="Create or update the Phoenix dataset(s)")
     suite_option(upload, all_allowed=True)
 
     run = commands.add_parser("run", help="Run a suite as a Phoenix experiment")
@@ -141,10 +131,7 @@ def _local(args: argparse.Namespace) -> int:
     provider = setup_tracing(settings) if args.trace else None
     try:
         rig = rig_from_settings(settings)
-        print(
-            f"{suite.key} suite: {examples.golden}, "
-            f"{len(selected)} case(s) x {args.repetitions}"
-        )
+        print(f"{suite.key} suite: {examples.golden}, {len(selected)} case(s) x {args.repetitions}")
         results = evaluate(
             rig,
             suite,
