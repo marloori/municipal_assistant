@@ -2,7 +2,7 @@
 
 **Updated: 2026-12-02 evening (Wednesday). Release: Friday 4 December 2026.**
 
-This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-046; D-034 to D-039 are Lorenzo's).
+This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-047; D-034 to D-039 are Lorenzo's).
 
 ## Resume here (next session)
 
@@ -24,6 +24,12 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
     - **Open for Thursday morning:** in the browser chat check the 9B gives 6/7. The phase-2 call sometimes repeats the previous turn's answer (1 in 3 over HTTP). Proposal: send only the current turn to phase 2, measured with the D-033 method on the 9B and the 35B.
     - **State left running:** containers `vllm-embed` and `vllm-chat` (9B) hold the GPU. The app on :8000 runs on vLLM (collection `chunks__baai-bge-m3`), and the dummy runs on :8001. To go back to Ollama: `docker rm -f vllm-chat vllm-embed`, stop the app (see memory: TaskStop leaves it alive), then `bash scripts/dev-up.sh`.
   - **Models for the Spark (D-046, owner's OK; to confirm with Lorenzo):** bge-m3 and Qwen3.6-35B-A3B-FP8 as before; **fallback 1 Qwen3.5-9B** (tested on vLLM); fallback 2 Gemma 4 @ `24225d6`; Ministral dropped. **To send to the organisers:** `docs/organisers-models-request.md`.
+  - **Release installer built and rehearsed (D-047), not committed yet:** `python3 scripts/release.py` (menu, or `all`).
+    - It runs the runbook's steps: check, configure, models, app, smoke, acceptance, logs, stop.
+    - Smoke and acceptance run in an app container, so the Spark needs no uv.
+    - Rehearsed locally (project `latentia-rehearsal`, dummy, 9B FP8): run 1 stopped correctly on a KV-memory error; run 2 passed every step (SM-01 GO, acceptance GO 8/8).
+    - Open: UI accounts for a live demo (seed-dev option, Thursday).
+    - Rehearsal settings are in `output/release/settings.json`, with its env file `output/release/rehearsal.env`. **On the Spark, pass the real `--vllm-image`, `--app-tag` and `--hf-home`.**
   - **To decide:** "Explain my letter" answers 405, because its endpoint (P1) was never built. Proposed: hide or disable the panel.
   - **Notes:**
     - `.env` password lines end with comments: read them with dotenv, not `cut`.

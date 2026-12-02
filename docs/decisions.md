@@ -1938,3 +1938,49 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 - **Updated in the runbook:** the pin loop and revisions, the plan-B and B5 loops, the A2 memory thresholds, the memory table, the fallback commands, B4 (the parser list must contain `qwen3_coder`, and `gemma4` for fallback 2), and the open points.
 
 **Known weakness of fallback 1:** in a multi-turn chat its final answer sometimes repeats the previous turn's (D-045). Tomorrow's measurement of "phase 2 without earlier turns" covers it.
+
+## D-047 — A release installer: the runbook's steps behind a terminal menu (2026-12-02)
+
+**Context:**
+- The owner asked for a simple way to deploy on Friday: clone the repository, open an installer, press a few keys.
+- A graphical installer (tkinter) was considered and rejected. Nobody knows yet how the Spark will be reached (maybe SSH only, with no display). `python3-tk` may be missing, and a shared machine may not allow installing it. A window would also hide the output that explains a NO-GO, which the Delivery Pack wants explained as clearly as a GO.
+
+**Decision:**
+- **`scripts/release.py`, a terminal menu plus one subcommand per step:** `check`, `configure`, `models`, `app`, `smoke`, `accept`, `logs`, `stop`, and `all`, which stops at the first failure.
+  - It uses the standard library only, so it runs with the machine's `python3`, with no uv and no venv.
+  - It runs **the runbook's commands, nothing else.** Each command is printed before it runs, each step ends with PASS or FAIL, and the runbook stays the manual fallback (a new section at its top maps the menu to its sections).
+- **Smoke and acceptance run in a one-off container of the app image** on the compose network, with `tests/acceptance` and `data/corpus` mounted (and `--user` set to the host user on Linux, so the results belong to them). The Spark therefore needs neither uv nor a laptop.
+- **Secrets:**
+  - `configure` writes the env file (mode 600) with random secrets, and asks only for the case-service URL and token (`getpass`, not echoed).
+  - Existing values are kept.
+  - Compose runs with an environment cleaned of the app's variables, so a stray shell variable cannot override the env file.
+  - The transcript of every run (`output/release/<date>/installer-<time>.log`) is masked, and `logs` runs the secret check of runbook 3b.
+- **Model choice:** from `MemAvailable` (checklist A2): the main model at 50 GB or more, fallback 1 at 30 GB or more, otherwise stop. `--chat` overrides it. Fallback 2's tool parser is read from the image (checklist B4).
+- **Failures:**
+  - a server that exits is reported at once, with its saved log and the root-cause lines, and the step stops;
+  - the server logs are always saved before a container is removed (runbook 3b);
+  - `stop` saves the logs, then runs `compose down` (the volumes are kept) and removes the servers.
+- `--dry-run` skips every command that changes something, while the read-only checks still run. Settings, without secrets, are remembered in `output/release/settings.json`.
+- **Tests** (`tests/unit/test_release_script.py`, 21):
+  - the env-file reader, on comments after a value (the trap of 2 Dec), quotes and `export`;
+  - in-place updates, secret masking, version parsing on the real output, the memory-based choice, the parser lists and the `docker run` command;
+  - the revisions, flags and shares checked **against the runbook**, so the two cannot drift apart.
+  
+  `scripts/` is now in ty's scope.
+
+**Verification** (development PC, `--project latentia-rehearsal` with its own volumes, `--with-dummy`, Qwen3.5-9B in FP8, images `pre-release`, vLLM `v0.34.0`):
+- **Run 1, `all`:**
+  - configure and the 21 checks passed (WARN only for amd64, the unknown free memory on Windows, and the absent fallback weights);
+  - bge-m3 was ready in 91 s;
+  - the 9B **stopped at start-up**: 0.45 GiB left for a KV cache that needs 0.67 GiB at share 0.78, against 1.87 GiB with the same flags an hour earlier. vLLM's profiled memory varied by about 1.4 GiB between starts.
+  
+  The installer did what it should: it stopped, saved the log, quoted the `ValueError` and named the remedies.
+- **Run 2, `all` with `--chat-share 0.84`:** every step passed:
+  - bge-m3 ready in 71 s, the 9B in 410 s; served names right; probe 7/7 in the app container; `/health` 200 in 3 s;
+  - **SM-01 GO** on the empty index and **acceptance GO 8/8** (AT-07 included, with the dummy), both in the runner container;
+  - logs saved, audit CSV exported, secret check clean.
+- **The menu,** driven with piped input (logs, then quit), and **`stop`** both work. The development stack was restored afterwards.
+
+**Open:**
+- **No UI accounts on the Spark:** the installer creates none, and the acceptance tests need none. For a live demo in the UI, an option to run `db.manage seed-dev` with fresh passwords (written to a mode-600 file, never shown) is to decide on Thursday.
+- On a 16 GB GPU the 9B needs a share of about 0.84. On the Spark the shares of runbook section 1 leave far more room, but the variation seen here is one more reason to keep the remedies of section 1, step 2, at hand.

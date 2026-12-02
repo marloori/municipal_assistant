@@ -78,7 +78,7 @@ ignore = ["E501"]
 [tool.ty.src]
 # What a plain `uv run ty check` checks: all the repository's own code, no paths to pass.
 # `context/` (read-only reference material) is left out.
-include = ["app/src", "dummy_cases/src", "dashboard/src", "tests", "infra"]
+include = ["app/src", "dummy_cases/src", "dashboard/src", "tests", "infra", "scripts"]
 
 [tool.ty.analysis]
 # Optional dependency group `rerank`: absent after a plain `uv sync`, imported lazily.

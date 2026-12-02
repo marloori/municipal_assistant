@@ -518,5 +518,6 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 | D-044 | A quarantined sentence never crosses a paragraph |
 | D-045 | Local vLLM test: the app works on vLLM; runbook fixes; `--language-model-only` |
 | D-046 | Fallback models: Qwen3.5-9B replaces Ministral; Gemma's pin follows its repository |
+| D-047 | A release installer: the runbook's steps behind a terminal menu |
 
 *Sections to complete as the work progresses: 3.3 and 8 (after Step 6), 12 (acceptance results), 13 (run on the Spark), plus a final section with the go/no-go record of 4 December.*

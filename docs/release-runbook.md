@@ -6,6 +6,35 @@ How to deploy the Latentia assistant on the shared DGX Spark, check it and decid
 - **Markers:** **TO DECIDE** marks a choice still open; **TO VERIFY** marks a fact to check on the day, because it changes between releases.
 - **Rehearsed on 28 Nov, and with the chat on 1 Dec (D-041):** the steps marked *(rehearsed)*, in compose on the development PC (amd64) with Ollama in place of vLLM. On 1 Dec: the model probe (checklist D3) passed in the app container, the smoke check (section 4) was GO on the empty index, the acceptance run (section 5) GO 8/8, and the logs were saved as in section 3b. The images themselves are built and checked for arm64.
 
+## The installer: the same steps behind a menu (D-047)
+
+`scripts/release.py` runs the commands of this runbook in order, from the repository root, with the machine's `python3` (standard library only: no uv, no venv). Each command is printed before it runs. Each step ends with PASS or FAIL, and `all` stops at the first failure. **This runbook stays the manual fallback:** everything the installer does can be typed by hand from the sections below.
+
+```bash
+python3 scripts/release.py --vllm-image nvcr.io/nvidia/vllm:$VLLM_TAG --app-tag $TAG \
+  --hf-home "$HF_HOME" --runs 3        # once: the settings are remembered (no secrets)
+python3 scripts/release.py             # then the menu
+```
+
+| Menu | Step | Runbook |
+| --- | --- | --- |
+| 1 | Check the machine | checklist A, B and C1 |
+| 2 | Configure the env file: random secrets; asks only for the case-service URL and token (hidden) | section 2 |
+| 3 | Start the model servers: picks the main model or fallback 1 from the free memory; served names; probe | section 1, checklist D |
+| 4 | Start the app | section 3 |
+| 5 | Smoke check on the empty index | section 4 |
+| 6 | Acceptance runs (`--runs`) | section 5 |
+| 7 | Keep the logs, export the audit log, run the secret check | section 3b |
+| 9 | Stop (logs first; volumes kept) | section 9 |
+| a | All of 1–7, stopping at the first failure (2 first, when the env file is incomplete) | |
+
+- **Smoke and acceptance run in a one-off container of the app image** on the compose network (`--app-url http://app:8000`), with `tests/acceptance` and `data/corpus` mounted, so the Spark needs neither uv nor a laptop. The results land in `tests/acceptance/results/` as usual.
+- **Evidence:** every run writes a transcript, `output/release/<date>/installer-<time>.log`, with secrets masked. The server logs are saved before any container is removed, and the probe output is kept too.
+- **Choices it does not make for you:** go or no-go (read each `report.md`, section 7); a fallback after a failure (rerun menu 3 with `--chat fallback1` or `fallback2`); the memory remedies of section 1, step 2 (`--chat-extra "--enforce-eager"`, or a share with `--chat-share`).
+- `--dry-run` prints the commands that change something without running them. Read-only checks still run.
+- `APP_BIND` is written as `127.0.0.1`. If a laptop must reach the UI, set the Spark's LAN address in the env file before menu 4.
+- **Rehearsal on a development PC:** `--project latentia-rehearsal` (own volumes), `--with-dummy` (the dummy instead of the hosted case service), and `--chat`, `--chat-share`, `--embed-share`, `--chat-extra` to fit a small GPU.
+
 ## 0. The day before (checklist)
 
 - [ ] **Code:** the release commit is merged and tagged; every test passes (`uv run pytest`, ruff, ty, `node --test frontend/tests/`).
