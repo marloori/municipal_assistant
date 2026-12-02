@@ -84,7 +84,12 @@ Points 3, 7, 6, 4 and 1 of `docs/plan-pre-release.md`, in that order, on branch 
 
 - The owner's review, then one commit per point on `feat/pre-release` (the plan's list), the push and the PR description.
 - The message for Lorenzo: the changes, the compose override for local runs, the vLLM logs to keep, the 5 failing tests, the prompt pinning, log rotation, Phoenix with hidden payloads on Friday, the obsolete `.env.example` settings.
-- Wed 2 Dec: point 2, the local vLLM test.
+- Wed 2 Dec (evening only): point 2, the local vLLM test. Thursday: fixes, merge, feature freeze, arm64 `rc` images, final runbook, slides. The schedule is in `docs/status.md`.
+- The organisers download the model weights on the Spark (the owner sends them the list); no SSD plan B on our side.
+
+### Late evening
+
+- Test uploads, D-042, the sign-in surprise and `Cache-Control: no-cache` were committed; our decisions were renumbered D-040 to D-042 after Lorenzo's D-039 (dashboard); `develop` was merged into `feat/pre-release` and pushed (`9857eeb`); 893 tests pass. The PR description is in `output/pr/pr-pre-release.md`.
 
 ## Topics to study
 

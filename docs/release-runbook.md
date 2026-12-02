@@ -65,6 +65,8 @@ How to deploy the Latentia assistant on the shared DGX Spark, check it and decid
   ```
 
   On the Spark, if its network is fast, download the same way, **bge-m3 and Qwen first** (the slot needs only those); start the fallbacks in the background.
+
+  **Decided on 1 Dec:** the organisers download the weights on the Spark. They receive the four repositories with the pinned revisions above, and the NGC vLLM container (≥ 0.17). On Friday, checklist B5 confirms the revisions are there; if one is missing, download it as above, bge-m3 and Qwen first. The SSD stays a fallback only.
 - [ ] **A `.env` written on the Spark** (section 2), with fresh random secrets. It is never copied into an image or a chat.
 - [ ] **Free memory:** the Spark is shared. Check how much of the 128 GB unified memory is free (checklist A) and size `--gpu-memory-utilization` in section 1.
 
