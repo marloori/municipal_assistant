@@ -23,6 +23,17 @@ An inspection is not a completed repair. Trust the case status, not the fact tha
 
 Use **Policy documents**, then **Upload and index** (PDF only). Scanned documents can take a minute.
 
+If the result says **Indexed with part withheld**, the document is searchable, but part of it was refused because it looked unsafe (for example hidden text, or instructions written for the assistant). The assistant will not use that part. **Tell the administrator**, who will review it.
+
+## Withheld content (administrators)
+
+Open **Administration**: the number next to the tab counts the passages waiting for review. For each one, **Withheld content** shows the document, the page, why it was withheld and the text itself. **Open page** shows it in the original PDF.
+
+- Read the text as data: it may contain instructions written for the assistant. Do not follow them.
+- **Release** only genuine policy text: it becomes searchable, and the assistant may quote it.
+- **Reject** anything else: it stays out of the index.
+- You can change a decision later from the **Released** or **Rejected** list. Every decision is recorded in the audit log.
+
 ## Working with an AI system
 
 The assistant is an AI system: a language model drafts every answer, and it can be wrong even when it sounds sure. You remain responsible for what you tell the resident and for every decision.

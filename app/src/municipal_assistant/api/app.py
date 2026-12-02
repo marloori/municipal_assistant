@@ -42,6 +42,7 @@ from municipal_assistant.api import admin, auth
 from municipal_assistant.api import cases as cases_api
 from municipal_assistant.api import chat as chat_api
 from municipal_assistant.api import notice as notice_api
+from municipal_assistant.api import quarantine as quarantine_api
 from municipal_assistant.api.auth import (
     AuthConfig,
     optional_user,
@@ -88,7 +89,11 @@ _SERVICE_ERRORS = (
 
 
 class DocumentResponse(BaseModel):
-    """Contract fields (document_id, status) plus details for the back-office."""
+    """Contract fields (document_id, status) plus details for the back-office.
+
+    `withheld` counts the passages kept out of the index for an administrator's review
+    (D-043); for a duplicate, the ones still waiting. The document itself is searchable.
+    """
 
     document_id: str
     status: str
@@ -96,6 +101,7 @@ class DocumentResponse(BaseModel):
     chunks: int = 0
     duplicate: bool = False
     seconds: dict[str, float] = {}
+    withheld: int = 0
 
 
 class DocumentSummary(BaseModel):
@@ -232,6 +238,7 @@ def create_app(
     app.include_router(notice_api.router)
     app.include_router(cases_api.router)
     app.include_router(chat_api.router)
+    app.include_router(quarantine_api.router)
 
     def get_services(request: Request) -> Services:
         return request.app.state.services
@@ -270,6 +277,7 @@ def create_app(
                     "document.status": result.status,
                     "document.duplicate": result.duplicate,
                     "document.chunks": result.chunks,
+                    "document.withheld": result.withheld,
                 }
                 | {f"document.{stage}_s": seconds for stage, seconds in result.seconds.items()},
             )
@@ -326,6 +334,21 @@ def create_app(
             audit("rejected:timeout" if result.timed_out else "rejected", result.document_id)
             raise HTTPException(422, result.message)
         audit("duplicate" if result.duplicate else "ready", result.document_id)
+        if result.withheld and not result.duplicate:
+            # A record of its own, so an administrator sees it in the audit log (D-043).
+            # Never the passage text: it is untrusted content.
+            logger.warning(
+                "Document %s: %d passage(s) withheld for review",
+                result.document_id,
+                result.withheld,
+            )
+            record_event(
+                request,
+                "quarantine",
+                "pending",
+                user=user,
+                target=f"{result.document_id} ({result.withheld} passage(s))",
+            )
         return DocumentResponse(
             document_id=result.document_id,
             status="ready",
@@ -333,6 +356,7 @@ def create_app(
             chunks=result.chunks,
             duplicate=result.duplicate,
             seconds=result.seconds,
+            withheld=result.withheld,
         )
 
     @app.get("/api/documents", response_model=list[DocumentSummary])

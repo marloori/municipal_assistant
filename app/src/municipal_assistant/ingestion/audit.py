@@ -92,6 +92,30 @@ class PageData:
     excluded_ocr_boxes: list[Box]  # OCR text quarantined by the content rules
 
 
+@dataclass(frozen=True)
+class QuarantinedBlock:
+    """A run of quarantined text, kept for an administrator's review (D-043).
+
+    The text is untrusted: it is shown to the administrator as data, and indexed only if
+    they release it.
+
+    Attributes:
+        page: 1-based PDF page.
+        text: The text as extracted, lines separated by newlines.
+        checks: The checks that quarantined it, most severe first.
+        reasons: Their messages, in the same order.
+        severity: The highest severity among those findings.
+        source: "text_layer", or "image" for text recognised by OCR inside an image.
+    """
+
+    page: int
+    text: str
+    checks: tuple[str, ...]
+    reasons: tuple[str, ...]
+    severity: Severity
+    source: str
+
+
 @dataclass
 class PageAudit:
     inventory: PageInventory
@@ -99,6 +123,9 @@ class PageAudit:
     span_count: int
     quarantined_span_ids: list[int]
     data: PageData | None = field(default=None, repr=False, compare=False)
+    quarantined_blocks: list[QuarantinedBlock] = field(
+        default_factory=list, repr=False, compare=False
+    )
 
     def to_dict(self) -> dict:
         return {
@@ -139,19 +166,48 @@ class DocumentAudit:
         }
 
 
+PARAGRAPH_BREAK = "\n\n"  # between two lines that cannot belong to one sentence (D-044)
+
+
+def starts_paragraph(previous: list[TextSpan], line: list[TextSpan]) -> bool:
+    """True when `line` cannot continue a sentence of `previous` (D-044).
+
+    The spans come in the PDF's drawing order, which is not always the reading order: a
+    letterhead or a footer may be drawn after the body. A line that sits above the previous
+    one, or more than two line heights below it, therefore starts a new paragraph.
+    """
+    above = union_box([span.bbox for span in previous])
+    below = union_box([span.bbox for span in line])
+    height = max(above[3] - above[1], below[3] - below[1], 1.0)
+    gap = below[1] - above[3]  # the top of this line minus the bottom of the previous one
+    return gap < -0.5 * height or gap > 2.0 * height
+
+
 def page_text_with_offsets(spans: list[TextSpan]) -> tuple[str, list[tuple[int, int, int]]]:
-    """Join spans into page text (lines separated by newlines) and record each span's offsets."""
+    """Join spans into page text and record each span's offsets.
+
+    Spans on one line are joined by a space, lines by a newline, and lines that cannot
+    belong to one sentence by `PARAGRAPH_BREAK`, which `sentence_bounds` never crosses.
+    """
     parts: list[str] = []
     offsets: list[tuple[int, int, int]] = []
     position = 0
+    previous: list[TextSpan] | None = None
     for group in group_lines(spans):
         for position_in_line, span in enumerate(group):
             if parts:
-                parts.append(" " if position_in_line else "\n")
-                position += 1
+                if position_in_line:
+                    separator = " "
+                elif previous is not None and starts_paragraph(previous, group):
+                    separator = PARAGRAPH_BREAK
+                else:
+                    separator = "\n"
+                parts.append(separator)
+                position += len(separator)
             offsets.append((position, position + len(span.text), span.index))
             parts.append(span.text)
             position += len(span.text)
+        previous = group
     return "".join(parts), offsets
 
 
@@ -166,11 +222,22 @@ def sentence_bounds(
 
     The sentence starts after the previous sentence end, or at the start of the match's line
     when there is none within reach; it finishes at the next sentence end, or at the end of
-    the line. The result never shrinks the match.
+    the line. It never crosses a `PARAGRAPH_BREAK` (D-044): without that limit, the lines
+    drawn just before an injection (a letterhead, a footer) were taken into its sentence
+    when none of them ended with a full stop. The result never shrinks the match's text.
     """
+    # Whitespace at the edges carries no text. A rule anchored with `^\s*` can start on the
+    # empty line inside a paragraph break; trimmed, the match starts after the break.
+    while start < end and text[start].isspace():
+        start += 1
+    while end > start and text[end - 1].isspace():
+        end -= 1
     lower = max(0, start - reach)
     ends = [found.end() for found in _SENTENCE_END.finditer(text, lower, start)]
     new_start = ends[-1] if ends else max(text.rfind("\n", lower, start) + 1, lower)
+    paragraph = text.rfind(PARAGRAPH_BREAK, lower, start)
+    if paragraph != -1:
+        new_start = max(new_start, paragraph + len(PARAGRAPH_BREAK))
     upper = min(len(text), end + reach)
     found = _SENTENCE_END.search(text, max(end - 1, start), upper)
     if found:
@@ -178,6 +245,9 @@ def sentence_bounds(
     else:
         newline = text.find("\n", end, upper)
         new_end = newline if newline != -1 else upper
+    paragraph = text.find(PARAGRAPH_BREAK, end, upper)
+    if paragraph != -1:
+        new_end = min(new_end, paragraph)
     return min(new_start, start), max(new_end, end)
 
 
@@ -252,6 +322,78 @@ def scan_ocr_lines(lines: list[OcrLine], page_number: int) -> list[Finding]:
             )
         )
     return findings
+
+
+def _block(page: int, text: str, findings: list[Finding], source: str) -> QuarantinedBlock:
+    """One reviewable block with the reasons of the findings that quarantined it."""
+    ordered = sorted(findings, key=lambda f: _SEVERITY_ORDER.index(f.severity))
+    # One reason per check, most severe first: the two tuples always pair up.
+    reason_of: dict[str, str] = {}
+    for finding in ordered:
+        reason_of.setdefault(finding.check, finding.message)
+    return QuarantinedBlock(
+        page, text, tuple(reason_of), tuple(reason_of.values()), ordered[0].severity, source
+    )
+
+
+def span_blocks(
+    spans: list[TextSpan], findings: list[Finding], page: int
+) -> list[QuarantinedBlock]:
+    """Group the quarantined text-layer spans into runs, in reading order.
+
+    A run is a sequence of quarantined spans with no kept span between them; its text joins
+    the spans as `page_text_with_offsets` does (a space within a line, a newline between
+    lines). Each run lists the findings that touched any of its spans.
+    """
+    quarantining = [f for f in findings if f.action == Action.QUARANTINE and f.span_ids]
+    flagged = {index for finding in quarantining for index in finding.span_ids}
+    runs: list[list[tuple[TextSpan, bool]]] = []  # (span, starts a line)
+    current: list[tuple[TextSpan, bool]] = []
+    for group in group_lines(spans):
+        for position_in_line, span in enumerate(group):
+            if span.index in flagged:
+                current.append((span, position_in_line == 0))
+            elif current:
+                runs.append(current)
+                current = []
+    if current:
+        runs.append(current)
+    blocks = []
+    for run in runs:
+        text = "".join(
+            ("\n" if starts_line else " ") * (position > 0) + span.text
+            for position, (span, starts_line) in enumerate(run)
+        )
+        indices = {span.index for span, _ in run}
+        touching = [f for f in quarantining if indices.intersection(f.span_ids)]
+        blocks.append(_block(page, text, touching, "text_layer"))
+    return blocks
+
+
+def image_blocks(
+    lines: list[OcrLine], findings: list[Finding], page: int
+) -> list[QuarantinedBlock]:
+    """One block per area of image text quarantined by the content rules.
+
+    The area is the finding's box; its text is every recognised line whose centre lies in
+    it, which is exactly what the extraction leaves out (`excluded_ocr_boxes`).
+    """
+    by_box: dict[tuple[float, float, float, float], list[Finding]] = {}
+    for finding in findings:
+        if finding.check.startswith("image_text.") and finding.action == Action.QUARANTINE:
+            if finding.bbox:
+                by_box.setdefault(finding.bbox, []).append(finding)
+    blocks = []
+    for box, box_findings in by_box.items():
+        inside = [
+            line.text
+            for line in lines
+            if box[0] <= (line.bbox[0] + line.bbox[2]) / 2 <= box[2]
+            and box[1] <= (line.bbox[1] + line.bbox[3]) / 2 <= box[3]
+        ]
+        if inside:
+            blocks.append(_block(page, "\n".join(inside), box_findings, "image"))
+    return blocks
 
 
 def audit_page(
@@ -335,7 +477,8 @@ def audit_page(
         excluded_ocr_boxes=excluded_ocr_boxes,
     )
     visible_text = " ".join(span.text for span in spans if span.index not in flagged)
-    page_audit = PageAudit(inventory, findings, len(spans), quarantined, data)
+    blocks = span_blocks(spans, findings, number) + image_blocks(image_lines, findings, number)
+    page_audit = PageAudit(inventory, findings, len(spans), quarantined, data, blocks)
     return page_audit, find_urls(visible_text)
 
 

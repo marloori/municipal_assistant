@@ -165,7 +165,7 @@ An average score never overrides a failed gate.
 | 1 | Corpus audit and hidden-text scan | built (D-007, D-008) |
 | 2 | Ingestion pipeline, `/health`, `POST /documents` | built (D-010 to D-013) |
 | 3 | Retrieval evaluation | built (D-014 to D-016) |
-| 3b | LLM guardrail, quarantine review | P1, deferred |
+| 3b | LLM guardrail, quarantine review | review built (D-043); the LLM guardrail is P1, deferred |
 | 4 | PostgreSQL: users, roles, audit log; sign-in | built (D-017, D-018) |
 | 5 | Dummy case service | built (D-019) |
 | 6 | Chat agent and `POST /chat` | built, 6a–6f (D-025 to D-031, D-033); open with Lorenzo: his `ChatService` and the answer format (D-032) |
@@ -181,7 +181,7 @@ The references are the OWASP Top 10 for LLM and web applications, and MITRE ATLA
 
 | Concern | Measure | Status |
 | --- | --- | --- |
-| Hidden or injected document text | Documents are data. At ingestion the audit detects white-on-white text, tiny fonts, invisible render mode, text outside the page, and text-layer words missing from an OCR of the rendered page; it also scans for prompt-injection patterns. Flagged spans are quarantined, logged and never indexed (D-007) Content rules read the page text twice, as written and with line breaks as spaces, so an instruction wrapped over lines is caught; a match quarantines its whole sentence, and multi-line text runs are split per line so that nothing else is lost (D-042). Proven on the test uploads in `data/test-uploads/` (6 planted attacks on three levels, 10 clean files) | built |
+| Hidden or injected document text | Documents are data. At ingestion the audit detects white-on-white text, tiny fonts, invisible render mode, text outside the page, and text-layer words missing from an OCR of the rendered page; it also scans for prompt-injection patterns. Flagged spans are quarantined and never indexed unless an administrator releases them (D-007, D-043). Content rules read the page text twice, as written and with line breaks as spaces, so an instruction wrapped over lines is caught; a match quarantines its whole sentence, and multi-line text runs are split per line so that nothing else is lost (D-042); the sentence never crosses a paragraph, so a letterhead or footer drawn just before an injection stays indexed (D-044). Proven on the test uploads in `data/test-uploads/` (6 planted attacks on three levels, 10 clean files). **Review (D-043):** quarantined text is stored as withheld passages (Qdrant, `status=quarantined`, never searched); the uploader is told that part was refused, and the administrator reads each passage in the Administration view and releases or rejects it. Every step is audited, without the passage text | built |
 | Prompt injection | Prompts mark retrieved text as untrusted data; each role gets the least-privileged tool set | Step 6 |
 | Excessive agency | Writes only through the confirm flow (§2.3) | Step 6 |
 | Uploads | `%PDF-` signature, at most 25 MB and 300 pages; the client file name is never used as a path; uploads are processed one at a time; processing one upload is limited to `INGEST_MAX_S` (180 s by default), checked before each page, before embedding and before indexing, so a document over the limit is refused with 422 and nothing indexed | built (D-024) |
@@ -514,5 +514,7 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 | D-040 | Log lines carry a UTC timestamp and the request id |
 | D-041 | Compose rehearsal with the chat; building on the development PC behind Avast |
 | D-042 | A content rule quarantines its sentence, not a whole multi-line text run |
+| D-043 | Withheld passages: quarantined text is kept for an administrator's review |
+| D-044 | A quarantined sentence never crosses a paragraph |
 
 *Sections to complete as the work progresses: 3.3 and 8 (after Step 6), 12 (acceptance results), 13 (run on the Spark), plus a final section with the go/no-go record of 4 December.*

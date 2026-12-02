@@ -7,6 +7,11 @@
  * Users who have not acknowledged the information notice are sent to
  * notice.html first (D-023). While the chat is in use, a permanent line and a
  * label on every assistant message say that answers come from an AI system.
+ *
+ * Withheld passages (D-043): after an upload, the help desk only learns that part of the
+ * document was refused and that the administrator must be told; the administrator reads
+ * each passage in the Administration view and releases or rejects it. The passage text
+ * is untrusted and is rendered as text only, like every other server value.
  */
 import { ApiError, api } from "./api.js";
 import { DEMO_ROLE, MAX_UPLOAD_BYTES, USE_MOCK } from "./config.js";
@@ -23,15 +28,20 @@ import {
   pdfPageUrl,
   proposalSummary,
   roleLabel,
+  severityLabel,
   statusClass,
   statusLabel,
   uniqueCitations,
+  uploadResultMessage,
   validatePdfFile,
+  withheldSourceLabel,
+  withheldStateLabel,
   writeResultLabel,
 } from "./format.js";
 import { renderMarkdown } from "./markdown.js";
 import { MOCK_USERS } from "./mock.js";
 import { pageAfterSignIn, showNoticeText } from "./notice-flow.js";
+import { enhancePasswordFields } from "./password-reveal.js";
 
 const byId = (id) => document.getElementById(id);
 
@@ -89,12 +99,18 @@ const ui = {
   usersBody: byId("users-body"),
   auditBody: byId("audit-body"),
   auditRefresh: byId("audit-refresh"),
+  withheldCount: byId("withheld-count"),
+  withheldFilter: byId("withheld-filter"),
+  withheldRefresh: byId("withheld-refresh"),
+  withheldStatus: byId("withheld-status"),
+  withheldList: byId("withheld-list"),
 };
 
 const state = {
   user: null,
   titlesById: new Map(),
   busy: false,
+  withheldRequest: 0, // the latest list request: an older answer must not overwrite a newer one
 };
 
 const isStaff = () => state.user?.role === "helpdesk" || state.user?.role === "admin";
@@ -125,12 +141,13 @@ async function main() {
   renderUser();
   applyRole(state.user.role);
   bindEvents();
+  enhancePasswordFields();
   resetCasePanel();
   appendNotice("info", welcomeText());
 
   // Independent loads run together; each reports its own failure in its panel.
   const loads = [refreshDocuments()];
-  if (isAdmin()) loads.push(refreshUsers(), refreshAudit());
+  if (isAdmin()) loads.push(refreshUsers(), refreshAudit(), refreshWithheld());
   await Promise.all(loads);
 }
 
@@ -213,6 +230,8 @@ function bindEvents() {
     createUser();
   });
   ui.auditRefresh.addEventListener("click", refreshAudit);
+  ui.withheldRefresh.addEventListener("click", refreshWithheld);
+  ui.withheldFilter.addEventListener("change", refreshWithheld);
   for (const tab of ui.viewSwitch.querySelectorAll("[data-view]")) {
     tab.addEventListener("click", () => showView(tab.dataset.view));
   }
@@ -501,8 +520,10 @@ async function uploadPolicy() {
   try {
     const result = await api.uploadPolicy(file);
     await refreshDocuments();
-    setStatus(ui.uploadStatus, "success", `Ready: ${file.name} is now searchable (document ID ${result.document_id}).`);
+    const message = uploadResultMessage(file.name, result);
+    setStatus(ui.uploadStatus, message.kind, message.text);
     ui.uploadForm.reset();
+    if (isAdmin() && result.withheld > 0) refreshWithheld();
   } catch (error) {
     const status = error instanceof ApiError ? error.status : 0;
     const text =
@@ -583,7 +604,118 @@ function showView(view) {
   for (const tab of ui.viewSwitch.querySelectorAll("[data-view]")) {
     tab.setAttribute("aria-pressed", String(tab.dataset.view === view));
   }
-  if (view === "admin") refreshAudit();
+  if (view === "admin") {
+    refreshAudit();
+    refreshWithheld();
+  }
+}
+
+// ---------- Withheld passages (D-043) ----------
+
+/** Show the number of passages waiting for review on the Administration tab. */
+function renderWithheldCount(count) {
+  ui.withheldCount.hidden = count === 0;
+  ui.withheldCount.textContent = String(count);
+  ui.withheldCount.title = `${count} withheld passage${count === 1 ? "" : "s"} waiting for review`;
+  ui.withheldCount.setAttribute("aria-label", ui.withheldCount.title);
+}
+
+async function refreshWithheld() {
+  // Opening the view and changing the filter can overlap: only the latest request renders.
+  const request = ++state.withheldRequest;
+  const wanted = ui.withheldFilter.value;
+  try {
+    const passages = await api.listWithheld(wanted);
+    // The tab counts the pending ones, whatever the list shows.
+    const pending = wanted === "pending" ? passages : await api.listWithheld("pending");
+    if (request !== state.withheldRequest) return;
+    renderWithheld(passages, wanted);
+    renderWithheldCount(pending.length);
+  } catch (error) {
+    if (request !== state.withheldRequest) return;
+    setStatus(ui.withheldStatus, "error", `Could not load the withheld content: ${error.message}`);
+  }
+}
+
+function renderWithheld(passages, wanted) {
+  clear(ui.withheldList);
+  setStatus(ui.withheldStatus, "info", "");
+  if (passages.length === 0) {
+    const empty = wanted === "pending" ? "Nothing is waiting for review." : "No passage in this list.";
+    ui.withheldList.append(el("li", { className: "muted" }, empty));
+    return;
+  }
+  for (const passage of passages) ui.withheldList.append(withheldItem(passage));
+}
+
+function withheldItem(passage) {
+  const reasons = passage.reasons.map((reason, index) =>
+    el("li", {}, reason, passage.checks[index] ? el("code", { className: "withheld-check" }, passage.checks[index]) : null),
+  );
+  const review = passage.reviewed_by
+    ? el(
+        "p",
+        { className: "withheld-review" },
+        `${withheldStateLabel(passage.state)} by ${passage.reviewed_by}, ${formatDateTime(passage.reviewed_at)}`,
+      )
+    : null;
+  const actions = el("div", { className: "withheld-actions" });
+  if (!USE_MOCK) {
+    // The original PDF at that page: the administrator sees where the text sits.
+    actions.append(el("a", { className: "source-link", href: pdfPageUrl(passage), target: "_blank", rel: "noopener" }, "Open page"));
+  }
+  if (passage.state !== "released") actions.append(decisionButton(passage, "release", "Release", "button-primary"));
+  if (passage.state !== "rejected") actions.append(decisionButton(passage, "reject", "Reject", ""));
+
+  return el(
+    "li",
+    { className: "withheld-item" },
+    el(
+      "div",
+      { className: "withheld-head" },
+      el("span", { className: "withheld-doc" }, passage.document_title || passage.document_id),
+      el("span", { className: `badge severity-${passage.severity}` }, severityLabel(passage.severity)),
+      el("span", { className: `badge withheld-state-${passage.state}` }, withheldStateLabel(passage.state)),
+    ),
+    el(
+      "p",
+      { className: "withheld-meta" },
+      `${passage.document_id} · page ${passage.page} · ${withheldSourceLabel(passage.source)} · uploaded by ${passage.uploaded_by || "api"}, ${formatDateTime(passage.ingested_at)}`,
+    ),
+    el("ul", { className: "withheld-reasons" }, reasons),
+    // Untrusted text: a text node, never HTML; invisible characters arrive escaped.
+    el("pre", { className: "withheld-text" }, passage.text),
+    review,
+    actions,
+  );
+}
+
+function decisionButton(passage, decision, label, variant) {
+  const button = el("button", { type: "button", className: `button button-small ${variant}`.trim() }, label);
+  button.addEventListener("click", () => decideWithheld(passage, decision, button));
+  return button;
+}
+
+async function decideWithheld(passage, decision, button) {
+  if (
+    decision === "release" &&
+    !window.confirm(
+      "Release this passage into the index?\n\nIt becomes searchable and the assistant may quote it in answers. " +
+        "Release it only if it is genuine policy text.",
+    )
+  ) {
+    return;
+  }
+  button.disabled = true;
+  try {
+    const updated = decision === "release" ? await api.releaseWithheld(passage.passage_id) : await api.rejectWithheld(passage.passage_id);
+    await Promise.all([refreshWithheld(), refreshAudit()]);
+    const where = `${updated.document_title || updated.document_id}, page ${updated.page}`;
+    setStatus(ui.withheldStatus, "success", `${withheldStateLabel(updated.state)}: the passage from ${where}.`);
+  } catch (error) {
+    setStatus(ui.withheldStatus, "error", `The decision was not saved: ${error.message}`);
+    button.disabled = false;
+  }
 }
 
 async function refreshUsers() {

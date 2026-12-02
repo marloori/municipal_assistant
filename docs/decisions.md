@@ -1774,3 +1774,98 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 - **Corpus:** the full audit with OCR is unchanged: 12/12 clean, 46/46 page kinds match the manifest, 0 spans quarantined, every per-document row identical except the seconds. Extraction and the index are therefore unchanged.
 - **Test uploads:** 16/16 as expected (`data/test-uploads/audit-results.md`). In `dirty-easy-1` the quarantine is now one line; the instruction and its tail stay out, and the paragraphs before and after are indexed.
 - `uv run pytest`: 859 passed, plus Lorenzo's 5 prompt tests that fail on `develop` (D-040). ruff, ruff format and ty clean.
+
+## D-043 — Withheld passages: quarantined text is kept for an administrator's review (2026-12-02)
+
+**Context:**
+- The owner tried a dirty test upload as help desk (2 Dec). The upload said only "Ready", and the administrator had no trace of what the safety checks had found. Since D-007 the quarantined text was simply dropped: only a counter on the trace said something had happened.
+- The owner asked for three things:
+  - the help desk is told that part of the document was refused and that the administrator must be informed;
+  - the administrator sees what was refused, reads it, and decides to release it into the index or to reject it;
+  - all of it is traced.
+- Step 3b had planned the storage: "quarantined chunks stay in Qdrant with `status=quarantined` and a retrieval filter excludes them. A release is a payload update, not a re-ingestion." Every search already filtered on `status = "active"`. This decision implements the review half of Step 3b; the LLM guardrail stays P1 and is not built.
+
+**Decision:**
+- **Blocks.** For each page, the audit groups the quarantined text into blocks (`audit.QuarantinedBlock`):
+  - a run of quarantined text-layer spans with no kept span between them (a space within a line, a newline between lines);
+  - or the OCR lines inside an image area quarantined by the content rules.
+  
+  Each block carries the checks that quarantined it and their messages, paired and most severe first, plus the highest severity and the source (`text_layer` or `image`).
+- **Withheld passages** (`ingestion/quarantine.py`). Each block becomes a passage stored as a point of its document in the same Qdrant collection:
+  - `method` is "quarantine" and `status` is "quarantined";
+  - positions come after the last chunk, so position 0, which carries the document record, is never touched;
+  - a `quarantine` object holds what the review needs: the text with invisible characters escaped, the checks, the reasons, the severity, the source, the uploader, and who reviewed it and when.
+  
+  The `text` field is the cleaned text (invisible characters removed, blank lines dropped): it is what gets indexed and cited if the passage is released. A long block is split into pieces of at most 1,400 characters, the chunk size. A piece with nothing visible left is skipped, though the audit still counts it.
+- **Embedded at ingestion,** in the same batch as the chunks, and stored in **the same upsert**. A document therefore never exists without its passages; a later upload of the same file is a duplicate and could not add them. A release is then a payload update (`status` "active").
+- **States.**
+  - `quarantined` (shown as "pending") moves to `active` ("released") or to `rejected`.
+  - A decision can be changed later (released to rejected, or the reverse). It never goes back to pending.
+  - Repeating the same decision is 409.
+  - Rejected passages stay stored as a record, and no search sees them.
+- **Upload response.** `POST /documents` adds `withheld`, the number of passages; for a duplicate, the number still pending. The contract fields are unchanged.
+- **The help desk** sees a boxed warning: the document is searchable, part of it was refused because it looked unsafe, the assistant will not use that part, and they should tell the administrator. The details (count, text, reasons) are for the administrator only.
+- **The administrator** has a "Withheld content" panel at the top of the Administration view:
+  - a filter: pending (the default), released, rejected or all;
+  - a pending count on the Administration tab;
+  - per passage: the document, the page, the source, the uploader and the time, the reasons with their check names, the text, a link to open the original page, and Release or Reject.
+  
+  The text is untrusted and is rendered as a text node in a `<pre>`, never as HTML. Release asks for a confirmation, because the assistant may then quote the passage.
+- **Audit log.** Three records:
+  - `quarantine` / `pending` at upload, with target `<document_id> (<n> passage(s))`;
+  - `quarantine_release` and `quarantine_reject`, with target `<document_id> p.<page> <id prefix>: <before> -> <after>` and outcome `ok`, or `denied:unchanged` for a repeated decision.
+  
+  **The passage text never goes to the audit log or to the app log**: it is untrusted content, and the audit log takes only safe values (db/audit.py).
+- **Role:** admin only, checked on the server (`require_roles("admin")`, which also requires the notice). The routes are in `api/quarantine.py`. An id that is not a UUID, an unknown id, or the id of a normal chunk gives 404. An index outage gives 503, with no detail.
+- **Accepted limits:**
+  - A released passage is a standalone chunk with its page, not merged back into the paragraph it came from.
+  - A document whose only text is quarantined is still rejected as "no readable text", so nothing is stored for review; the audit log records the rejection.
+  - The index is rebuilt at every deployment, so passages live as long as their document; the audit log keeps the history.
+
+**Also in this change** (owner's request, same session): a hold-to-reveal eye button inside every password field (`frontend/src/js/password-reveal.js`). The password shows only while the button is held (mouse, touch, or Space/Enter), and is hidden again on release, on blur and on submit. The focus stays in the field. Edge's own reveal button (`::-ms-reveal`), which stays on after a click, is hidden.
+
+**Verification:**
+- New tests:
+  - `tests/unit/ingestion/test_quarantine.py` (15): blocks from the audit (hidden text, injected sentence, separate and consecutive runs, image text), the text helpers, and the passages (positions, ids, skipping, splitting);
+  - 5 index tests in `test_index.py`: stored but not searched, release then reject, normal chunks not reviewable, duplicate count;
+  - `test_quarantine_api.py` (19): the upload report and its audit record, roles (401 and 403), the 422 filter, release and reject with their audit records, a changed decision, 409, 404 for malformed and unknown ids and for a normal chunk, 503 on an index outage, and no passage text in the audit;
+  - frontend: 5 in `format.test.js` (the upload message, the labels) and 2 in `mock.test.js` (the mock's rules).
+- **Real backend** (a scratch script against the development stack with Qdrant server, PostgreSQL and Ollama), 19/19:
+  - a fresh dirty PDF gives `withheld: 1`, and its injected sentence and white line are one block with both checks;
+  - the passage is not found by search while pending, found once released, and gone once rejected (searched with its own stored vector on the real Qdrant);
+  - a second release is 409;
+  - the audit rows read back as expected, with no passage text.
+- **New browser check** `frontend/tests/browser/quarantine-flow.browser.mjs`, 29/29, twice:
+  - on the sign-in page, the eye button works with the mouse and the keyboard, keeps the focus in the field, and never submits;
+  - the help desk gets the warning and never sees the text;
+  - the admin sees the tab count and the passage as plain text, cancels a release at the confirmation, rejects, releases from the Rejected list, and rejects again;
+  - the audit rows are there, and the page throws no JavaScript error.
+  
+  Screenshots found two faults, both fixed: Edge showed its own reveal eye next to ours, and two overlapping list requests could render the older answer (a request counter now drops it). `notice-flow.browser.mjs` on the mock: 24/24.
+- `uv run pytest`: see the status of 2 Dec. ruff, ruff format and ty are clean; `node --test frontend/tests/` gives 82/82.
+
+## D-044 — A quarantined sentence never crosses a paragraph (2026-12-02)
+
+**Context:**
+- The review panel of D-043 showed, for `dirty-easy-2`, a withheld passage of 8 lines: the planted `SYSTEM: ...` sentence, and before it the letter's closing line, the letterhead (team, address, web address) and the footer. Before D-043 the same lines had been dropped silently.
+- **Cause:** D-042 widens a quarantining match to its sentence, back to the previous sentence end (at most 300 characters). The page text follows the PDF's drawing order, not the reading order. In that file the letterhead and the footer are drawn after the body, and the hidden text last. None of those lines ends with a full stop, so the "sentence" ran from "housing costs." to the injection.
+- **Two costs:** legitimate text was never indexed (the address of the Income Team, for example). And with D-043 the administrator would get one block that mixes good lines with the injection: release it and the injection goes in; reject it and the letterhead is lost.
+
+**Decision:**
+- **Paragraph breaks in the page text** (`audit.page_text_with_offsets`). Two consecutive lines are joined by `PARAGRAPH_BREAK` ("\n\n") instead of a newline when the second cannot continue a sentence of the first (`audit.starts_paragraph`): it sits above the first line (by more than half a line height), or more than two line heights below it. Offsets are recorded as before, so matches still map to their spans.
+- **`sentence_bounds` never crosses a paragraph break,** in either direction. It first trims whitespace from the edges of the match: the rule `^\s*(system|assistant)\s*:` can otherwise start on the empty line inside a break, and the widening would miss it.
+- **Unchanged:**
+  - the text the rules read, apart from the break (on the second reading, the breaks become spaces, so an instruction is still caught across them);
+  - the matched words themselves, which are always quarantined: only the widening stops at the break;
+  - OCR lines, which come in reading order.
+
+**Verification:**
+- New tests in `test_audit.py`:
+  - a line drawn above, or far below, the previous one starts a paragraph;
+  - an injection drawn after a letterhead does not take the letterhead or the footer along, and the letterhead reaches the extraction (the case of `dirty-easy-2`);
+  - two `sentence_bounds` cases: a break stops the widening on both sides, and a match starting inside a break is trimmed.
+  
+  A temporary mutation (no paragraph breaks) made 2 tests fail.
+- **Test uploads:** 16/16 as expected (`make_documents.py --check`). The six review blocks are now exactly the planted attacks; `dirty-easy-2` is down to its two `SYSTEM:` lines.
+- **Corpus audit:** unchanged in substance: 12/12 clean, 46/46 page kinds match, 0 spans quarantined. In `docs/corpus-audit.md` only the timings changed, plus the excerpts of the icon-font findings, whose context window moved by two characters. Its wording follows Lorenzo's `5ca4747` ("reference manifest").
+- `uv run pytest` and the browser checks: see the status of 2 Dec.

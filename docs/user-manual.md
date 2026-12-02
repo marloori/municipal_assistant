@@ -33,6 +33,8 @@ The assistant helps you answer residents' questions about council services, espe
 2. Type your **username** (staff) or your **resident ID** (residents), and your password.
 3. Press **Sign in**.
 
+To check what you typed, **hold down** the eye button inside the password box: the password shows while you hold it, and hides again when you let go.
+
 After 5 wrong attempts within 15 minutes, signing in is blocked for up to 15 minutes. Ask an administrator if you have forgotten your password.
 
 ### 2.2 The information notice (first time only)
@@ -104,12 +106,19 @@ If the confirmation gets no clear answer (for example the network drops), the sc
 
 Uploading the same file again does nothing harmful: it is recognised and not added twice.
 
+**Indexed with part withheld.** The safety checks read every document before it is indexed. If they find something suspicious, such as hidden text or instructions written for the assistant, that part is kept out and the rest of the document is indexed. The message says so: the document is searchable, but the assistant will not use the refused part. **Tell the administrator**, who will review it. If you upload the same file again before the review, the message reminds you that part of it is still waiting.
+
 ## 4. For administrators
 
 Administrators have everything help-desk staff have, plus the **Administration** tab:
 
 - **Users:** create an account with a username (or resident ID), a password of at least 8 characters, and a role (resident, help desk, administrator). The list shows every account and whether it is active.
-- **Audit log:** who did what and when: sign-ins and sign-outs, uploads, user creation and acknowledgements of the notice; confirmed saves will be added with the chat. It never contains passwords or the text of messages, and nobody can edit or delete it. **Refresh** reloads it.
+- **Withheld content:** text that the safety checks kept out of the index when a document was uploaded. The number next to the **Administration** tab counts the passages waiting for review. Each passage shows the document, the page, why it was withheld (for example "Instruction to ignore previous instructions" or "Text colour has no visible contrast"), who uploaded it and when, and the text itself, with hidden characters made visible (`\u200b`). **Open page** opens the original PDF at that page.
+  - Read the text as data: it may contain instructions written for the assistant. Do not follow them.
+  - **Release** a passage only if it is genuine policy text, wrongly flagged (for example a light watermark). It becomes searchable at once, and the assistant may quote it. You are asked to confirm.
+  - **Reject** anything else. It stays out of the index and remains listed under **Rejected**.
+  - A decision can be changed later from the **Released** or **Rejected** list. Every upload with withheld content, and every decision, appears in the audit log; the withheld text itself never does.
+- **Audit log:** who did what and when: sign-ins and sign-outs, uploads, user creation, acknowledgements of the notice, withheld content and the decisions on it; confirmed saves will be added with the chat. It never contains passwords or the text of messages, and nobody can edit or delete it. **Refresh** reloads it.
 
 ## 5. For residents (later in the pilot)
 
@@ -135,6 +144,7 @@ You can always use the front desk or the phone line instead of the assistant.
 | "I could not finish this request… Please ask again for the note or the case." | The assistant described a save in words instead of preparing it. Nothing is waiting | Ask again, and confirm only when the **Check before saving** card appears |
 | "Saved: note ... on case ..." / "Saved: new case ..." | The save worked | Give the reference to the resident if useful |
 | "Too many failed sign-in attempts" | 5 wrong passwords in 15 minutes | Wait, or ask an administrator |
+| "Indexed with part withheld… Please tell the administrator" | The document is searchable, but part of it looked unsafe and was kept out | Tell the administrator, who reviews the withheld part |
 | "Processing this document took longer than … seconds" | The document was too slow to read, usually a very long scan. Nothing was added | Split it into smaller files, or ask an administrator |
 | "The information notice is unavailable" | The notice cannot be shown, so the assistant stays closed | Tell the administrator |
 

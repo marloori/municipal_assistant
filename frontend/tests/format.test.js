@@ -12,10 +12,14 @@ import {
   formatDateTime,
   pdfPageUrl,
   proposalSummary,
+  severityLabel,
   statusClass,
   statusLabel,
   uniqueCitations,
+  uploadResultMessage,
   validatePdfFile,
+  withheldSourceLabel,
+  withheldStateLabel,
   writeResultLabel,
 } from "../src/js/format.js";
 
@@ -176,5 +180,43 @@ describe("AI disclosure", () => {
 
   it("labels assistant messages as AI-generated", () => {
     assert.match(AI_MESSAGE_LABEL, /^AI-generated/);
+  });
+});
+
+describe("upload result and withheld passages (D-043)", () => {
+  it("says a clean upload is ready", () => {
+    const message = uploadResultMessage("leaflet.pdf", { document_id: "doc-1", withheld: 0 });
+    assert.equal(message.kind, "success");
+    assert.equal(message.text, "Ready: leaflet.pdf is now searchable (document ID doc-1).");
+  });
+
+  it("warns the help desk when part was withheld and asks them to tell the administrator", () => {
+    const message = uploadResultMessage("leaflet.pdf", { document_id: "doc-1", withheld: 2 });
+    assert.equal(message.kind, "warning");
+    assert.match(message.text, /part of it was refused/);
+    assert.match(message.text, /tell the administrator/);
+    assert.doesNotMatch(message.text, /2/, "the details are for the administrator only");
+  });
+
+  it("reminds about pending review on a duplicate upload", () => {
+    const pending = uploadResultMessage("leaflet.pdf", { document_id: "doc-1", duplicate: true, withheld: 1 });
+    assert.equal(pending.kind, "warning");
+    assert.match(pending.text, /^Already indexed/);
+    assert.match(pending.text, /waiting for the administrator's review/);
+    const done = uploadResultMessage("leaflet.pdf", { document_id: "doc-1", duplicate: true, withheld: 0 });
+    assert.equal(done.kind, "success");
+  });
+
+  it("treats a missing withheld field (older backend) as nothing withheld", () => {
+    assert.equal(uploadResultMessage("a.pdf", { document_id: "doc-1" }).kind, "success");
+  });
+
+  it("labels states, severities and sources, and keeps unknown values visible", () => {
+    assert.equal(withheldStateLabel("pending"), "Waiting for review");
+    assert.equal(withheldStateLabel("released"), "Released");
+    assert.equal(withheldStateLabel("odd"), "odd");
+    assert.equal(severityLabel("high"), "High");
+    assert.equal(severityLabel("toString"), "toString");
+    assert.equal(withheldSourceLabel("image"), "Text inside an image");
   });
 });

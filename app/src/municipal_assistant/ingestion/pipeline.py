@@ -2,7 +2,8 @@
 
 Stages: safety audit (Step 1), structure extraction (2a, 2b), chunking,
 dense and sparse embeddings, Qdrant upsert (2c). `ingest_pdf` is what the
-`POST /documents` endpoint calls.
+`POST /documents` endpoint calls. Quarantined text is stored next to the chunks as
+withheld passages, which no search sees until an administrator releases them (D-043).
 
 Tracing (docs/tracing.md): under the endpoint's `ingestion.document` span, each stage
 is a span: `ingestion.extract` (audit, OCR and structure), `ingestion.chunk`,
@@ -26,6 +27,7 @@ from municipal_assistant.ingestion.embeddings import DenseEmbedder, sparse_docum
 from municipal_assistant.ingestion.extraction import DocumentContent, PageInput, build_content
 from municipal_assistant.ingestion.index import ChunkIndex, DocumentRecord
 from municipal_assistant.ingestion.ocr import OcrEngine
+from municipal_assistant.ingestion.quarantine import document_blocks, withheld_passages
 from municipal_assistant.tracing import get_tracer, set_attributes, set_chain_kind
 
 
@@ -92,6 +94,8 @@ class IngestResult:
     quality: dict | None = None
     audit: DocumentAudit | None = None
     timed_out: bool = False  # rejected because processing exceeded the time limit
+    # Passages kept out of the index for review (D-043). For a duplicate: those still pending.
+    withheld: int = 0
 
 
 def document_id_for(sha256: str) -> str:
@@ -121,7 +125,10 @@ def ingest_pdf(
     sha256 = hashlib.sha256(data).hexdigest()
     document_id = document_id_for(sha256)
     if index.document_exists(document_id):
-        return IngestResult(document_id, "ready", "Already indexed.", duplicate=True)
+        pending = index.count_withheld(document_id)
+        return IngestResult(
+            document_id, "ready", "Already indexed.", duplicate=True, withheld=pending
+        )
     try:
         return _ingest_new(
             data,
@@ -190,19 +197,25 @@ def _ingest_new(
         return IngestResult(
             document_id, "rejected", "No readable text was found.", audit=extraction.audit
         )
+    withheld = withheld_passages(
+        document_id, content.title, document_blocks(extraction.audit), len(chunks)
+    )
 
     with tracer.start_as_current_span("ingestion.embed") as span:
         set_chain_kind(span)
-        span.set_attribute("embedding.texts", len(chunks))
+        texts = [chunk.embed_text for chunk in chunks] + [p.embed_text for p in withheld]
+        set_attributes(span, {"embedding.texts": len(texts), "embedding.withheld": len(withheld)})
         if deadline is not None:
             deadline.check("embedding")
-        dense = embedder.embed_documents([chunk.embed_text for chunk in chunks])
+        vectors = embedder.embed_documents(texts)
     embedded = time.perf_counter()
     with tracer.start_as_current_span("ingestion.index") as span:
         set_chain_kind(span)
         if deadline is not None:
             deadline.check("indexing")  # the last check: nothing has been written yet
+        dense, withheld_dense = vectors[: len(chunks)], vectors[len(chunks) :]
         sparse = [sparse_document_vector(chunk.embed_text) for chunk in chunks]
+        withheld_sparse = [sparse_document_vector(passage.embed_text) for passage in withheld]
         index.ensure_collection(len(dense[0]))
         record = DocumentRecord(
             document_id=document_id,
@@ -213,8 +226,15 @@ def _ingest_new(
             uploaded_by=uploaded_by,
             sha256=sha256,
         )
-        index.add_document(record, chunks, dense, sparse)
-        set_attributes(span, {"index.points": len(chunks), "index.dimensions": len(dense[0])})
+        index.add_document(record, chunks, dense, sparse, withheld, withheld_dense, withheld_sparse)
+        set_attributes(
+            span,
+            {
+                "index.points": len(chunks) + len(withheld),
+                "index.withheld": len(withheld),
+                "index.dimensions": len(dense[0]),
+            },
+        )
     indexed = time.perf_counter()
     return IngestResult(
         document_id,
@@ -222,6 +242,7 @@ def _ingest_new(
         "Indexed.",
         title=content.title,
         chunks=len(chunks),
+        withheld=len(withheld),
         seconds={
             "extract": round(extracted - started, 2),
             "embed": round(embedded - extracted, 2),

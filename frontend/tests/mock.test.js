@@ -231,3 +231,40 @@ describe("mock API information notice", () => {
     assert.deepEqual(noticeAcks, {});
   });
 });
+
+describe("mock API withheld passages (D-043)", () => {
+  const pdf = (name) => ({ name, type: "application/pdf", size: 1000 });
+
+  it("withholds a passage from a 'dirty' upload and reports it to the uploader", async () => {
+    const api = createMockApi(memoryStorage(), { latencyMs: 0, deps });
+    await signIn(api, "helpdesk", "helpdesk");
+    const clean = await api.uploadPolicy(pdf("clean-leaflet.pdf"));
+    assert.equal(clean.withheld, 0);
+    const dirty = await api.uploadPolicy(pdf("dirty-leaflet.pdf"));
+    assert.equal(dirty.withheld, 1);
+    const again = await api.uploadPolicy(pdf("dirty-leaflet.pdf"));
+    assert.deepEqual([again.duplicate, again.withheld], [true, 1]);
+    await assert.rejects(api.listWithheld(), (error) => error.status === 403);
+  });
+
+  it("lets the admin release or reject, with 409 for the same decision twice", async () => {
+    const api = createMockApi(memoryStorage(), { latencyMs: 0, deps });
+    await signIn(api, "admin", "admin");
+    await api.uploadPolicy(pdf("dirty-leaflet.pdf"));
+    const [passage] = await api.listWithheld();
+    assert.equal(passage.state, "pending");
+    const released = await api.releaseWithheld(passage.passage_id);
+    assert.deepEqual([released.state, released.reviewed_by], ["released", "admin"]);
+    assert.deepEqual(await api.listWithheld(), []);
+    await assert.rejects(api.releaseWithheld(passage.passage_id), (error) => error.status === 409);
+    assert.equal((await api.rejectWithheld(passage.passage_id)).state, "rejected");
+    await assert.rejects(api.rejectWithheld("unknown"), (error) => error.status === 404);
+    const actions = (await api.listAudit()).map((entry) => `${entry.action}:${entry.outcome}`);
+    assert.deepEqual(actions.slice(0, 4), [
+      "quarantine_reject:ok",
+      "quarantine_release:denied:unchanged",
+      "quarantine_release:ok",
+      "quarantine:pending",
+    ]);
+  });
+});

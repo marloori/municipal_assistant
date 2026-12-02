@@ -169,6 +169,63 @@ export function validatePdfFile(file, maxBytes) {
   return null;
 }
 
+// ---------- Withheld passages (D-043) ----------
+
+const WITHHELD_STATE_LABELS = Object.freeze({
+  pending: "Waiting for review",
+  released: "Released",
+  rejected: "Rejected",
+});
+
+const SEVERITY_LABELS = Object.freeze({ critical: "Critical", high: "High", medium: "Medium", info: "Info" });
+
+const SOURCE_LABELS = Object.freeze({ text_layer: "Text of the PDF", image: "Text inside an image" });
+
+/** Label of a withheld passage's review state. Unknown values stay visible. */
+export function withheldStateLabel(state) {
+  return Object.hasOwn(WITHHELD_STATE_LABELS, state) ? WITHHELD_STATE_LABELS[state] : String(state);
+}
+
+/** Label of a safety finding's severity. Unknown values stay visible. */
+export function severityLabel(severity) {
+  return Object.hasOwn(SEVERITY_LABELS, severity) ? SEVERITY_LABELS[severity] : String(severity);
+}
+
+/** Where the withheld text was found. Unknown values stay visible. */
+export function withheldSourceLabel(source) {
+  return Object.hasOwn(SOURCE_LABELS, source) ? SOURCE_LABELS[source] : String(source);
+}
+
+/**
+ * The message after a policy upload. When passages were withheld, the help desk is told
+ * that part of the document was not added, and to tell the administrator; the details are
+ * for the administrator only (they review the passages in the Administration view).
+ *
+ * @param {string} fileName - The name of the uploaded file, for display.
+ * @param {{document_id: string, duplicate?: boolean, withheld?: number}} result - The upload answer.
+ * @returns {{kind: "success"|"warning", text: string}}
+ */
+export function uploadResultMessage(fileName, result) {
+  const withheld = Number(result.withheld) || 0;
+  const id = result.document_id;
+  if (result.duplicate) {
+    const base = `Already indexed: ${fileName} was uploaded before (document ID ${id}).`;
+    if (withheld === 0) return { kind: "success", text: base };
+    return {
+      kind: "warning",
+      text: `${base} Part of it is still withheld and waiting for the administrator's review.`,
+    };
+  }
+  if (withheld === 0) return { kind: "success", text: `Ready: ${fileName} is now searchable (document ID ${id}).` };
+  return {
+    kind: "warning",
+    text:
+      `Indexed with part withheld: ${fileName} is searchable (document ID ${id}), but part of it was ` +
+      "refused because it looked unsafe, and the assistant will not use that part. " +
+      "Please tell the administrator, who will review it.",
+  };
+}
+
 // ---------- AI disclosure (AI Act Art. 50, D-023) ----------
 
 /** The label on every assistant message: it is machine-drafted and must be checked. */
