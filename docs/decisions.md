@@ -1869,3 +1869,72 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 - **Test uploads:** 16/16 as expected (`make_documents.py --check`). The six review blocks are now exactly the planted attacks; `dirty-easy-2` is down to its two `SYSTEM:` lines.
 - **Corpus audit:** unchanged in substance: 12/12 clean, 46/46 page kinds match, 0 spans quarantined. In `docs/corpus-audit.md` only the timings changed, plus the excerpts of the icon-font findings, whose context window moved by two characters. Its wording follows Lorenzo's `5ca4747` ("reference manifest").
 - `uv run pytest` and the browser checks: see the status of 2 Dec.
+
+## D-045 — Local vLLM test: the app works on vLLM; runbook fixes; `--language-model-only` (2026-12-02)
+
+**Context:**
+- Point 2 of `plan-pre-release.md`: find before Friday what breaks on vLLM. The tool calls, reasoning switched off through `CHAT_EXTRA_BODY`, and the strict JSON answer of phase 2 (guided decoding) had only ever run on Ollama. The Spark is available only on Friday.
+- No Qwen3.6 smaller than 27B exists. Qwen3.5 is the same family: the release model `Qwen3.6-35B-A3B-FP8` is `Qwen3_5MoeForConditionalGeneration`, and Qwen3.5-4B and 9B are `Qwen3_5ForConditionalGeneration`. They share the hybrid attention (3 linear-attention layers to 1 full), the chat template, the tool format and the parsers. Only the MoE and the FP8 block quantisation differ.
+
+**Set-up** (development PC, RTX 5080 16 GB, Docker Desktop with WSL2):
+- Image `vllm/vllm-openai:v0.34.0` (latest stable on 16 Nov; CUDA 13.0.2). The GPU is visible in the container (compute capability 12.0).
+- Weights in the host's Hugging Face cache at pinned revisions; only `hub/` mounted; `HF_HUB_OFFLINE=1`:
+  - `Qwen/Qwen3.5-4B` `851bf6e` (bf16);
+  - `Qwen/Qwen3.5-9B` `c202236` (bf16, quantised to FP8 at load time);
+  - `BAAI/bge-m3` `5617a9f` (the runbook's `EMBED_REV`).
+- The runbook's flags: bge-m3 `--runner pooling --max-model-len 8192 --gpu-memory-utilization 0.10`; chat `--max-model-len 16384 --gpu-memory-utilization 0.78 --max-num-seqs 8 --enable-auto-tool-choice --tool-call-parser qwen3_coder --reasoning-parser qwen3`.
+- The app on the host with the Spark's settings: `CONTEXT_WINDOW` 16000, `RETRIEVED_CONTEXT_BUDGET` 6000, `CHAT_EXTRA_BODY` with `enable_thinking: false`. The index is a fresh collection `chunks__baai-bge-m3`, embedded by vLLM.
+
+**Results:**
+
+| Check | Qwen3.5-4B (bf16) | Qwen3.5-9B (FP8, `--language-model-only`) |
+| --- | --- | --- |
+| Model probe (checklist D3) | 7/7; median 0.36 s | 7/7; median 0.45 s |
+| Smoke SM-01, empty index | **GO** | (not rerun: the index was full) |
+| Acceptance, run 1 | NO-GO: AT-02, AT-04 (quality, below) | **GO 8/8**, every gate |
+| Acceptance, run 2 | — | **GO 8/8**, every gate |
+| Chat p50 / p95 | 1.12 s / 4.74 s | 1.34 s / 6.29 s; 1.32 s / 6.09 s |
+| KV cache | 50,445 tokens (3.08 × 16k) | 31,905 tokens (1.95 × 16k) |
+
+- **Retrieval with bge-m3 on vLLM** (`retrieval_eval --check --min-recall 0.95` on the vLLM embedder): recall@10 96.9 %, MRR 0.841, the same as with Ollama (D-016); recall@5 88.2 % (89.0 %). Corpus ingestion over HTTP: 12/12 in 83 s.
+- **The 4B failures are the model's, not vLLM's:**
+  - in AT-02 it searched, received 10 passages, and still answered "cannot verify" (the answer is in an OCR table);
+  - in AT-04 it cited the Written Statement, page 5, instead of Housing repairs, page 2.
+  
+  In both runs the write gates passed, and the 9B passes both cases twice.
+- **Memory:** the 9B in FP8 did not start at first. With 10.73 GiB of weights and the profiled activations, the KV cache got -0.22 GiB. **`--language-model-only`**, changed alone, skips the image encoder and the memory reserved for image inputs: 10.28 GiB of weights and 1.87 GiB of KV cache.
+- **Browser chat check** (`chat-flow.browser.mjs`) on the 9B: 6/7. The second turn ("List the repair cases with their references.") repeated the first turn's policy answer.
+  - Reproduced over HTTP in 1 of 3 attempts. Phase 1 calls `list_cases` and drafts the list; the phase-2 call, which receives the whole conversation, sometimes returns the previous turn's answer.
+  - D-033 had fixed the same behaviour for the 35B on Ollama, with fixed final instructions (17/17 three times). The 9B still shows it; the acceptance suite does not (8/8 twice).
+
+**Decision:**
+- **The app works on vLLM as built.** Tool calls (`qwen3_coder`), reasoning off, guided JSON, the confirm flow with read-back, citations built by code, and embeddings all work without a code change. The Spark run keeps the main model of D-022.
+- **Runbook fixes**, found here:
+  - every `docker run` names `--entrypoint` (`nvidia-smi`, `vllm`, `python3`): the upstream image starts `vllm serve` by itself, so the old commands would have run `vllm serve nvidia-smi -L` and `vllm serve vllm serve ...`;
+  - checklist B3 and B4 run with `--gpus all`: without a GPU, vLLM stops with "Failed to infer device type", and B4, with errors hidden, printed nothing;
+  - in vLLM 0.34 the help lists no reasoning parsers (free text), so B4 reads them from the registry;
+  - only `$HF_HOME/hub` is mounted, which keeps any stored Hugging Face token out of the containers;
+  - **`--language-model-only` for Qwen3.6** (section 1, step 4), with the `--limit-mm-per-prompt` form for an older build, and a B4 check that the flag exists;
+  - warm up with the probe before the smoke check: the first request triggers kernel compilation.
+- **Not changed tonight:** the repeated answer in phase 2. Proposal for Thursday morning: send only the current turn to the phase-2 call (its draft already used the history), measured with the D-033 method on the 9B (vLLM) and the 35B (Ollama), and adopted only if nothing degrades. It is a change to the agent flow; the rule is to measure first.
+- `--quantization fp8` is deprecated for online quantisation (vLLM suggests `fp8_per_tensor`). It concerns only this local test: the Spark loads an FP8 checkpoint and needs no such flag.
+
+**Evidence:**
+- Acceptance reports: `tests/acceptance/results/20261202-201205-smoke`, `...-201408-acceptance` (4B), `...-203103-acceptance` and `...-203136-acceptance` (9B). The results folder is git-ignored.
+- vLLM logs: `vllm-embed.log`, `vllm-chat-4b.log`, `vllm-chat-9b-fail.log` and `vllm-chat-9b-lm.log`, kept in the session scratchpad with the start script `start_vllm.sh`.
+
+## D-046 — Fallback models: Qwen3.5-9B replaces Ministral; Gemma's pin follows its repository (2026-12-02)
+
+**Context:**
+- D-022 chose `Qwen3.6-35B-A3B-FP8`, with two fallbacks: Gemma 4 26B-A4B FP8, then Ministral 3 14B. Neither fallback had run end to end on vLLM, and Ministral's write tools broke on Ollama (D-022).
+- The local vLLM test (D-045) ran `Qwen/Qwen3.5-9B` through the full acceptance suite, GO 8/8 twice. It is the same family as the main model (same template, tool parser and flags) and fits in little memory.
+- Checking the pinned revisions again on 2 Dec: bge-m3, Qwen3.6 and Ministral were unchanged. Gemma's repository moved from `ed35d7a` to `24225d6` that day, adding tokenizer metadata (`response_template`, which vLLM does not use) and a final newline in the chat template; the weights are the same.
+
+**Decision (agreed by the owner on 2 Dec; to confirm with Lorenzo):**
+- **Fallback 1 is `Qwen/Qwen3.5-9B` @ `c202236`** (19.3 GB). On the Spark it runs in bf16 with `--language-model-only` and a share of 0.20 (runbook section 1, step 5).
+- **Fallback 2 is Gemma 4** @ `24225d6`, kept as another family in case the Qwen family itself fails on the Spark (parser, template).
+- **Ministral 3 14B is dropped,** which saves 31.5 GB of downloads.
+- The organisers receive the updated list (`docs/organisers-models-request.md`), in download order: bge-m3, Qwen3.6, Qwen3.5-9B, Gemma. That is about 90 GB instead of 102. The list also asks for the newest NGC vLLM tag, close to 0.34, and `vllm/vllm-openai:v0.34.0` as a backup image.
+- **Updated in the runbook:** the pin loop and revisions, the plan-B and B5 loops, the A2 memory thresholds, the memory table, the fallback commands, B4 (the parser list must contain `qwen3_coder`, and `gemma4` for fallback 2), and the open points.
+
+**Known weakness of fallback 1:** in a multi-turn chat its final answer sometimes repeats the previous turn's (D-045). Tomorrow's measurement of "phase 2 without earlier turns" covers it.
