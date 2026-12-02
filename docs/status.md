@@ -24,12 +24,13 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
     - **Open for Thursday morning:** in the browser chat check the 9B gives 6/7. The phase-2 call sometimes repeats the previous turn's answer (1 in 3 over HTTP). Proposal: send only the current turn to phase 2, measured with the D-033 method on the 9B and the 35B.
     - **State left running:** containers `vllm-embed` and `vllm-chat` (9B) hold the GPU. The app on :8000 runs on vLLM (collection `chunks__baai-bge-m3`), and the dummy runs on :8001. To go back to Ollama: `docker rm -f vllm-chat vllm-embed`, stop the app (see memory: TaskStop leaves it alive), then `bash scripts/dev-up.sh`.
   - **Models for the Spark (D-046, owner's OK; to confirm with Lorenzo):** bge-m3 and Qwen3.6-35B-A3B-FP8 as before; **fallback 1 Qwen3.5-9B** (tested on vLLM); fallback 2 Gemma 4 @ `24225d6`; Ministral dropped. **To send to the organisers:** `docs/organisers-models-request.md`.
-  - **Release installer built and rehearsed (D-047), not committed yet:** `python3 scripts/release.py` (menu, or `all`).
+  - **Release installer built and rehearsed (D-047), committed and pushed (`e249175` on `feat/quarantine-review`):** `python3 scripts/release.py` (menu, or `all`).
     - It runs the runbook's steps: check, configure, models, app, smoke, acceptance, logs, stop.
     - Smoke and acceptance run in an app container, so the Spark needs no uv.
     - Rehearsed locally (project `latentia-rehearsal`, dummy, 9B FP8): run 1 stopped correctly on a KV-memory error; run 2 passed every step (SM-01 GO, acceptance GO 8/8).
     - Open: UI accounts for a live demo (seed-dev option, Thursday).
     - Rehearsal settings are in `output/release/settings.json`, with its env file `output/release/rehearsal.env`. **On the Spark, pass the real `--vllm-image`, `--app-tag` and `--hf-home`.**
+  - **Workflow diagrams** for the documentation and the slides: `docs/journal/diagrams/` (architecture, the repair scenario, the release), with their generator.
   - **To decide:** "Explain my letter" answers 405, because its endpoint (P1) was never built. Proposed: hide or disable the panel.
   - **Notes:**
     - `.env` password lines end with comments: read them with dotenv, not `cut`.
@@ -74,7 +75,11 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
 | 9b Streamlit back-office | P1; deferred |
 | 10 Presentation and go/no-go | not started (Thu 3 Dec); `docs/rag-for-dummies.md` is the base |
 
-Tests (1 Dec, `feat/pre-release`): `uv run pytest` 864, of which 859 pass and 5 of Lorenzo's prompt tests fail (above); frontend 75/75 (`node --test frontend/tests/`); browser checks: notice 24/24 on the mock and 21/21 on the real backend, chat 17/17, admin 23/23 (real backend).
+Tests (2 Dec, `feat/quarantine-review`):
+- `uv run pytest`: 957 pass;
+- frontend: 82/82 (`node --test frontend/tests/`);
+- browser checks: withheld content and the password button 29/29 (real backend); notice 24/24 (mock); chat 17/17 on Ollama (1 Dec) and 6/7 on local vLLM 9B (D-045); admin 23/23 (1 Dec);
+- acceptance: GO 8/8 on local vLLM, twice by hand and once through the installer (D-045, D-047).
 
 **Branches** (local, each built on the previous one, all pushed to Lorenzo's repository as `review/...`):
 

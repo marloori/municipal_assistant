@@ -354,6 +354,13 @@ Each point below has its goal, its "done when", the files, the steps, the checks
 4. **The host-run app** with those variables (and `CONTEXT_WINDOW` equal to `--max-model-len`): acceptance ×2, the AT-04 probe (`output/model-probe/probe_at04.py`), and the browser check.
 5. **Record the results** (new decision): what worked, which flags, what to change in the runbook for the Spark.
 
+### Added on Wed 2 Dec
+
+- **Withheld-content review** (D-043) and **paragraph-bounded quarantine** (D-044), at the owner's request after the dirty test uploads.
+- **Fallback models** (D-046): Qwen3.5-9B replaces Ministral; the request for the organisers is `docs/organisers-models-request.md`.
+- **Release installer** (D-047): `python3 scripts/release.py`, rehearsed end to end.
+- **Workflow diagrams** in `docs/journal/diagrams/`, for the documentation and the slides.
+
 ### Others (from the list agreed on 1 Dec)
 
 - **5.** The 2 slides and the 5-minute presentation (Step 10). **The owner must be assigned.**

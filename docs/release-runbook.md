@@ -5,6 +5,7 @@ How to deploy the Latentia assistant on the shared DGX Spark, check it and decid
 - **Sequence:** 5-minute presentation, then deploy, then rerun the tests against the hosted services.
 - **Markers:** **TO DECIDE** marks a choice still open; **TO VERIFY** marks a fact to check on the day, because it changes between releases.
 - **Rehearsed on 28 Nov, and with the chat on 1 Dec (D-041):** the steps marked *(rehearsed)*, in compose on the development PC (amd64) with Ollama in place of vLLM. On 1 Dec: the model probe (checklist D3) passed in the app container, the smoke check (section 4) was GO on the empty index, the acceptance run (section 5) GO 8/8, and the logs were saved as in section 3b. The images themselves are built and checked for arm64.
+- **Rehearsed with vLLM on 2 Dec (D-045, D-047):** the vLLM commands of section 1 ran in Docker on the development GPU (vLLM 0.34, Qwen3.5-4B and 9B, bge-m3), with the probe, the smoke check and the acceptance runs. Then the installer ran every step from an empty rehearsal project; the second run passed all of them (SM-01 GO, acceptance GO 8/8). What it taught is folded into sections 0b and 1: `--entrypoint`, `--gpus all` for the checks, `--language-model-only`, and a warm-up before the smoke check.
 
 ## The installer: the same steps behind a menu (D-047)
 
