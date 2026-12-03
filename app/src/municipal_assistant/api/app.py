@@ -41,6 +41,7 @@ from starlette.types import Scope
 from municipal_assistant.api import admin, auth
 from municipal_assistant.api import cases as cases_api
 from municipal_assistant.api import chat as chat_api
+from municipal_assistant.api import letters as letters_api
 from municipal_assistant.api import notice as notice_api
 from municipal_assistant.api import quarantine as quarantine_api
 from municipal_assistant.api.auth import (
@@ -238,6 +239,7 @@ def create_app(
     app.include_router(notice_api.router)
     app.include_router(cases_api.router)
     app.include_router(chat_api.router)
+    app.include_router(letters_api.router)
     app.include_router(quarantine_api.router)
 
     def get_services(request: Request) -> Services:

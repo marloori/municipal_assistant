@@ -18,15 +18,19 @@ Privacy: `TRACE_HIDE_PAYLOADS=true` keeps message texts, tool arguments and
 results, case records and file names out of the spans; counts, outcomes, ids
 and timings stay. Embedding vectors are never exported, and neither is any
 token or cookie: a web chat is identified by a hash of its cookie (`hash_id`).
+A chat with a letter attached (D-048) runs inside `private_payloads()`: no payload at all,
+and no span for its model calls, whose prompts hold the letter.
 """
 
 import hashlib
 import threading
 from collections import OrderedDict
-from collections.abc import Mapping
+from collections.abc import Generator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 
-from openinference.instrumentation import TraceConfig
+from openinference.instrumentation import TraceConfig, suppress_tracing
 from openinference.instrumentation.openai import OpenAIInstrumentor
 from openinference.semconv.trace import OpenInferenceSpanKindValues, SpanAttributes
 from opentelemetry import context, trace
@@ -43,6 +47,8 @@ AttributeValue = str | bool | int | float | list[str] | list[int] | list[float]
 _lock = threading.Lock()
 _provider: TracerProvider | None = None
 _hide_payloads = False
+# Set inside `private_payloads()`: this request's payloads are dropped whatever the setting.
+_private: ContextVar[bool] = ContextVar("municipal_assistant_private_payloads", default=False)
 
 
 def setup_tracing(settings: Settings) -> TracerProvider:
@@ -114,9 +120,26 @@ def set_attributes(span: Span, attributes: Mapping[str, AttributeValue | None]) 
 
 
 def set_payload(span: Span, key: str, value: str | None) -> None:
-    """A text that may carry personal data: dropped when TRACE_HIDE_PAYLOADS is set."""
-    if value is not None and not _hide_payloads and span.is_recording():
+    """A text that may carry personal data: dropped when TRACE_HIDE_PAYLOADS is set, and
+    inside `private_payloads()`."""
+    if value is not None and not _hide_payloads and not _private.get() and span.is_recording():
         span.set_attribute(key, value)
+
+
+@contextmanager
+def private_payloads() -> Generator[None]:
+    """Keep this block's texts out of every span: a letter is never stored (D-048).
+
+    `set_payload` drops its texts, and OpenInference does not trace the model and embedding
+    calls (their prompts would carry the letter). The app's own spans stay, with counts,
+    outcomes and timings. Context-local: other requests are not affected.
+    """
+    token = _private.set(True)
+    try:
+        with suppress_tracing():
+            yield
+    finally:
+        _private.reset(token)
 
 
 def record_error(span: Span, exc: BaseException, kind: str) -> None:

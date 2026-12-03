@@ -18,6 +18,13 @@ from municipal_assistant.prompts import loader
 from municipal_assistant.prompts.loader import PromptNotFoundError, load_prompt, prompt_versions
 
 AGENT_PROMPTS = ("agent_system", "agent_final_passages", "agent_final_no_passages")
+# The letter prompts (D-048): always the highest version, no selector.
+LETTER_PROMPTS = (
+    "letter_context",
+    "letter_explain_resident",
+    "letter_explain_staff",
+    "letter_final",
+)
 
 # Content hashes of the prompt files already used (in traces, evaluations, Phoenix). A used
 # file never changes: a new text is a new version. Add a version here once it is used.
@@ -25,6 +32,11 @@ RELEASED = {
     "agent_system_v3.txt": "1616d18ad6af",
     "agent_final_passages_v3.txt": "17997d2afee6",
     "agent_final_no_passages_v3.txt": "4bfda6dbc316",
+    # Measured on 3 Dec (D-048) and committed with the feature.
+    "letter_context_v1.txt": "8ae505b562f6",
+    "letter_explain_resident_v1.txt": "ae639b495ac4",
+    "letter_explain_staff_v1.txt": "06363af237f7",
+    "letter_final_v1.txt": "43ba9b4581d9",
 }
 
 
@@ -133,7 +145,7 @@ def test_used_prompt_files_never_change() -> None:
 def test_every_prompt_version_has_a_changelog_entry() -> None:
     changelog = (loader.PROMPTS_DIR / "changelog.md").read_text(encoding="utf-8")
     entries = set(re.findall(r"^### (\w+ v\d+)$", changelog, flags=re.MULTILINE))
-    for name in AGENT_PROMPTS:
+    for name in AGENT_PROMPTS + LETTER_PROMPTS:
         for label in prompt_versions(name):
             assert f"{name} {label}" in entries, f"prompts/changelog.md: add '### {name} {label}'"
 

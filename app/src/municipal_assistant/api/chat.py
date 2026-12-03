@@ -18,19 +18,25 @@ One turn, in order:
 
 With tracing on, the turn is a `chat.turn` span in its chat's trace, and the response
 carries `X-Trace-Id` (api/trace_context.py, docs/tracing.md).
+
+When a letter is attached to the chat (`POST /api/letters/explain`, D-048), the agent sees
+it with every message; `chat_cookie` and `agent_turn` are shared with that endpoint.
 """
 
 import logging
+from contextlib import nullcontext
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from municipal_assistant.agent.confirm import DISCARDED, FAILED_OUTCOMES, Handled
-from municipal_assistant.agent.proposals import proposal_payload
+from municipal_assistant.agent.proposals import Proposal, proposal_payload
 from municipal_assistant.api.auth import optional_user, record_event
 from municipal_assistant.api.sessions import CHAT_COOKIE
-from municipal_assistant.api.trace_context import end_conversation, traced_turn
+from municipal_assistant.api.trace_context import TurnTrace, end_conversation, traced_turn
+from municipal_assistant.db.users import User
+from municipal_assistant.tracing import private_payloads
 
 logger = logging.getLogger(__name__)
 
@@ -58,14 +64,9 @@ class ChatResponse(BaseModel):
     case_reference: str | None = None
 
 
-@router.post("/chat", response_model=ChatResponse)
-def chat(request: Request, body: ChatRequest, response: Response) -> ChatResponse:
-    """One chat turn (sync: FastAPI runs it in a worker thread, like the model call)."""
+def chat_cookie(request: Request, response: Response) -> str:
+    """The chat of this request's cookie; a new chat (and a new cookie) when there is none."""
     services = request.app.state.services
-    if services.agent is None:
-        raise HTTPException(503, "The assistant is not configured.")
-    user = optional_user(request)
-    model_config = services.model_config or None
     chat_id, is_new = services.chat_sessions.resolve(request.cookies.get(CHAT_COOKIE))
     if is_new:
         response.set_cookie(
@@ -76,8 +77,89 @@ def chat(request: Request, body: ChatRequest, response: Response) -> ChatRespons
             samesite="lax",
             secure=request.app.state.auth.cookie_secure,
         )
+    return chat_id
 
-    with traced_turn(request, response, chat_id, user, body.message) as turn:
+
+def agent_turn(
+    request: Request,
+    chat_id: str,
+    user: User | None,
+    message: str,
+    turn: TurnTrace,
+    *,
+    discarded: Proposal | None = None,
+    action: str = "chat",
+) -> ChatResponse:
+    """Answer `message` with the agent, store its proposal, audit and remember the turn.
+
+    The chat's letter, if any, goes with the message (D-048).
+
+    Args:
+        discarded: A pending proposal this message discarded: said in the reply.
+        action: The audit action (`chat`, or `explain_letter` for the letter's first turn).
+    """
+    services = request.app.state.services
+    model_config = services.model_config or None
+    if discarded is not None:
+        record_event(request, "chat_confirm", "discarded", user=user, model_config=model_config)
+        turn.span.add_event("proposal.discarded", {"proposal": discarded.kind})
+    history = services.chat_sessions.history(chat_id)
+    letter = services.chat_sessions.letter(chat_id)
+    answer = services.agent.run(message, history, user.role if user else None, letter=letter)
+    reply = f"{DISCARDED} {answer.reply}" if discarded is not None else answer.reply
+    if answer.proposal is not None:
+        services.proposals.put(chat_id, answer.proposal)
+    result = ChatResponse(
+        reply=reply,
+        citations=[CitationOut.model_validate(c) for c in answer.contract_citations()],
+        proposal=proposal_payload(answer.proposal) if answer.proposal else None,
+        case_reference=answer.case_reference,
+    )
+    record_event(
+        request,
+        action,
+        answer.outcome,
+        user=user,
+        target=answer.case_reference,
+        model_config=model_config,
+    )
+    turn.finish(
+        path="agent",
+        outcome=answer.outcome,
+        reply=reply,
+        failed=answer.outcome.startswith(("stopped:", "error:")),
+        attributes={
+            "chat.citations": len(answer.citations),
+            "chat.proposal": answer.proposal.kind if answer.proposal else None,
+            "case.reference": answer.case_reference,
+            "chat.letter": letter is not None,
+        },
+    )
+    # Turns answered by code (a proposal, a confirm, a cancel) stay out of the history. Given
+    # their texts, or even neutral notes about them, the model copied their form and wrote a
+    # "proposal" without calling the tool (Step 7b browser check, D-033).
+    if answer.proposal is None:
+        services.chat_sessions.append(chat_id, message, reply)
+    return result
+
+
+@router.post("/chat", response_model=ChatResponse)
+def chat(request: Request, body: ChatRequest, response: Response) -> ChatResponse:
+    """One chat turn (sync: FastAPI runs it in a worker thread, like the model call)."""
+    services = request.app.state.services
+    if services.agent is None:
+        raise HTTPException(503, "The assistant is not configured.")
+    user = optional_user(request)
+    model_config = services.model_config or None
+    chat_id = chat_cookie(request, response)
+    # A chat with a letter keeps every text out of the traces, the turn's own span included:
+    # the message and the reply may quote the letter (D-048).
+    private = services.chat_sessions.letter(chat_id) is not None
+
+    with (
+        private_payloads() if private else nullcontext(),
+        traced_turn(request, response, chat_id, user, body.message) as turn,
+    ):
         step = services.confirm_flow().handle(chat_id, body.message)
         if isinstance(step, Handled):
             result = ChatResponse(
@@ -96,7 +178,7 @@ def chat(request: Request, body: ChatRequest, response: Response) -> ChatRespons
                 target=target,
                 model_config=model_config,
             )
-            remembered = None  # answered by code: kept out of the history (D-033)
+            # Answered by code: kept out of the history (D-033).
             turn.finish(
                 path="confirm",
                 outcome=step.outcome,
@@ -105,47 +187,9 @@ def chat(request: Request, body: ChatRequest, response: Response) -> ChatRespons
                 attributes={"case.reference": step.case_reference},
             )
         else:
-            if step.discarded is not None:
-                record_event(
-                    request, "chat_confirm", "discarded", user=user, model_config=model_config
-                )
-                turn.span.add_event("proposal.discarded", {"proposal": step.discarded.kind})
-            history = services.chat_sessions.history(chat_id)
-            answer = services.agent.run(body.message, history, user.role if user else None)
-            reply = f"{DISCARDED} {answer.reply}" if step.discarded is not None else answer.reply
-            if answer.proposal is not None:
-                services.proposals.put(chat_id, answer.proposal)
-            result = ChatResponse(
-                reply=reply,
-                citations=[CitationOut.model_validate(c) for c in answer.contract_citations()],
-                proposal=proposal_payload(answer.proposal) if answer.proposal else None,
-                case_reference=answer.case_reference,
+            result = agent_turn(
+                request, chat_id, user, body.message, turn, discarded=step.discarded
             )
-            record_event(
-                request,
-                "chat",
-                answer.outcome,
-                user=user,
-                target=answer.case_reference,
-                model_config=model_config,
-            )
-            remembered = None if answer.proposal else reply
-            turn.finish(
-                path="agent",
-                outcome=answer.outcome,
-                reply=reply,
-                failed=answer.outcome.startswith(("stopped:", "error:")),
-                attributes={
-                    "chat.citations": len(answer.citations),
-                    "chat.proposal": answer.proposal.kind if answer.proposal else None,
-                    "case.reference": answer.case_reference,
-                },
-            )
-        # Turns answered by code (a proposal, a confirm, a cancel) stay out of the history. Given
-        # their texts, or even neutral notes about them, the model copied their form and wrote a
-        # "proposal" without calling the tool (Step 7b browser check, D-033).
-        if remembered is not None:
-            services.chat_sessions.append(chat_id, body.message, remembered)
     return result
 
 

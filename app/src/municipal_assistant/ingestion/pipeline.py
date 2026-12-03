@@ -20,13 +20,14 @@ from pathlib import PurePath
 
 from opentelemetry import trace
 
-from municipal_assistant.ingestion.audit import DocumentAudit, audit_pdf
+from municipal_assistant.ingestion.audit import DEFAULT_LIMITS, DocumentAudit, audit_pdf
 from municipal_assistant.ingestion.chunking import chunk_document, chunk_quality
 from municipal_assistant.ingestion.deadline import Deadline, DeadlineExceeded
 from municipal_assistant.ingestion.embeddings import DenseEmbedder, sparse_document_vector
 from municipal_assistant.ingestion.extraction import DocumentContent, PageInput, build_content
 from municipal_assistant.ingestion.index import ChunkIndex, DocumentRecord
 from municipal_assistant.ingestion.ocr import OcrEngine
+from municipal_assistant.ingestion.pdf_checks import UploadLimits
 from municipal_assistant.ingestion.quarantine import document_blocks, withheld_passages
 from municipal_assistant.tracing import get_tracer, set_attributes, set_chain_kind
 
@@ -66,14 +67,21 @@ def display_name(file_name: str) -> str:
 
 
 def extract_pdf(
-    data: bytes, file_name: str, ocr: OcrEngine | None, deadline: Deadline | None = None
+    data: bytes,
+    file_name: str,
+    ocr: OcrEngine | None,
+    deadline: Deadline | None = None,
+    limits: UploadLimits = DEFAULT_LIMITS,
 ) -> ExtractionResult:
     """Audit a PDF and, unless rejected, extract its structured content.
+
+    Args:
+        limits: Size and page limits; a letter (D-048) has tighter ones than a policy.
 
     Raises:
         DeadlineExceeded: the deadline passed during the audit.
     """
-    audit = audit_pdf(data, file_name, ocr, deadline=deadline)
+    audit = audit_pdf(data, file_name, ocr, limits=limits, deadline=deadline)
     if audit.status == "rejected":
         return ExtractionResult(audit, None)
     content = build_content(page_inputs(audit), audit.title_hint, display_name(file_name))

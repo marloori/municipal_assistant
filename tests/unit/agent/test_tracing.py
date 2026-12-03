@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from municipal_assistant import tracing
 from municipal_assistant.agent.prompt import AgentPrompts
+from municipal_assistant.ingestion.letter import Letter
 from opentelemetry import trace
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
@@ -259,6 +260,21 @@ def test_hidden_payloads_keep_texts_and_user_out(tmp_path, spans, monkeypatch):
     assert "input.value" not in attrs(one(spans, "chat.turn"))
     assert "tool.parameters" not in attrs(one(spans, "search_policies"))
     assert attrs(one(spans, "agent.run"))["agent.outcome"] == "answered"  # metrics stay
+
+
+def test_a_chat_with_a_letter_keeps_every_text_out(tmp_path, spans):
+    """Payloads are on, but a letter chat's texts never reach a span (D-048)."""
+    world = World(tmp_path, says("From the letter."), answers("answered", "Pay 1,240 euros."))
+    chat_id, _ = world.services.chat_sessions.resolve(None)
+    world.app.cookies.set("chat_id", chat_id)
+    world.services.chat_sessions.attach_letter(chat_id, Letter("Bill of 1,240 euros.", pages=1))
+    world.say("Zebulon asks how much he must pay.")
+
+    exported = all_attribute_values(spans)
+    assert "Zebulon" not in exported and "1,240" not in exported
+    assert "input.value" not in attrs(one(spans, "chat.turn"))
+    assert attrs(one(spans, "agent.run"))["agent.letter"] is True  # metrics stay
+    assert attrs(one(spans, "chat.turn"))["chat.letter"] is True
 
 
 def test_without_tracing_nothing_is_kept_per_chat(monkeypatch):

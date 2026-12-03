@@ -12,7 +12,8 @@ with a strict JSON object:
 - `answered` whose reply says "cannot verify" is really `partial` (D-022 measured it);
 - `answered` or `partial` without one valid citation, in a turn that read no case
   record, is not backed by evidence: it becomes `cannot_verify` with a standard reply,
-  because its text could come from the model's memory;
+  because its text could come from the model's memory; in a chat with a letter attached
+  (D-048) it may rest on the letter, and the reply then says so;
 - each citation is the passage's document and its first page, an integer.
 
 The probes of D-022 showed that every model sometimes cites passages while
@@ -129,11 +130,14 @@ def _section(passage: Passage) -> str:
     return f' section="{_escape(passage.section)}"' if passage.section else ""
 
 
-def _escape(text: str) -> str:
+def escape_data(text: str) -> str:
     """Keep document text from closing the wrapper or opening a new one."""
     return (
         text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
     )
+
+
+_escape = escape_data
 
 
 # ---------------------------------------------------------------- the model's answer
@@ -216,12 +220,16 @@ def says_cannot_verify(text: str) -> bool:
     return any(phrase in lowered for phrase in _ABSTAINING)
 
 
-def finalize(answer: ModelAnswer, passages: PassageSet, *, used_case_data: bool) -> FinalAnswer:
+def finalize(
+    answer: ModelAnswer, passages: PassageSet, *, used_case_data: bool, used_letter: bool = False
+) -> FinalAnswer:
     """Apply the citation and status rules of the module docstring.
 
     Args:
         used_case_data: The turn read a case record. Such an answer may rest on the
             record alone, without a policy citation (for example a case status).
+        used_letter: A letter is attached to the chat (D-048). An answer may rest on the
+            letter alone; the caller then says so in the reply (`LETTER_ONLY_NOTE`).
     """
     status, reply = answer.status, answer.reply
     adjustments: list[str] = []
@@ -240,8 +248,11 @@ def finalize(answer: ModelAnswer, passages: PassageSet, *, used_case_data: bool)
         status = "partial"
         adjustments.append("answered but says it cannot verify: partial")
     if status != "cannot_verify" and not cited and not used_case_data:
-        status, reply = "cannot_verify", NO_EVIDENCE_REPLY
-        adjustments.append("no valid citation and no case record: cannot_verify")
+        if used_letter:
+            adjustments.append("no valid citation: rests on the letter")
+        else:
+            status, reply = "cannot_verify", NO_EVIDENCE_REPLY
+            adjustments.append("no valid citation and no case record: cannot_verify")
     if status == "cannot_verify":
         if cited:
             adjustments.append("citations removed from an abstention")

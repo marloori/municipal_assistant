@@ -20,12 +20,17 @@ A turn stops, and says so, on:
 
 None of these writes anything: the agent has no write path at all. Writes happen only
 in `agent/confirm.py`, on a later `confirm`.
+
+A chat with a letter attached (D-048, `agent/letter.py`) shows the model the letter with
+every message, takes its room from the retrieved-text zone, may answer from the letter
+alone (and then says so), and runs with no payload in the traces.
 """
 
 import logging
 import re
 import time
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -43,6 +48,13 @@ from municipal_assistant.agent.citations import (
     finalize,
     parse_answer,
 )
+from municipal_assistant.agent.letter import (
+    LETTER_ONLY_NOTE,
+    LetterPrompts,
+    letter_message,
+    letter_room_chars,
+    letter_tokens,
+)
 from municipal_assistant.agent.model import (
     ChatModel,
     Message,
@@ -54,9 +66,11 @@ from municipal_assistant.agent.model import (
 from municipal_assistant.agent.prompt import AgentPrompts
 from municipal_assistant.agent.proposals import Proposal, proposal_text
 from municipal_assistant.agent.tools import STAFF_TOOLS, Toolbox, TurnState, tool_specs, tools_for
+from municipal_assistant.ingestion.letter import Letter
 from municipal_assistant.tracing import (
     get_tracer,
     mark_failed,
+    private_payloads,
     set_attributes,
     set_chain_kind,
     set_payload,
@@ -144,6 +158,9 @@ class Agent:
         web page 120 s, so the server always answers first.
     model_timeout_s: Longest single model call (never more than the time left).
     prompts: The prompt files in use (D-038); None: the highest version of each.
+    letter_prompts: The letter prompt files (D-048); None: the highest version of each,
+        read at the first letter (`build_services` passes them, so a missing file stops
+        the start-up).
     """
 
     def __init__(
@@ -156,6 +173,7 @@ class Agent:
         model_timeout_s: float = 60.0,
         budget: TurnBudget | None = None,
         prompts: AgentPrompts | None = None,
+        letter_prompts: LetterPrompts | None = None,
         clock: Callable[[], float] = time.perf_counter,
     ) -> None:
         """`budget`: the context budget (D-031); None only in tests of the loop alone."""
@@ -166,22 +184,45 @@ class Agent:
         self._model_timeout_s = model_timeout_s
         self._budget = budget
         self._prompts = prompts or AgentPrompts.load()
+        self._letter_prompts = letter_prompts
         self._clock = clock
 
     @property
     def prompts(self) -> AgentPrompts:
         return self._prompts
 
-    def run(self, message: str, history: list[Message], role: str | None) -> AgentReply:
+    @property
+    def letter_prompts(self) -> LetterPrompts:
+        if self._letter_prompts is None:
+            self._letter_prompts = LetterPrompts.load()
+        return self._letter_prompts
+
+    def letter_room_chars(self) -> int:
+        """The most letter text one turn can carry (D-048), from the context budget."""
+        retrieved = self._budget.retrieved_tokens if self._budget is not None else 6_000
+        return letter_room_chars(retrieved, self.letter_prompts)
+
+    def run(
+        self,
+        message: str,
+        history: list[Message],
+        role: str | None,
+        letter: Letter | None = None,
+    ) -> AgentReply:
         """Answer one staff message. `history` holds earlier user and assistant texts.
 
         Traced as `agent.run` (docs/tracing.md): `agent.tools_phase` holds the model
         calls and the tool spans, `agent.answer_phase` the strict-JSON answer. A turn
         that stops is red on the phase where it stopped and on `agent.run`.
+
+        Args:
+            letter: The letter attached to this chat, if any (D-048). The turn then
+                keeps every text out of the traces (`private_payloads`).
         """
         allowed = tools_for(role)
         state = TurnState()
         with (
+            private_payloads() if letter is not None else nullcontext(),
             get_tracer().start_as_current_span("agent.run") as span,
             using_attributes(metadata={"agent.role": role or "anonymous"}),
         ):
@@ -194,12 +235,13 @@ class Agent:
                     "agent.max_iterations": self._max_iterations,
                     "agent.deadline_s": self._deadline_s,
                     "context.history_messages": len(history),
+                    "agent.letter": letter is not None,
                     # Which prompt files answered (label and content hash): filter on them.
                     **self._prompts.attributes("agent.prompt"),
                 },
             )
             set_payload(span, SpanAttributes.INPUT_VALUE, message)
-            reply = self._run(message, history, allowed, state, span)
+            reply = self._run(message, history, allowed, state, span, letter)
             _record_reply(span, reply, state)
             return reply
 
@@ -210,15 +252,24 @@ class Agent:
         allowed: tuple[str, ...],
         state: TurnState,
         span: Span,
+        letter: Letter | None = None,
     ) -> AgentReply:
         end = self._clock() + self._deadline_s
         specs = tool_specs(allowed)
         iterations = 0
+        # A letter rides with the current message and takes its room from the retrieved zone.
+        model_message, letter_cost = message, 0
+        if letter is not None:
+            model_message = letter_message(self.letter_prompts, letter, message)
+            letter_cost = letter_tokens(self.letter_prompts, letter)
+            span.set_attribute("context.letter_tokens", letter_cost)
         if self._budget is not None:
-            state.retrieved_budget = self._budget.retrieved_tokens
+            state.retrieved_budget = max(0, self._budget.retrieved_tokens - letter_cost)
             span.set_attribute("context.input_budget_tokens", self._budget.input_tokens)
             try:
-                history = self._budget.fit_history(history, message)
+                history = self._budget.fit_history(
+                    history, model_message, counted_as_retrieved=letter_cost
+                )
             except ContextOverflowError:
                 logger.warning("Turn stopped: stopped:context (the message does not fit)")
                 return AgentReply(_STOPPED_REPLIES["stopped:context"], "stopped:context")
@@ -226,7 +277,7 @@ class Agent:
         messages: list[Message] = [
             {"role": "system", "content": self._prompts.system.text},
             *history,
-            {"role": "user", "content": message},
+            {"role": "user", "content": model_message},
         ]
 
         nudged = False
@@ -309,6 +360,8 @@ class Agent:
             # Without passages in this turn, say so: otherwise the model looked for them in the
             # history and repeated an earlier policy answer (D-033). Both texts are fixed.
             final_instruction = self._prompts.final_instruction(bool(len(state.passages)))
+            if letter is not None:
+                final_instruction = f"{final_instruction}\n{self.letter_prompts.final.text}"
             messages.append({"role": "user", "content": final_instruction})
             if not fits(None):
                 return stop("stopped:context")
@@ -329,9 +382,22 @@ class Agent:
             except InvalidAnswer as error:
                 logger.warning("Invalid final answer: %s", error)
                 return stop("stopped:invalid_answer")
-            result = finalize(answer, state.passages, used_case_data=state.used_case_data)
+            result = finalize(
+                answer,
+                state.passages,
+                used_case_data=state.used_case_data,
+                used_letter=letter is not None,
+            )
             reply = result.reply
             adjustments = list(result.adjustments)
+            if (
+                letter is not None
+                and result.status != "cannot_verify"
+                and not result.citations
+                and not state.used_case_data
+            ):
+                # Nothing checked it against the policies or a record: say where it comes from.
+                reply = f"{reply}\n\n{LETTER_ONLY_NOTE}"
             if state.case_unavailable and reply == NO_EVIDENCE_REPLY:
                 # The turn failed on the case service, not on the policy documents: say only that.
                 reply = CASE_UNAVAILABLE_NOTE

@@ -14,6 +14,7 @@ from qdrant_client import QdrantClient
 from municipal_assistant.agent.budget import TurnBudget
 from municipal_assistant.agent.chat_state import ChatSessions
 from municipal_assistant.agent.confirm import ConfirmFlow
+from municipal_assistant.agent.letter import LetterPrompts
 from municipal_assistant.agent.loop import Agent
 from municipal_assistant.agent.openai_model import build_chat_model
 from municipal_assistant.agent.policy_search import PolicySearch
@@ -158,6 +159,7 @@ def build_services(settings: Settings) -> Services:
         # fails at start-up if it cannot fit (D-031)
         budget=TurnBudget.from_settings(settings, prompts),
         prompts=prompts,
+        letter_prompts=LetterPrompts.load(),  # read now: a missing file stops the start-up
     )
     return Services(
         ocr=RapidOcrEngine(settings.ocr_model_dir),

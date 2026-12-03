@@ -10,6 +10,8 @@ The cookie holds only a random id made by the server; the history stays here.
   results or passages. The newest `max_messages` are kept.
 - **Bounds:** chats expire after `max_age_s` without use, and at most `max_chats` are
   kept (the oldest go first), because `/chat` is open to anyone.
+- **A letter** (D-048): at most one per chat, its extracted text only (never the file).
+  It goes with the chat: on "New chat", sign-out, expiry or eviction it is forgotten.
 
 In memory, one process: the documented limit of a single-instance pilot. A restart
 starts every chat again, as the AI notice v1 says ("kept only in the server's memory").
@@ -23,12 +25,14 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from municipal_assistant.agent.model import Message
+from municipal_assistant.ingestion.letter import Letter
 
 
 @dataclass
 class _Chat:
     history: list[Message] = field(default_factory=list)
     used_at: float = 0.0
+    letter: Letter | None = None
 
 
 class ChatSessions:
@@ -84,6 +88,20 @@ class ChatSessions:
             )
             del chat.history[: -self._max_messages]
             chat.used_at = self._clock()
+
+    def attach_letter(self, chat_id: str, letter: Letter) -> None:
+        """Attach a letter to the chat, replacing any earlier one (D-048)."""
+        with self._lock:
+            chat = self._chats.get(chat_id)
+            if chat is not None:
+                chat.letter = letter
+                chat.used_at = self._clock()
+
+    def letter(self, chat_id: str) -> Letter | None:
+        """The chat's letter, or None."""
+        with self._lock:
+            chat = self._chats.get(chat_id)
+            return chat.letter if chat else None
 
     def clear(self, chat_id: str | None) -> None:
         """Forget a chat (new chat, sign-out)."""
