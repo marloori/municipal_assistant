@@ -1117,12 +1117,12 @@ def release() -> Svg:
             ("One branch per step", "feat/... from develop", "small commits, never .env"),
             (
                 "Tests on every step",
-                "pytest 957, frontend 82, browser",
+                "pytest 1024, frontend 84, browser",
                 "checks, retrieval gate >= 0.95",
             ),
             ("Acceptance runner", "8 cases + smoke check, GO", "on Ollama and local vLLM"),
             ("Pull request", "reviewed by the other owner", "-> develop (never push main)"),
-            ("Decisions recorded", "docs/decisions.md D-001..D-047", "journals in docs/journal"),
+            ("Decisions recorded", "docs/decisions.md D-001..D-051", "journals in docs/journal"),
         ],
         APP,
     )
@@ -1136,9 +1136,13 @@ def release() -> Svg:
         70,
         30,
         [
-            ("Last fixes", "phase-2 repeat: measure,", "adopt only if nothing degrades"),
-            ("Feature freeze", "merge into develop, full tests", "around 13:00-14:00"),
-            ("Release images", "arm64 rc-<date>-<sha> tag,", "tar of it and of the previous"),
+            (
+                "Last fixes",
+                "phase 2 measured (D-049), guardrail",
+                "(D-050), pre-release review (D-051)",
+            ),
+            ("Feature freeze", "develop -> main (reviewed PR),", "full tests on that commit"),
+            ("Release images", "tag the commit on main,", "arm64 images saved to a tar"),
             ("Compose rehearsal", "from empty volumes", "with those images"),
             (
                 "Weights on the Spark",
@@ -1182,7 +1186,12 @@ def release() -> Svg:
             ("3 Models", "vLLM bge-m3 + chat", "(memory decides),", "probe 7/7"),
             ("4 App", "compose up,", "/health 200", ""),
             ("5 Smoke", "on the EMPTY index:", "'cannot verify', then", "Directorate, p. 1"),
-            ("6 Acceptance x3", "uploads the corpus", "(ingestion from", "empty), 8 cases"),
+            (
+                "6 Acceptance x3",
+                "corpus uploaded from",
+                "empty; 8 cases, AT-07",
+                "skipped (no outage)",
+            ),
             ("7 Logs", "app + vLLM logs,", "audit CSV,", "secret check"),
         ],
         APP,
@@ -1225,14 +1234,14 @@ def release() -> Svg:
     s.text(
         285,
         704,
-        "Out of memory -> --enforce-eager, then --kv-cache-dtype fp8, then a larger share (runbook 1, step 2).",
+        "vLLM memory error -> the installer prints the remedy for it: a smaller share, or fp8 KV cache then a larger share, or --enforce-eager.",
         12.5,
         color=TEXT,
     )
     s.text(
         285,
         724,
-        "App image misbehaves -> docker load the previous tar, APP_TAG=<previous>; the index and database stay.",
+        "App image misbehaves -> the previous good tag's tar; the first release has none: fix and rebuild, or no-go.",
         12.5,
         color=TEXT,
     )

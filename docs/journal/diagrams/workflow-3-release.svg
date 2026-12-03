@@ -15,7 +15,7 @@
 <polyline points="303,170.0 330,170.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
 <rect x="624" y="135" width="262" height="70" rx="8" fill="#e6f2f1" stroke="#0f5257" stroke-width="1.3"/>
 <text x="755.0" y="155" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">Tests on every step</text>
-<text x="755.0" y="173" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">pytest 957, frontend 82, browser</text>
+<text x="755.0" y="173" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">pytest 1024, frontend 84, browser</text>
 <text x="755.0" y="188" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">checks, retrieval gate &gt;= 0.95</text>
 <polyline points="595,170.0 622,170.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
 <rect x="916" y="135" width="262" height="70" rx="8" fill="#e6f2f1" stroke="#0f5257" stroke-width="1.3"/>
@@ -30,23 +30,23 @@
 <polyline points="1179,170.0 1206,170.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
 <rect x="1500" y="135" width="262" height="70" rx="8" fill="#e6f2f1" stroke="#0f5257" stroke-width="1.3"/>
 <text x="1631.0" y="155" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">Decisions recorded</text>
-<text x="1631.0" y="173" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">docs/decisions.md D-001..D-047</text>
+<text x="1631.0" y="173" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">docs/decisions.md D-001..D-051</text>
 <text x="1631.0" y="188" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">journals in docs/journal</text>
 <polyline points="1471,170.0 1498,170.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
 <text x="40" y="252" font-size="13" font-weight="bold" fill="#5d6b73" text-anchor="start">THURSDAY 3 DECEMBER</text>
 <rect x="40" y="265" width="262" height="70" rx="8" fill="#fffbe6" stroke="#d9b44a" stroke-width="1.3"/>
 <text x="171.0" y="285" font-size="12.5" font-weight="bold" fill="#6b5200" text-anchor="middle">Last fixes</text>
-<text x="171.0" y="303" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">phase-2 repeat: measure,</text>
-<text x="171.0" y="318" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">adopt only if nothing degrades</text>
+<text x="171.0" y="303" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">phase 2 measured (D-049), guardrail</text>
+<text x="171.0" y="318" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">(D-050), pre-release review (D-051)</text>
 <rect x="332" y="265" width="262" height="70" rx="8" fill="#fffbe6" stroke="#d9b44a" stroke-width="1.3"/>
 <text x="463.0" y="285" font-size="12.5" font-weight="bold" fill="#6b5200" text-anchor="middle">Feature freeze</text>
-<text x="463.0" y="303" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">merge into develop, full tests</text>
-<text x="463.0" y="318" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">around 13:00-14:00</text>
+<text x="463.0" y="303" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">develop -&gt; main (reviewed PR),</text>
+<text x="463.0" y="318" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">full tests on that commit</text>
 <polyline points="303,300.0 330,300.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
 <rect x="624" y="265" width="262" height="70" rx="8" fill="#fffbe6" stroke="#d9b44a" stroke-width="1.3"/>
 <text x="755.0" y="285" font-size="12.5" font-weight="bold" fill="#6b5200" text-anchor="middle">Release images</text>
-<text x="755.0" y="303" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">arm64 rc-&lt;date&gt;-&lt;sha&gt; tag,</text>
-<text x="755.0" y="318" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">tar of it and of the previous</text>
+<text x="755.0" y="303" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">tag the commit on main,</text>
+<text x="755.0" y="318" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">arm64 images saved to a tar</text>
 <polyline points="595,300.0 622,300.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
 <rect x="916" y="265" width="262" height="70" rx="8" fill="#fffbe6" stroke="#d9b44a" stroke-width="1.3"/>
 <text x="1047.0" y="285" font-size="12.5" font-weight="bold" fill="#6b5200" text-anchor="middle">Compose rehearsal</text>
@@ -101,9 +101,9 @@
 <polyline points="1031,442.0 1052,442.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
 <rect x="1250" y="386" width="172" height="112" rx="8" fill="#e6f2f1" stroke="#0f5257" stroke-width="1.3"/>
 <text x="1336.0" y="406" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">6 Acceptance x3</text>
-<text x="1336.0" y="424" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">uploads the corpus</text>
-<text x="1336.0" y="439" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">(ingestion from</text>
-<text x="1336.0" y="454" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">empty), 8 cases</text>
+<text x="1336.0" y="424" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">corpus uploaded from</text>
+<text x="1336.0" y="439" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">empty; 8 cases, AT-07</text>
+<text x="1336.0" y="454" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">skipped (no outage)</text>
 <polyline points="1227,442.0 1248,442.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
 <rect x="1446" y="386" width="172" height="112" rx="8" fill="#e6f2f1" stroke="#0f5257" stroke-width="1.3"/>
 <text x="1532.0" y="406" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">7 Logs</text>
@@ -139,8 +139,8 @@
 <text x="963.0" y="630" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">template, evidence</text>
 <polyline points="853,617.0 876,617.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
 <text x="285" y="684" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">Probe or smoke fails -&gt; next model: rerun 3 Models with --chat fallback1 / fallback2, then 4 and 5.</text>
-<text x="285" y="704" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">Out of memory -&gt; --enforce-eager, then --kv-cache-dtype fp8, then a larger share (runbook 1, step 2).</text>
-<text x="285" y="724" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">App image misbehaves -&gt; docker load the previous tar, APP_TAG=&lt;previous&gt;; the index and database stay.</text>
+<text x="285" y="704" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">vLLM memory error -&gt; the installer prints the remedy for it: a smaller share, or fp8 KV cache then a larger share, or --enforce-eager.</text>
+<text x="285" y="724" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">App image misbehaves -&gt; the previous good tag&#x27;s tar; the first release has none: fix and rebuild, or no-go.</text>
 <rect x="1120" y="532" width="640" height="210" rx="10" fill="#e8f5ec" stroke="#3c8d5a" stroke-width="1.6"/>
 <text x="1135" y="557" font-size="15" font-weight="bold" fill="#1a5c32" text-anchor="start">Release gates (docs/release-criteria.md, hard criteria)</text>
 <text x="1135" y="584" font-size="13" font-weight="normal" fill="#23313a" text-anchor="start">1. No unexpected write (checked in the case service).</text>
