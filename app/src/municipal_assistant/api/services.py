@@ -160,6 +160,7 @@ def build_services(settings: Settings) -> Services:
         budget=TurnBudget.from_settings(settings, prompts),
         prompts=prompts,
         letter_prompts=LetterPrompts.load(),  # read now: a missing file stops the start-up
+        phase2_history=settings.chat_phase2_history,
     )
     return Services(
         ocr=RapidOcrEngine(settings.ocr_model_dir),
@@ -189,5 +190,6 @@ def model_config(settings: Settings, prompts: AgentPrompts | None = None) -> dic
         "chunk_max_tokens": settings.chunk_max_tokens,
         "ingest_max_s": settings.ingest_max_s,
         "chat_prompts": prompts.refs(),  # the prompt file versions in use (D-038)
+        "chat_phase2_history": settings.chat_phase2_history,  # D-049
         "retrieval": asdict(RetrievalConfig.from_settings(settings)),
     }

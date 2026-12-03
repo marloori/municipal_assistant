@@ -41,6 +41,13 @@ def test_api_tracing_is_off_unless_asked(monkeypatch: pytest.MonkeyPatch) -> Non
     assert make_settings().trace_enabled is True
 
 
+def test_phase_2_history_is_on_unless_switched_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("CHAT_PHASE2_HISTORY", raising=False)
+    assert make_settings().chat_phase2_history is True
+    monkeypatch.setenv("CHAT_PHASE2_HISTORY", "false")  # D-049
+    assert make_settings().chat_phase2_history is False
+
+
 def test_output_buffer_must_leave_room_for_input() -> None:
     with pytest.raises(ValidationError, match="CONTEXT_WINDOW"):
         make_settings(CONTEXT_WINDOW=1000, MAX_OUTPUT_TOKENS=900, CONTEXT_MARGIN=100)

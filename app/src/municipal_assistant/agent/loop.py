@@ -158,6 +158,9 @@ class Agent:
         web page 120 s, so the server always answers first.
     model_timeout_s: Longest single model call (never more than the time left).
     prompts: The prompt files in use (D-038); None: the highest version of each.
+    phase2_history: Phase 2 sees the earlier turns too. False: only the current turn (its
+        message, tool results and phase-1 draft), which already used the history; against
+        the previous turn's answer coming back (D-045, D-049).
     letter_prompts: The letter prompt files (D-048); None: the highest version of each,
         read at the first letter (`build_services` passes them, so a missing file stops
         the start-up).
@@ -174,6 +177,7 @@ class Agent:
         budget: TurnBudget | None = None,
         prompts: AgentPrompts | None = None,
         letter_prompts: LetterPrompts | None = None,
+        phase2_history: bool = True,
         clock: Callable[[], float] = time.perf_counter,
     ) -> None:
         """`budget`: the context budget (D-031); None only in tests of the loop alone."""
@@ -185,6 +189,7 @@ class Agent:
         self._budget = budget
         self._prompts = prompts or AgentPrompts.load()
         self._letter_prompts = letter_prompts
+        self._phase2_history = phase2_history
         self._clock = clock
 
     @property
@@ -365,9 +370,15 @@ class Agent:
             messages.append({"role": "user", "content": final_instruction})
             if not fits(None):
                 return stop("stopped:context")
+            # Without the history, phase 2 cannot pick up an earlier turn's answer (D-049): the
+            # system prompt, then this turn only (message, tool calls and results, draft).
+            final_messages = (
+                messages if self._phase2_history else [messages[0], *messages[1 + len(history) :]]
+            )
+            phase.set_attribute("agent.phase2_history", self._phase2_history)
             try:
                 final = self._model.complete(
-                    messages,
+                    final_messages,
                     response_format=answer_response_format(),
                     timeout_s=min(self._model_timeout_s, remaining),
                 )

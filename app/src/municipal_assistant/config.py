@@ -128,6 +128,9 @@ class Settings(BaseSettings):
     chat_deadline_s: float = Field(default=100.0, gt=0)
     chat_model_timeout_s: float = Field(default=60.0, gt=0)
     chat_max_iterations: int = Field(default=6, ge=1, le=20)
+    # Phase 2 (the strict-JSON answer) sees the earlier turns too. False: only the current
+    # turn (its message, tool results and draft), which already used the history (D-049).
+    chat_phase2_history: bool = Field(default=True, alias="CHAT_PHASE2_HISTORY")
     # Extra JSON fields of each model request, to switch reasoning ("thinking") off. Ollama:
     # {"reasoning_effort": "none"}; vLLM with Qwen: {"chat_template_kwargs":
     # {"enable_thinking": false}} (to verify on the Spark); empty: send nothing.
