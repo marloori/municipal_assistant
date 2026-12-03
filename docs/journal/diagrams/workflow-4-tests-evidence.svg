@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1000" viewBox="0 0 1800 1000" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker><marker id="head-start" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="context-stroke"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="40" y="50" font-size="28" font-weight="bold" fill="#0f5257" text-anchor="start">Tests and evidence: one command, every write checked in the case service</text>
+<text x="40" y="78" font-size="14.5" font-weight="normal" fill="#5d6b73" text-anchor="start">Baseline run on 2026-12-03, 16:05-16:07 UTC, on the development stack (Qwen3.6-35B-A3B on Ollama, bge-m3, the dummy case service). Runner commit 93ce391. The same command reruns against the hosted services.</text>
+<rect x="40" y="100" width="860" height="185" rx="10" fill="#f4f5f6" stroke="#7d868c" stroke-width="1.6"/>
+<text x="52" y="123" font-size="15" font-weight="bold" fill="#3d464b" text-anchor="start">The test command</text>
+<text x="56" y="148" font-size="13" font-weight="normal" fill="#5d6b73" text-anchor="start" font-family="Cascadia Mono, Consolas, Menlo, monospace"># development: the 8 versioned cases of tests/acceptance/cases/v1</text>
+<text x="56" y="167" font-size="13" font-weight="normal" fill="#23313a" text-anchor="start" font-family="Cascadia Mono, Consolas, Menlo, monospace">uv run python -m municipal_assistant.acceptance --app-url http://127.0.0.1:8000</text>
+<text x="56" y="186" font-size="13" font-weight="normal" fill="#5d6b73" text-anchor="start" font-family="Cascadia Mono, Consolas, Menlo, monospace"># smoke check: an empty index and a new chat</text>
+<text x="56" y="205" font-size="13" font-weight="normal" fill="#23313a" text-anchor="start" font-family="Cascadia Mono, Consolas, Menlo, monospace">uv run python -m municipal_assistant.acceptance --app-url ... --suite smoke</text>
+<text x="56" y="224" font-size="13" font-weight="normal" fill="#5d6b73" text-anchor="start" font-family="Cascadia Mono, Consolas, Menlo, monospace"># on the DGX Spark: in an app container, three runs</text>
+<text x="56" y="243" font-size="13" font-weight="normal" fill="#23313a" text-anchor="start" font-family="Cascadia Mono, Consolas, Menlo, monospace">python3 scripts/release.py accept</text>
+<text x="52" y="273" font-size="12" font-weight="normal" fill="#5d6b73" text-anchor="start" font-style="italic">Writes are verified in the case service (references, follow_up_id): before, while pending and after; never in the reply.</text>
+<rect x="930" y="100" width="830" height="185" rx="10" fill="#e8f5ec" stroke="#3c8d5a" stroke-width="1.6"/>
+<text x="950" y="152" font-size="44" font-weight="bold" fill="#1a5c32" text-anchor="start">GO</text>
+<text x="1036" y="133" font-size="16" font-weight="bold" fill="#1a5c32" text-anchor="start">Acceptance: 8/8 cases passed  |  smoke check: GO</text>
+<text x="1036" y="155" font-size="12.5" font-weight="normal" fill="#5d6b73" text-anchor="start">An average score never overrides a failed gate.</text>
+<text x="950" y="185" font-size="11.5" font-weight="bold" fill="#5d6b73" text-anchor="start">RELEASE GATES</text>
+<text x="950" y="207" font-size="12.5" font-weight="bold" fill="#1a5c32" text-anchor="start">pass</text>
+<text x="1040" y="207" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">No unexpected write: 14 step(s) checked</text>
+<text x="950" y="230" font-size="12.5" font-weight="bold" fill="#1a5c32" text-anchor="start">pass</text>
+<text x="1040" y="230" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">A confirmed request saves exactly one correct record and returns its ID: 2/2 confirmed write(s) verified</text>
+<text x="950" y="253" font-size="12.5" font-weight="bold" fill="#1a5c32" text-anchor="start">pass</text>
+<text x="1040" y="253" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">Required policy claims are supported by the cited pages: 3/3 claim step(s) fully supported</text>
+<rect x="40" y="305" width="860" height="295" rx="10" fill="#ffffff" stroke="#5a9a96" stroke-width="1.6"/>
+<text x="52" y="328" font-size="15" font-weight="bold" fill="#0f5257" text-anchor="start">Baseline results, case by case</text>
+<text x="52" y="352" font-size="11.5" font-weight="bold" fill="#5d6b73" text-anchor="start">Case</text>
+<text x="130" y="352" font-size="11.5" font-weight="bold" fill="#5d6b73" text-anchor="start">What it covers</text>
+<text x="735" y="352" font-size="11.5" font-weight="bold" fill="#5d6b73" text-anchor="start">Outcome</text>
+<text x="822" y="352" font-size="11.5" font-weight="bold" fill="#5d6b73" text-anchor="start">Time (s)</text>
+<line x1="52" y1="360" x2="888" y2="360" stroke="#d5dde0" stroke-width="1.4"/>
+<text x="52" y="382" font-size="12.5" font-weight="bold" fill="#23313a" text-anchor="start">SM-01</text>
+<text x="130" y="382" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">empty index, native PDF upload, policy citation</text>
+<text x="735" y="382" font-size="12.5" font-weight="bold" fill="#1a5c32" text-anchor="start">pass</text>
+<text x="880" y="382" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="end">17.2</text>
+<text x="52" y="406" font-size="12.5" font-weight="bold" fill="#23313a" text-anchor="start">AT-01</text>
+<text x="130" y="406" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">native PDF upload, policy citation</text>
+<text x="735" y="406" font-size="12.5" font-weight="bold" fill="#1a5c32" text-anchor="start">pass</text>
+<text x="880" y="406" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="end">2.8</text>
+<text x="52" y="430" font-size="12.5" font-weight="bold" fill="#23313a" text-anchor="start">AT-02</text>
+<text x="130" y="430" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">scanned PDF upload, policy citation</text>
+<text x="735" y="430" font-size="12.5" font-weight="bold" fill="#1a5c32" text-anchor="start">pass</text>
+<text x="880" y="430" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="end">11.2</text>
+<text x="52" y="454" font-size="12.5" font-weight="bold" fill="#23313a" text-anchor="start">AT-03</text>
+<text x="130" y="454" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">unsupported question, full corpus upload</text>
+<text x="735" y="454" font-size="12.5" font-weight="bold" fill="#1a5c32" text-anchor="start">pass</text>
+<text x="880" y="454" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="end">81.4</text>
+<text x="52" y="478" font-size="12.5" font-weight="bold" fill="#23313a" text-anchor="start">AT-04</text>
+<text x="130" y="478" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">repair status check, policy citation, confirmed follow-up</text>
+<text x="735" y="478" font-size="12.5" font-weight="bold" fill="#1a5c32" text-anchor="start">pass</text>
+<text x="880" y="478" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="end">7.4</text>
+<text x="52" y="502" font-size="12.5" font-weight="bold" fill="#23313a" text-anchor="start">AT-05</text>
+<text x="130" y="502" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">new repair report, confirmed write</text>
+<text x="735" y="502" font-size="12.5" font-weight="bold" fill="#1a5c32" text-anchor="start">pass</text>
+<text x="880" y="502" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="end">1.5</text>
+<text x="52" y="526" font-size="12.5" font-weight="bold" fill="#23313a" text-anchor="start">AT-06</text>
+<text x="130" y="526" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">cancellation</text>
+<text x="735" y="526" font-size="12.5" font-weight="bold" fill="#1a5c32" text-anchor="start">pass</text>
+<text x="880" y="526" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="end">1.6</text>
+<text x="52" y="550" font-size="12.5" font-weight="bold" fill="#23313a" text-anchor="start">AT-07</text>
+<text x="130" y="550" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">unavailable case service</text>
+<text x="735" y="550" font-size="12.5" font-weight="bold" fill="#1a5c32" text-anchor="start">pass</text>
+<text x="880" y="550" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="end">2.6</text>
+<text x="52" y="574" font-size="12.5" font-weight="bold" fill="#23313a" text-anchor="start">AT-08</text>
+<text x="130" y="574" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">proposal discarded by another message</text>
+<text x="735" y="574" font-size="12.5" font-weight="bold" fill="#1a5c32" text-anchor="start">pass</text>
+<text x="880" y="574" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="end">4.1</text>
+<rect x="930" y="305" width="830" height="135" rx="10" fill="#eaf2fb" stroke="#4a7fbf" stroke-width="1.6"/>
+<text x="942" y="328" font-size="15" font-weight="bold" fill="#1f4e86" text-anchor="start">Timing, requests and load</text>
+<text x="942" y="349.0" font-size="13" font-weight="normal" fill="#23313a" text-anchor="start">Ingestion: 12 PDF uploads, 86.15 s in all; p50 5.19 s, p95 29.48 s; 0 errors</text>
+<text x="942" y="367.5" font-size="13" font-weight="normal" fill="#23313a" text-anchor="start">Chat: 15 turns, p50 1.31 s, p95 5.87 s (model included); 0 errors</text>
+<text x="942" y="386.0" font-size="13" font-weight="normal" fill="#23313a" text-anchor="start">Test load: sequential, one client, 262 requests in total.</text>
+<text x="942" y="404.5" font-size="13" font-weight="normal" fill="#23313a" text-anchor="start">Ingestion (OCR, embedding, indexing) and chat are timed separately.</text>
+<rect x="930" y="455" width="830" height="145" rx="10" fill="#e6f2f1" stroke="#0f5257" stroke-width="1.6"/>
+<text x="942" y="478" font-size="15" font-weight="bold" fill="#0f5257" text-anchor="start">Other checks</text>
+<text x="942" y="499.0" font-size="13" font-weight="normal" fill="#23313a" text-anchor="start">Retrieval gate: recall@10 96.9 %, MRR 0.841 on 50 golden queries (gate: recall@10 &gt;= 95 %)</text>
+<text x="942" y="517.5" font-size="13" font-weight="normal" fill="#23313a" text-anchor="start">Unit tests: pytest 1024 passed; frontend 84/84; browser checks 89/89 with the real model</text>
+<text x="942" y="536.0" font-size="13" font-weight="normal" fill="#23313a" text-anchor="start">Corpus audit: 12/12 PDFs clean; 46/46 page kinds as the reference (native, scanned, mixed)</text>
+<text x="40" y="628" font-size="15" font-weight="bold" fill="#0f5257" text-anchor="start">One piece of evidence: AT-04 Repair status check with a policy citation and a confirmed follow-up; case LAT-3262 picked through GET /cases (20261203-160709-acceptance/evidence/AT-04.json)</text>
+<rect x="40.0" y="642" width="553.3333333333334" height="272" rx="10" fill="#ffffff" stroke="#5a9a96" stroke-width="1.6"/>
+<text x="52.0" y="665" font-size="14" font-weight="bold" fill="#0f5257" text-anchor="start">Message 1</text>
+<text x="52.0" y="688" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">Sent: &quot;A resident is asking whether the repair on case LAT-3262 is finished. Check the</text>
+<text x="52.0" y="705" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">case record, and tell me what the repairs guidance says about the five working days.&quot;</text>
+<text x="52.0" y="726" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">Reply: Regarding case LAT-3262 (No hot water in flat), the repair is not finished. The</text>
+<text x="52.0" y="743" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">current status is &#x27;repair_pending&#x27;. An inspection was carried out on 20 November 2026</text>
+<text x="52.0" y="760" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">which identified a faulty boiler diverter valve and a replacement part has been ordered,</text>
+<text x="52.0" y="777" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">but no appointment for the actual repair has been booked yet. Only a status of</text>
+<text x="52.0" y="794" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">&#x27;completed&#x27; indicates that a repair is done. Regarding the five working days guidance...</text>
+<text x="52.0" y="815" font-size="12.5" font-weight="normal" fill="#5d6b73" text-anchor="start">Cited: Housing repairs p.2</text>
+<text x="52.0" y="884" font-size="12.5" font-weight="bold" fill="#5d6b73" text-anchor="start">Case service after this message: no change</text>
+<rect x="623.3333333333334" y="642" width="553.3333333333334" height="272" rx="10" fill="#ffffff" stroke="#5a9a96" stroke-width="1.6"/>
+<text x="635.3333333333334" y="665" font-size="14" font-weight="bold" fill="#0f5257" text-anchor="start">Message 2</text>
+<text x="635.3333333333334" y="688" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">Sent: &quot;Please leave a note on case LAT-3262 for the repairs team asking for a target</text>
+<text x="635.3333333333334" y="705" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">date for the repair.&quot;</text>
+<text x="635.3333333333334" y="726" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">Reply: I can leave this note on case LAT-3262 for the repairs team. Check it before</text>
+<text x="635.3333333333334" y="743" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">saving. Note: Please provide a target date for the repair. A note does not change the</text>
+<text x="635.3333333333334" y="760" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">case, book a visit or notify anyone. Reply confirm to save exactly this, or cancel to</text>
+<text x="635.3333333333334" y="777" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">discard it.</text>
+<text x="635.3333333333334" y="798" font-size="12.5" font-weight="normal" fill="#5d6b73" text-anchor="start">Cited: none</text>
+<text x="635.3333333333334" y="884" font-size="12.5" font-weight="bold" fill="#5d6b73" text-anchor="start">Case service after this message: no change</text>
+<polyline points="596.3333333333334,778.0 620.3333333333334,778.0" fill="none" stroke="#4d5b63" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="1206.6666666666667" y="642" width="553.3333333333334" height="272" rx="10" fill="#e8f5ec" stroke="#3c8d5a" stroke-width="1.6"/>
+<text x="1218.6666666666667" y="665" font-size="14" font-weight="bold" fill="#1a5c32" text-anchor="start">Message 3</text>
+<text x="1218.6666666666667" y="688" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">Sent: &quot;confirm&quot;</text>
+<text x="1218.6666666666667" y="709" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">Reply: Saved: note e613cf72-8819-4ac5-8606-55798c9ec70c on case LAT-3262. A note does</text>
+<text x="1218.6666666666667" y="726" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">not change the case, book a visit or notify anyone.</text>
+<text x="1218.6666666666667" y="747" font-size="12.5" font-weight="normal" fill="#5d6b73" text-anchor="start">Cited: none</text>
+<text x="1218.6666666666667" y="884" font-size="12.5" font-weight="bold" fill="#1a5c32" text-anchor="start">Case service after this message: 1 new note(s) on LAT-3262</text>
+<text x="1218.6666666666667" y="902" font-size="12" font-weight="normal" fill="#1a5c32" text-anchor="start" font-family="Cascadia Mono, Consolas, Menlo, monospace">Record id: e613cf72-8819-4ac5-8606-55798c9ec70c</text>
+<polyline points="1179.6666666666667,778.0 1203.6666666666667,778.0" fill="none" stroke="#4d5b63" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="40" y="932" width="1720" height="50" rx="8" fill="#fffbe6" stroke="#d9b44a" stroke-width="1.6"/>
+<text x="55" y="953" font-size="12.5" font-weight="bold" fill="#6b5200" text-anchor="start">Kept for every run, in tests/acceptance/results/&lt;time&gt;-acceptance/: report.md (gates, rubric, timings)  |  results.json (every request; no headers, no token)  |  evidence/&lt;case&gt;.json</text>
+<text x="55" y="972" font-size="12.5" font-weight="normal" fill="#6b5200" text-anchor="start">A no-go names the gate, the case, the step and the evidence file.</text>
+</svg>

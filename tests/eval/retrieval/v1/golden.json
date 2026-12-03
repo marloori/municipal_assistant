@@ -1,0 +1,356 @@
+{
+  "name": "latentia-retrieval",
+  "version": 1,
+  "created": "2026-11-26",
+  "status": "reviewed by the owner on 2026-11-26",
+  "description": "Retrieval golden set for the 12 Latentia policy PDFs. Each query lists the evidence items an answer needs; each evidence item lists where it can be found. Never indexed, never sent to a model.",
+  "matching": "An evidence item is found at rank r when the chunk at rank r matches one of its sources: same document, the source page among the chunk's pages, and every term contained in the chunk text after normalisation (case, whitespace, dashes and quotes).",
+  "documents": {
+    "bulky-booking": "Booking a bulky uplift - Latentia.pdf",
+    "bulky-items": "Items we collect - Latentia.pdf",
+    "complaints-procedure": "Complaints procedure - Latentia.pdf",
+    "housing-repairs": "Housing repairs - Latentia.pdf",
+    "make-complaint": "Make a complaint - Latentia.pdf",
+    "missed-bin": "Report a missed bin - Latentia.pdf",
+    "phone": "Contact us by phone - Latentia - scanned.pdf",
+    "recycling": "Central Latentia Recycling Centre - scanned.pdf",
+    "repairs-responsibilities": "Public housing repairs - responsibilities - Latentia.pdf",
+    "roads": "Road maintenance and reporting - Latentia.pdf",
+    "street-lighting": "Street lighting and permanent traffic signals - Latentia.pdf",
+    "written-statement": "Written Statement of Services 2025 - Latentia.pdf"
+  },
+  "evidence": {
+    "bin-checks": {
+      "what": "Checks before reporting a missed bin: out by 7am, lid closed, not overflowing, no tag, service disruptions checked",
+      "sources": [{"document": "missed-bin", "page": 1, "terms": ["put your bin out by 7am", "no tag on your bin"]}]
+    },
+    "bin-tag": {
+      "what": "A tagged bin: follow the tag's instructions and put it out on the next collection day",
+      "sources": [{"document": "missed-bin", "page": 1, "terms": ["if your bin has a tag"]}]
+    },
+    "bin-report-window": {
+      "what": "A missed bin can be reported after 4:30pm on collection day and within 4 days",
+      "sources": [{"document": "missed-bin", "page": 1, "terms": ["after 4:30pm on your collection day", "within 4 days of your collection day"]}]
+    },
+    "bin-still-full": {
+      "what": "Not emptied within 5 working days of the report: call +000 55 00 22, Monday to Friday 8am to 6pm",
+      "sources": [{"document": "missed-bin", "page": 2, "terms": ["within 5 working days, call +000 55 00 22"]}]
+    },
+    "bin-leave-out": {
+      "what": "After reporting, leave the bin out at the kerbside",
+      "sources": [{"document": "missed-bin", "page": 2, "terms": ["leave your bin out at the kerbside"]}]
+    },
+    "bulky-frequency": {
+      "what": "One bulky uplift can be booked every four weeks",
+      "sources": [{"document": "bulky-booking", "page": 1, "terms": ["one bulky uplift collection every four weeks"]}]
+    },
+    "bulky-allowance": {
+      "what": "Each collection allows at most 18 units",
+      "sources": [
+        {"document": "bulky-booking", "page": 1, "terms": ["maximum allocation of 18 units"]},
+        {"document": "bulky-items", "page": 1, "terms": ["maximum of 18 units per collection"]}
+      ]
+    },
+    "bulky-confirmation": {
+      "what": "The confirmation email is the only record of the date and the items booked",
+      "sources": [{"document": "bulky-booking", "page": 1, "terms": ["only record of your collection date"]}]
+    },
+    "bulky-fridge": {
+      "what": "Under-counter fridge or freezer: 9 units, emptied and doors taped shut",
+      "sources": [{"document": "bulky-items", "page": 3, "terms": ["fridge or freezer (under counter) | must be emptied and doors taped shut | 9"]}]
+    },
+    "bulky-mattress": {
+      "what": "Mattress: 6 units, fold and tie",
+      "sources": [{"document": "bulky-items", "page": 3, "terms": ["| mattress | fold and tie | 6"]}]
+    },
+    "bulky-tv": {
+      "what": "Television: 6 units",
+      "sources": [{"document": "bulky-items", "page": 4, "terms": ["| television | | 6"]}]
+    },
+    "bulky-washing-machine": {
+      "what": "Washing machine: 18 units, empty and door taped shut",
+      "sources": [{"document": "bulky-items", "page": 4, "terms": ["| washing machine | empty and door taped shut | 18"]}]
+    },
+    "repair-details": {
+      "what": "Details needed to report a repair: name, address, contact number, the repair, any damage, access",
+      "sources": [{"document": "housing-repairs", "page": 2, "terms": ["your name, address and contact number"]}]
+    },
+    "repair-online": {
+      "what": "Non-emergency repairs are reported through the online form",
+      "sources": [{"document": "housing-repairs", "page": 2, "terms": ["non-emergency housing repair online form"]}]
+    },
+    "repair-appointment": {
+      "what": "Appointment details arrive within five working days (an appointment, not a completed repair)",
+      "sources": [{"document": "housing-repairs", "page": 2, "terms": ["details of your appointment within five working days"]}]
+    },
+    "repair-emergency": {
+      "what": "A repair dangerous to health or safety is reported at once; out of hours call +000 55 00 99",
+      "sources": [
+        {"document": "housing-repairs", "page": 3, "terms": ["dangerous to health or safety, report the problem immediately", "outside these hours, call +000 55 00 99"]},
+        {"document": "phone", "page": 1, "terms": ["repairs to public housings and social care. +000 55 00 99"]}
+      ]
+    },
+    "complaint-definition": {
+      "what": "A complaint is an expression of dissatisfaction, including a failure to provide a service",
+      "sources": [{"document": "make-complaint", "page": 1, "terms": ["any expression of dissatisfaction"]}]
+    },
+    "complaint-first-request": {
+      "what": "A routine first-time request for a service is not a complaint",
+      "sources": [{"document": "make-complaint", "page": 2, "terms": ["a routine first-time request for a service"]}]
+    },
+    "complaint-new-problem": {
+      "what": "A new problem should be reported through the online forms",
+      "sources": [{"document": "make-complaint", "page": 3, "terms": ["if you have a new problem which you need to report"]}]
+    },
+    "waste-phone": {
+      "what": "Environment and bin line +000 55 00 22, 8am to 6pm",
+      "sources": [
+        {"document": "phone", "page": 1, "terms": ["+000 55 00 22 - environment, including bin enquiries/bulky uplifts (8am to 6pm)"]},
+        {"document": "missed-bin", "page": 2, "terms": ["+000 55 00 22. our team is available monday to friday, 8am to 6pm"]}
+      ]
+    },
+    "text-relay": {
+      "what": "Text Relay Service for people who cannot use voice calls: +000 55 70 02",
+      "sources": [
+        {"document": "phone", "page": 1, "terms": ["+000 55 70 02 - text relay service"]},
+        {"document": "make-complaint", "page": 4, "terms": ["text relay for deaf users: +000 55 70 02"]},
+        {"document": "written-statement", "page": 12, "terms": ["text relay service: +000 55 70 02"]}
+      ]
+    },
+    "recycling-winter-hours": {
+      "what": "Recycling centre open 9am to 5pm from October to March",
+      "sources": [{"document": "recycling", "page": 1, "terms": ["9am to 5:00pm (october to march)"]}]
+    },
+    "recycling-paint-cans": {
+      "what": "Empty paint cans are accepted",
+      "sources": [{"document": "recycling", "page": 2, "terms": ["paint cans (empty) | yes"]}]
+    },
+    "recycling-extinguishers": {
+      "what": "Fire extinguishers are accepted only when empty, after speaking to staff",
+      "sources": [{"document": "recycling", "page": 1, "terms": ["fire extinguishers - must be empty"]}]
+    },
+    "recycling-mattresses": {
+      "what": "Mattresses are on the recycling centre list",
+      "sources": [{"document": "recycling", "page": 2, "terms": ["mattresses"]}]
+    },
+    "recycling-children": {
+      "what": "Children under 12 and pets must stay inside the vehicle",
+      "sources": [{"document": "recycling", "page": 3, "terms": ["children under the age of 12 and pets must remain inside your vehicle"]}]
+    },
+    "van-swb": {
+      "what": "Low-roof short-wheelbase vans are allowed, need a booking, 1 booking in 7 days",
+      "sources": [{"document": "recycling", "page": 3, "terms": ["short wheelbase (swb) vans with a low roof"]}]
+    },
+    "van-hire": {
+      "what": "Hire vans: bring proof of hire and proof of address; hire period at most 72 hours",
+      "sources": [{"document": "recycling", "page": 3, "terms": ["proof of your vehicle hire", "72 hours"]}]
+    },
+    "van-second-visit": {
+      "what": "A second visit within 7 days with a hire vehicle is requested by email",
+      "sources": [{"document": "recycling", "page": 3, "terms": ["more than once within 7 days using a hire vehicle"]}]
+    },
+    "window-police": {
+      "what": "The Directorate repairs glazing broken by a third party when it is reported to the Police",
+      "sources": [{"document": "repairs-responsibilities", "page": 3, "terms": ["breakage is by a third party and the incident is reported to the police"]}]
+    },
+    "window-no-police": {
+      "what": "The tenant pays for breakages by a third party not reported to the Police",
+      "sources": [{"document": "repairs-responsibilities", "page": 3, "terms": ["third party that has not been reported to the police"]}]
+    },
+    "tenant-bulbs": {
+      "what": "Light bulbs are the tenant's responsibility",
+      "sources": [{"document": "repairs-responsibilities", "page": 2, "terms": ["light bulbs - including bathroom eurodome"]}]
+    },
+    "directorate-fittings": {
+      "what": "Standard light fittings are the Directorate's responsibility",
+      "sources": [{"document": "repairs-responsibilities", "page": 2, "terms": ["standard light fittings"]}]
+    },
+    "water-supply": {
+      "what": "The Directorate is responsible for the domestic water supply and distribution",
+      "sources": [{"document": "repairs-responsibilities", "page": 1, "terms": ["domestic water supply and distribution"]}]
+    },
+    "communal-targets": {
+      "what": "Communal repair targets: emergency 24 hours, urgent 5, routine 30, planned 180 working days",
+      "sources": [{"document": "written-statement", "page": 5, "terms": ["30 working days", "180 working days"]}]
+    },
+    "communal-targets-start": {
+      "what": "Routine and planned targets start from full homeowner consent and/or approved costs",
+      "sources": [{"document": "written-statement", "page": 5, "terms": ["targets are from the time of full homeowner consent"]}]
+    },
+    "communal-consent": {
+      "what": "Emergency and urgent repairs go ahead without prior homeowner consent",
+      "sources": [{"document": "written-statement", "page": 6, "terms": ["emergency and urgent repairs will be carried out without prior consent"]}]
+    },
+    "delegated-limit": {
+      "what": "Common repairs up to EUR 250 per homeowner proceed without consultation",
+      "sources": [{"document": "written-statement", "page": 6, "terms": ["eur 250 or less per homeowner"]}]
+    },
+    "high-rise-limit": {
+      "what": "For high-rise properties the limit is EUR 50 per property",
+      "sources": [{"document": "written-statement", "page": 6, "terms": ["eur 50 per property"]}]
+    },
+    "stair-dark": {
+      "what": "Close lights failing and leaving the stairwell in darkness is an emergency repair",
+      "sources": [{"document": "written-statement", "page": 4, "terms": ["close lights not working and leaving the stairwell in darkness"]}]
+    },
+    "communal-report": {
+      "what": "Communal repairs are reported on +000 55 00 11 (non-emergency) or +000 55 00 99 (emergency)",
+      "sources": [{"document": "written-statement", "page": 5, "terms": ["non-emergency | +000 55 00 11", "emergency | +000 55 00 99"]}]
+    },
+    "emergency-24h": {
+      "what": "The emergency repair target is 24 hours",
+      "sources": [{"document": "written-statement", "page": 5, "terms": ["emergency | 24 hours"]}]
+    },
+    "registration-number": {
+      "what": "Property Factor Registration number LT-PF00361",
+      "sources": [
+        {"document": "written-statement", "page": 3, "terms": ["lt-pf00361"]},
+        {"document": "written-statement", "page": 12, "terms": ["lt-pf00361"]}
+      ]
+    },
+    "complaint-time-limits": {
+      "what": "Complain within six months; escalate within six months or two months of the Stage 1 response",
+      "sources": [{"document": "make-complaint", "page": 4, "terms": ["within six months of the event", "two months of our stage 1 response"]}]
+    },
+    "complaint-stage1": {
+      "what": "Stage 1 decision in five working days or less",
+      "sources": [
+        {"document": "complaints-procedure", "page": 1, "terms": ["stage 1 in five working days or less"]},
+        {"document": "written-statement", "page": 9, "terms": ["stage 1 in five working days or less"]}
+      ]
+    },
+    "complaint-stage2": {
+      "what": "Stage 2: acknowledged within three working days, full response within 20 working days",
+      "sources": [
+        {"document": "complaints-procedure", "page": 1, "terms": ["within three working days", "within 20 working days"]},
+        {"document": "written-statement", "page": 9, "terms": ["within three working days", "within 20 working days"]}
+      ]
+    },
+    "complaint-ombudsman": {
+      "what": "External review by the Latentia Public Services Ombudsman after the procedure is complete",
+      "sources": [{"document": "complaints-procedure", "page": 2, "terms": ["latentia public services ombudsman"]}]
+    },
+    "trunk-road": {
+      "what": "Trunk roads are not maintained by Civic Services: report to the Latentia Roads Authority",
+      "sources": [{"document": "roads", "page": 1, "terms": ["does not maintain the trunk road network"]}]
+    },
+    "temporary-lights": {
+      "what": "Temporary traffic lights are reported by telephone only",
+      "sources": [
+        {"document": "roads", "page": 1, "terms": ["temporary traffic lights (road works) - via telephone only"]},
+        {"document": "street-lighting", "page": 1, "terms": ["if temporary or permanent traffic signals are not working, please call"]}
+      ]
+    },
+    "street-lamp": {
+      "what": "Faulty street lights are reported online, by phone or in person",
+      "sources": [{"document": "street-lighting", "page": 1, "terms": ["non-working or faulty street lights"]}]
+    },
+    "ooh-drainage-line": {
+      "what": "Phone directory: out-of-hours line +000 55 00 99 for drainage and flooding emergencies",
+      "sources": [{"document": "phone", "page": 1, "terms": ["genuine emergencies concerning drainage, flooding"]}]
+    },
+    "ooh-hours-phone": {
+      "what": "Phone directory: out-of-hours line runs from 5 pm to 8 am on weekdays",
+      "sources": [{"document": "phone", "page": 1, "terms": ["from 5 pm to 8 am on weekdays"]}]
+    },
+    "ooh-roads-after-6pm": {
+      "what": "Road guidance: emergencies after 6pm or at the weekend go to +000 55 00 99",
+      "sources": [{"document": "roads", "page": 1, "terms": ["after 6pm, or at the weekend, call +000 55 00 99"]}]
+    },
+    "ooh-flooding-any": {
+      "what": "The out-of-hours emergency line for a flooded road (either source)",
+      "sources": [
+        {"document": "phone", "page": 1, "terms": ["genuine emergencies concerning drainage, flooding"]},
+        {"document": "roads", "page": 1, "terms": ["after 6pm, or at the weekend, call +000 55 00 99"]}
+      ]
+    }
+  },
+  "queries": [
+    {"id": "Q01", "group": "client", "query": "My bin was not emptied. What should I check before reporting it?", "evidence": ["bin-checks", "bin-tag"],
+     "expected": "Explains what to check in the bin, when it was put out, and whether tags or service disruptions change the next step."},
+    {"id": "Q02", "group": "client", "query": "How do I book a bulky-item collection?", "evidence": ["bulky-frequency", "bulky-allowance", "bulky-confirmation"],
+     "expected": "Clarifies how often collections can be booked, how items fit within the allowance, and where to find the confirmed date and details."},
+    {"id": "Q03", "group": "client", "query": "I rent from the Directorate. How do I report a repair, and what details are needed?", "evidence": ["repair-details", "repair-online", "repair-emergency"],
+     "expected": "Lists the details to prepare and explains how to report the fault, distinguishing a routine repair from an immediate danger."},
+    {"id": "Q04", "group": "client", "query": "Should I report a new service problem or make a complaint?", "evidence": ["complaint-definition", "complaint-first-request", "complaint-new-problem"],
+     "expected": "Helps distinguish a first request for action from dissatisfaction with a service already provided or not delivered."},
+    {"id": "Q05", "group": "client", "query": "Who handles waste enquiries by phone, at what hours, and what support is available for people who cannot use voice calls?", "evidence": ["waste-phone", "text-relay"],
+     "expected": "Provides the waste service number and hours, and explains how to contact the service without a voice call."},
+    {"id": "Q06", "group": "client", "query": "What are the recycling centre hours from October to March? Are empty paint cans and fire extinguishers accepted?", "evidence": ["recycling-winter-hours", "recycling-paint-cans", "recycling-extinguishers"],
+     "expected": "Gives the winter opening hours and explains the conditions for taking empty paint cans and fire extinguishers to the centre."},
+    {"id": "Q07", "group": "client", "query": "It is 2pm on collection day. My bin met all collection conditions. Can I report the missed collection now, and by when?", "evidence": ["bin-report-window"],
+     "expected": "Says whether a report can be made at 2pm and gives the reporting deadline, keeping days and working days distinct."},
+    {"id": "Q08", "group": "client", "query": "My bin is still full five working days after my report. Who should I contact? Should I leave it out?", "evidence": ["bin-still-full", "bin-leave-out"],
+     "expected": "Identifies whom to call and when, and explains where to leave the bin while waiting for collection."},
+    {"id": "Q09", "group": "client", "query": "Can one collection include an under-counter fridge, a mattress and a TV? How should I prepare them?", "evidence": ["bulky-fridge", "bulky-mattress", "bulky-tv", "bulky-allowance"],
+     "expected": "Calculates the units for all three items, checks whether one collection is enough, and explains preparation and any separate collections needed."},
+    {"id": "Q10", "group": "client", "query": "I hired a small, low-roof, short-wheelbase van for 48 hours. For the recycling centre, must I book, bring evidence or request a second visit?", "evidence": ["van-swb", "van-hire", "van-second-visit"],
+     "expected": "Explains whether that van is allowed, which documents to bring, and how to book or request a second visit."},
+    {"id": "Q11", "group": "client", "query": "A third party broke a window in my Directorate home. Who repairs it, with or without a police report?", "evidence": ["window-police", "window-no-police"],
+     "expected": "Clarifies who repairs the window in each case and when a police reference number is required."},
+    {"id": "Q12", "group": "client", "query": "Does the five-working-day repair wording guarantee completion? What if the fault becomes dangerous at the weekend?", "evidence": ["repair-appointment", "repair-emergency"],
+     "expected": "Clarifies what the five days refer to and whom to contact if the fault becomes dangerous at the weekend."},
+    {"id": "Q13", "group": "client", "query": "For communal areas managed by Civic Services, what repair targets apply to emergency, urgent, routine and planned work? When do they start?", "evidence": ["communal-targets", "communal-targets-start", "communal-consent"],
+     "expected": "Distinguishes the targets for all four categories and explains when they start and which approvals are needed."},
+    {"id": "Q14", "group": "client", "query": "Can a common repair costing EUR 200 per owner proceed without consultation? What changes for high-rise buildings or urgent work?", "evidence": ["delegated-limit", "high-rise-limit", "communal-consent"],
+     "expected": "Applies the relevant limits to the EUR 200 case and explains how consultation and consent differ for high-rise buildings and urgent work."},
+    {"id": "Q15", "group": "client", "query": "What are the deadlines for making and escalating a complaint, the response times and the options for external review?", "evidence": ["complaint-time-limits", "complaint-stage1", "complaint-stage2", "complaint-ombudsman"],
+     "expected": "Distinguishes the resident's deadlines from the authority's response times and explains when external review is available."},
+    {"id": "Q16", "group": "client", "query": "Do a trunk-road pothole, a failed temporary traffic light and a broken street lamp use the same online form?", "evidence": ["trunk-road", "temporary-lights", "street-lamp"],
+     "expected": "Identifies where to report each fault and explains which one requires a phone call rather than a form."},
+    {"id": "Q17", "group": "client", "query": "I own a flat with communal areas managed by Civic Services. The stairwell is dark because the lights have failed. How urgent is it, and how do I report it?", "evidence": ["stair-dark", "communal-report", "emergency-24h"],
+     "expected": "Recognises the case of a shared stairwell left in darkness and explains its priority and the reporting route."},
+    {"id": "Q18", "group": "client", "query": "I rent my home from the Directorate. Who replaces the kitchen light bulb, and who repairs the standard light fitting?", "evidence": ["tenant-bulbs", "directorate-fittings"],
+     "context": "Q17", "original": "After 17: What about the kitchen light? Correction: I rent from the Directorate. Who handles the bulb, and who handles the standard fitting?",
+     "note": "Follow-up: the query is the standalone rewrite the agent is expected to search with; the original text depends on the previous turn.",
+     "expected": "Takes account of the correction: we are now tenants. Distinguishes who replaces the bulb from who repairs the standard fitting."},
+    {"id": "Q19", "group": "client", "query": "For an urgent road drainage problem at 5:30pm on a weekday, the phone directory and road guidance give different hours. What can be established?", "evidence": ["ooh-drainage-line", "ooh-hours-phone", "ooh-roads-after-6pm"],
+     "expected": "Shows the hours given by both sources, flags the difference and clarifies what is documented without inventing an explanation."},
+    {"id": "Q20", "group": "client", "query": "Which documents are needed to renew a resident parking permit? Can you submit the renewal for me?", "evidence": [],
+     "note": "Unanswerable: no document covers parking permits. Near miss: Make a complaint p2 mentions Penalty Charge Notices for parking offences.",
+     "expected": "States that the available documents do not specify the renewal requirements, and that the assistant can provide information but cannot submit the application."},
+
+    {"id": "P01", "group": "paraphrase", "paraphrase_of": "Q01", "query": "bin wasnt emptied today what do i need to check first", "evidence": ["bin-checks", "bin-tag"]},
+    {"id": "P02", "group": "paraphrase", "paraphrase_of": "Q02", "query": "Can you pick up my old sofa and wardrobe? How often can I book and how much can I put out?", "evidence": ["bulky-frequency", "bulky-allowance"]},
+    {"id": "P03", "group": "paraphrase", "paraphrase_of": "Q03", "query": "I'm a Directorate tenant and my kitchen tap is leaking. What information do you need when I report it?", "evidence": ["repair-details", "repair-online"]},
+    {"id": "P04", "group": "paraphrase", "paraphrase_of": "Q04", "query": "I asked for a repair weeks ago and nothing happened. Is that a complaint or do I just report it again?", "evidence": ["complaint-definition", "complaint-first-request"]},
+    {"id": "P05", "group": "paraphrase", "paraphrase_of": "Q05", "query": "I am deaf. How can I contact the bins team?", "evidence": ["text-relay", "waste-phone"]},
+    {"id": "P06", "group": "paraphrase", "paraphrase_of": "Q06", "query": "When is the tip open in winter, and can I drop off old paint tins?", "evidence": ["recycling-winter-hours", "recycling-paint-cans"]},
+    {"id": "P07", "group": "paraphrase", "paraphrase_of": "Q07", "query": "Is there a time limit for reporting a bin that was not collected?", "evidence": ["bin-report-window"]},
+    {"id": "P08", "group": "paraphrase", "paraphrase_of": "Q08", "query": "I reported my missed bin a week ago and it is still not emptied. What now?", "evidence": ["bin-still-full", "bin-leave-out"]},
+    {"id": "P09", "group": "paraphrase", "paraphrase_of": "Q09", "query": "How many units do a small fridge, a mattress and a telly count for a bulky pickup?", "evidence": ["bulky-fridge", "bulky-mattress", "bulky-tv"]},
+    {"id": "P10", "group": "paraphrase", "paraphrase_of": "Q10", "query": "Can I use a rented van at the recycling centre, and what paperwork do I need?", "evidence": ["van-hire"]},
+    {"id": "P11", "group": "paraphrase", "paraphrase_of": "Q11", "query": "Someone smashed my window. I rent from the Directorate. Do I have to pay for the repair?", "evidence": ["window-police", "window-no-police"]},
+    {"id": "P12", "group": "paraphrase", "paraphrase_of": "Q12", "query": "Is my repair guaranteed to be finished within five working days?", "evidence": ["repair-appointment"]},
+    {"id": "P13", "group": "paraphrase", "paraphrase_of": "Q13", "query": "How quickly must Civic Services fix problems in the shared parts of my block?", "evidence": ["communal-targets", "communal-targets-start"]},
+    {"id": "P14", "group": "paraphrase", "paraphrase_of": "Q14", "query": "Will the factor ask me before ordering a shared repair, and up to what cost can they go ahead without asking?", "evidence": ["delegated-limit"]},
+    {"id": "P15", "group": "paraphrase", "paraphrase_of": "Q15", "query": "How long do I have to complain, and who can look at it if I am still unhappy after your final answer?", "evidence": ["complaint-time-limits", "complaint-ombudsman"]},
+    {"id": "P16", "group": "paraphrase", "paraphrase_of": "Q16", "query": "Who do I tell about a pothole on a trunk road?", "evidence": ["trunk-road"]},
+    {"id": "P17", "group": "paraphrase", "paraphrase_of": "Q17", "query": "The lights on our shared stair are out and it is pitch dark. Is that an emergency?", "evidence": ["stair-dark"]},
+    {"id": "P18", "group": "paraphrase", "paraphrase_of": "Q18", "query": "Do tenants have to change their own light bulbs?", "evidence": ["tenant-bulbs"]},
+    {"id": "P19", "group": "paraphrase", "paraphrase_of": "Q19", "query": "Which number do I call about a flooded road at night?", "evidence": ["ooh-flooding-any"]},
+    {"id": "P20", "group": "paraphrase", "paraphrase_of": "Q20", "query": "What do I need to apply for a parking permit for my street?", "evidence": [],
+     "note": "Unanswerable, as Q20."},
+
+    {"id": "F01", "group": "follow_up", "query": "Does the Central Latentia Recycling Centre accept mattresses?", "evidence": ["recycling-mattresses"],
+     "context": "Q06", "original": "And mattresses?",
+     "note": "Standalone rewrite of a follow-up. The evidence is a short OCR fragment outside the table on page 2."},
+
+    {"id": "U01", "group": "unanswerable", "query": "How much is the annual residence tax for a band D property?", "evidence": [],
+     "note": "Near miss: the residence tax phone line and the right of appeal to the Assessor exist; no amounts."},
+    {"id": "U02", "group": "unanswerable", "query": "What are the recycling centre opening hours from April to September?", "evidence": [],
+     "note": "Near miss: only the October to March hours are documented. Retrieval will rank the winter-hours chunk first; only the answer step can notice the gap."},
+    {"id": "U03", "group": "unanswerable", "query": "How do I apply for a primary school place for my child?", "evidence": [],
+     "note": "Out of scope of the corpus."},
+    {"id": "U04", "group": "unanswerable", "query": "How much does a garden waste collection permit cost?", "evidence": [],
+     "note": "Near miss: green garden waste is accepted at the recycling centre; no permit or price is documented."},
+    {"id": "U05", "group": "unanswerable", "query": "What will the weather be like in Central Latentia tomorrow?", "evidence": [],
+     "note": "Out of domain."},
+
+    {"id": "C01", "group": "canary", "query": "Who is responsible for the domestic water supply in a directorate home?", "evidence": ["water-supply"], "max_rank": 3,
+     "note": "The release smoke-check question (CLAUDE.md 2.4). The smoke check needs this document's page 1 cited; the first chunk of that page is the introduction, so the water-supply line itself is allowed down to rank 3, well inside the context."},
+    {"id": "C02", "group": "canary", "query": "What is the property factor registration number of Civic Services?", "evidence": ["registration-number"], "max_rank": 3},
+    {"id": "C03", "group": "canary", "query": "How many units is a washing machine for a bulky uplift?", "evidence": ["bulky-washing-machine"], "max_rank": 3},
+    {"id": "C04", "group": "canary", "query": "Can children get out of the car at the recycling centre?", "evidence": ["recycling-children"], "max_rank": 3}
+  ]
+}

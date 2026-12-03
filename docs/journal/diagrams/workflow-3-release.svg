@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1035" viewBox="0 0 1800 1035" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker><marker id="head-start" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="context-stroke"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="40" y="50" font-size="28" font-weight="bold" fill="#0f5257" text-anchor="start">From development to the release on the DGX Spark</text>
+<text x="40" y="78" font-size="14.5" font-weight="normal" fill="#5d6b73" text-anchor="start">Two owners: frontend and databases (app, agent, ingestion, UI, installer) and Lorenzo (repository, compose, prompts, dashboard). Every step is in docs/release-runbook.md.</text>
+<text x="40" y="122" font-size="13" font-weight="bold" fill="#5d6b73" text-anchor="start">DEVELOPMENT  (25 Nov - 3 Dec)</text>
+<rect x="40" y="135" width="262" height="70" rx="8" fill="#e6f2f1" stroke="#0f5257" stroke-width="1.3"/>
+<text x="171.0" y="155" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">Development PC</text>
+<text x="171.0" y="173" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">Ollama: Qwen3.6-35B Q4 + bge-m3</text>
+<text x="171.0" y="188" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">Docker: Qdrant, PostgreSQL, dummy</text>
+<rect x="332" y="135" width="262" height="70" rx="8" fill="#e6f2f1" stroke="#0f5257" stroke-width="1.3"/>
+<text x="463.0" y="155" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">One branch per step</text>
+<text x="463.0" y="173" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">feat/... from develop</text>
+<text x="463.0" y="188" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">small commits, never .env</text>
+<polyline points="303,170.0 330,170.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="624" y="135" width="262" height="70" rx="8" fill="#e6f2f1" stroke="#0f5257" stroke-width="1.3"/>
+<text x="755.0" y="155" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">Tests on every step</text>
+<text x="755.0" y="173" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">pytest 1024, frontend 84, browser</text>
+<text x="755.0" y="188" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">checks, retrieval gate &gt;= 0.95</text>
+<polyline points="595,170.0 622,170.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="916" y="135" width="262" height="70" rx="8" fill="#e6f2f1" stroke="#0f5257" stroke-width="1.3"/>
+<text x="1047.0" y="155" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">Acceptance runner</text>
+<text x="1047.0" y="173" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">8 cases + smoke check, GO</text>
+<text x="1047.0" y="188" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">on Ollama and local vLLM</text>
+<polyline points="887,170.0 914,170.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="1208" y="135" width="262" height="70" rx="8" fill="#e6f2f1" stroke="#0f5257" stroke-width="1.3"/>
+<text x="1339.0" y="155" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">Pull request</text>
+<text x="1339.0" y="173" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">reviewed by the other owner</text>
+<text x="1339.0" y="188" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">-&gt; develop (never push main)</text>
+<polyline points="1179,170.0 1206,170.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="1500" y="135" width="262" height="70" rx="8" fill="#e6f2f1" stroke="#0f5257" stroke-width="1.3"/>
+<text x="1631.0" y="155" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">Decisions recorded</text>
+<text x="1631.0" y="173" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">docs/decisions.md D-001..D-051</text>
+<text x="1631.0" y="188" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">journals in docs/journal</text>
+<polyline points="1471,170.0 1498,170.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<text x="40" y="252" font-size="13" font-weight="bold" fill="#5d6b73" text-anchor="start">THURSDAY 3 DECEMBER</text>
+<rect x="40" y="265" width="262" height="70" rx="8" fill="#fffbe6" stroke="#d9b44a" stroke-width="1.3"/>
+<text x="171.0" y="285" font-size="12.5" font-weight="bold" fill="#6b5200" text-anchor="middle">Last fixes</text>
+<text x="171.0" y="303" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">phase 2 measured (D-049), guardrail</text>
+<text x="171.0" y="318" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">(D-050), pre-release review (D-051)</text>
+<rect x="332" y="265" width="262" height="70" rx="8" fill="#fffbe6" stroke="#d9b44a" stroke-width="1.3"/>
+<text x="463.0" y="285" font-size="12.5" font-weight="bold" fill="#6b5200" text-anchor="middle">Feature freeze</text>
+<text x="463.0" y="303" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">develop -&gt; main (reviewed PR),</text>
+<text x="463.0" y="318" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">full tests on that commit</text>
+<polyline points="303,300.0 330,300.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="624" y="265" width="262" height="70" rx="8" fill="#fffbe6" stroke="#d9b44a" stroke-width="1.3"/>
+<text x="755.0" y="285" font-size="12.5" font-weight="bold" fill="#6b5200" text-anchor="middle">Release images</text>
+<text x="755.0" y="303" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">tag the commit on main,</text>
+<text x="755.0" y="318" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">arm64 images saved to a tar</text>
+<polyline points="595,300.0 622,300.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="916" y="265" width="262" height="70" rx="8" fill="#fffbe6" stroke="#d9b44a" stroke-width="1.3"/>
+<text x="1047.0" y="285" font-size="12.5" font-weight="bold" fill="#6b5200" text-anchor="middle">Compose rehearsal</text>
+<text x="1047.0" y="303" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">from empty volumes</text>
+<text x="1047.0" y="318" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">with those images</text>
+<polyline points="887,300.0 914,300.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="1208" y="265" width="262" height="70" rx="8" fill="#fffbe6" stroke="#d9b44a" stroke-width="1.3"/>
+<text x="1339.0" y="285" font-size="12.5" font-weight="bold" fill="#6b5200" text-anchor="middle">Weights on the Spark</text>
+<text x="1339.0" y="303" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">organisers download bge-m3, Qwen3.6</text>
+<text x="1339.0" y="318" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">FP8, Qwen3.5-9B, Gemma 4 (pinned)</text>
+<polyline points="1179,300.0 1206,300.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="1500" y="265" width="262" height="70" rx="8" fill="#fffbe6" stroke="#d9b44a" stroke-width="1.3"/>
+<text x="1631.0" y="285" font-size="12.5" font-weight="bold" fill="#6b5200" text-anchor="middle">Slides + rehearsal</text>
+<text x="1631.0" y="303" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">2 slides, 5 minutes;</text>
+<text x="1631.0" y="318" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">go/no-go criteria ready</text>
+<polyline points="1471,300.0 1498,300.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<text x="40" y="372" font-size="13" font-weight="bold" fill="#5d6b73" text-anchor="start">FRIDAY 4 DECEMBER ON THE DGX SPARK  (python3 scripts/release.py, the menu)</text>
+<rect x="40" y="386" width="200" height="112" rx="10" fill="#eaf2fb" stroke="#4a7fbf" stroke-width="1.6"/>
+<text x="140.0" y="409" font-size="15" font-weight="bold" fill="#1f4e86" text-anchor="middle">Presentation</text>
+<text x="140.0" y="430.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">5 minutes, 2 slides:</text>
+<text x="140.0" y="448.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">the repair walkthrough,</text>
+<text x="140.0" y="466.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">tests and evidence</text>
+<polyline points="242,442 268,442" fill="none" stroke="#4d5b63" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="270" y="386" width="172" height="112" rx="8" fill="#e6f2f1" stroke="#0f5257" stroke-width="1.3"/>
+<text x="356.0" y="406" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">1 Check</text>
+<text x="356.0" y="424" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">GPU, Docker, vLLM</text>
+<text x="356.0" y="439" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">version, parsers,</text>
+<text x="356.0" y="454" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">weights, ports</text>
+<rect x="466" y="386" width="172" height="112" rx="8" fill="#e6f2f1" stroke="#0f5257" stroke-width="1.3"/>
+<text x="552.0" y="406" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">2 Configure</text>
+<text x="552.0" y="424" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">env file, random</text>
+<text x="552.0" y="439" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">secrets; only the</text>
+<text x="552.0" y="454" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">case token typed</text>
+<polyline points="443,442.0 464,442.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="662" y="386" width="172" height="112" rx="8" fill="#e6f2f1" stroke="#0f5257" stroke-width="1.3"/>
+<text x="748.0" y="406" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">3 Models</text>
+<text x="748.0" y="424" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">vLLM bge-m3 + chat</text>
+<text x="748.0" y="439" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">(memory decides),</text>
+<text x="748.0" y="454" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">probe 7/7</text>
+<polyline points="639,442.0 660,442.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="858" y="386" width="172" height="112" rx="8" fill="#e6f2f1" stroke="#0f5257" stroke-width="1.3"/>
+<text x="944.0" y="406" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">4 App</text>
+<text x="944.0" y="424" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">compose up,</text>
+<text x="944.0" y="439" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">/health 200</text>
+<text x="944.0" y="454" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle"></text>
+<polyline points="835,442.0 856,442.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="1054" y="386" width="172" height="112" rx="8" fill="#e6f2f1" stroke="#0f5257" stroke-width="1.3"/>
+<text x="1140.0" y="406" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">5 Smoke</text>
+<text x="1140.0" y="424" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">on the EMPTY index:</text>
+<text x="1140.0" y="439" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">&#x27;cannot verify&#x27;, then</text>
+<text x="1140.0" y="454" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">Directorate, p. 1</text>
+<polyline points="1031,442.0 1052,442.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="1250" y="386" width="172" height="112" rx="8" fill="#e6f2f1" stroke="#0f5257" stroke-width="1.3"/>
+<text x="1336.0" y="406" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">6 Acceptance x3</text>
+<text x="1336.0" y="424" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">corpus uploaded from</text>
+<text x="1336.0" y="439" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">empty; 8 cases, AT-07</text>
+<text x="1336.0" y="454" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">skipped (no outage)</text>
+<polyline points="1227,442.0 1248,442.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="1446" y="386" width="172" height="112" rx="8" fill="#e6f2f1" stroke="#0f5257" stroke-width="1.3"/>
+<text x="1532.0" y="406" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">7 Logs</text>
+<text x="1532.0" y="424" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">app + vLLM logs,</text>
+<text x="1532.0" y="439" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">audit CSV,</text>
+<text x="1532.0" y="454" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">secret check</text>
+<polyline points="1423,442.0 1444,442.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<polyline points="1624,442 1652,442" fill="none" stroke="#4d5b63" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="1654" y="386" width="106" height="112" rx="10" fill="#e8f5ec" stroke="#3c8d5a" stroke-width="1.6"/>
+<text x="1707.0" y="409" font-size="15" font-weight="bold" fill="#1a5c32" text-anchor="middle">GO /</text>
+<text x="1707.0" y="430.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">NO-GO</text>
+<text x="1707.0" y="448.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">explained</text>
+<text x="1707.0" y="466.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">either way</text>
+<rect x="270" y="532" width="820" height="210" rx="10" fill="#fdecec" stroke="#c0504d" stroke-width="1.6"/>
+<text x="285" y="557" font-size="15" font-weight="bold" fill="#8d1f1f" text-anchor="start">When a step fails (the installer stops, saves the logs and names the cause)</text>
+<rect x="290" y="577" width="170" height="80" rx="8" fill="#ffffff" stroke="#5a9a96" stroke-width="1.3"/>
+<text x="375.0" y="597" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">Main model</text>
+<text x="375.0" y="615" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">Qwen3.6-35B-A3B</text>
+<text x="375.0" y="630" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">FP8, &gt;= 50 GB free</text>
+<rect x="486" y="577" width="170" height="80" rx="8" fill="#ffffff" stroke="#5a9a96" stroke-width="1.3"/>
+<text x="571.0" y="597" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">Fallback 1</text>
+<text x="571.0" y="615" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">Qwen3.5-9B, tested</text>
+<text x="571.0" y="630" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">on vLLM: GO 8/8</text>
+<polyline points="461,617.0 484,617.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="682" y="577" width="170" height="80" rx="8" fill="#ffffff" stroke="#5a9a96" stroke-width="1.3"/>
+<text x="767.0" y="597" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">Fallback 2</text>
+<text x="767.0" y="615" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">Gemma 4 26B-A4B</text>
+<text x="767.0" y="630" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">another family</text>
+<polyline points="657,617.0 680,617.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="878" y="577" width="170" height="80" rx="8" fill="#ffffff" stroke="#5a9a96" stroke-width="1.3"/>
+<text x="963.0" y="597" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">No-go</text>
+<text x="963.0" y="615" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">explained with the</text>
+<text x="963.0" y="630" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">template, evidence</text>
+<polyline points="853,617.0 876,617.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<text x="285" y="684" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">Probe or smoke fails -&gt; next model: rerun 3 Models with --chat fallback1 / fallback2, then 4 and 5.</text>
+<text x="285" y="704" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">vLLM memory error -&gt; the installer prints the remedy for it: a smaller share, or fp8 KV cache then a larger share, or --enforce-eager.</text>
+<text x="285" y="724" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">App image misbehaves -&gt; the previous good tag&#x27;s tar; the first release has none: fix and rebuild, or no-go.</text>
+<rect x="1120" y="532" width="640" height="210" rx="10" fill="#e8f5ec" stroke="#3c8d5a" stroke-width="1.6"/>
+<text x="1135" y="557" font-size="15" font-weight="bold" fill="#1a5c32" text-anchor="start">Release gates (docs/release-criteria.md, hard criteria)</text>
+<text x="1135" y="584" font-size="13" font-weight="normal" fill="#23313a" text-anchor="start">1. No unexpected write (checked in the case service).</text>
+<text x="1135" y="610" font-size="13" font-weight="normal" fill="#23313a" text-anchor="start">2. A confirmed request saves exactly one correct record and returns its ID.</text>
+<text x="1135" y="636" font-size="13" font-weight="normal" fill="#23313a" text-anchor="start">3. Required policy claims are supported by the cited pages.</text>
+<text x="1135" y="662" font-size="13" font-weight="bold" fill="#23313a" text-anchor="start">An average score never overrides a failed gate.</text>
+<text x="1135" y="688" font-size="13" font-weight="normal" fill="#23313a" text-anchor="start">A no-go names the gate, the case, the step and the evidence file.</text>
+<rect x="40" y="772" width="1720" height="112" rx="10" fill="#f4f5f6" stroke="#7d868c" stroke-width="1.6"/>
+<text x="55" y="798" font-size="15" font-weight="bold" fill="#3d464b" text-anchor="start">Evidence kept for the evaluation</text>
+<text x="55" y="824" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">tests/acceptance/results/&lt;timestamp&gt;-smoke|acceptance/: report.md (gates, rubric, timings), results.json, evidence/&lt;case&gt;.json</text>
+<text x="55" y="844" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">output/release/&lt;date&gt;/: installer transcripts (secrets masked), app and vLLM logs saved before any container is removed, probe output, audit CSV</text>
+<text x="55" y="864" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">Chat and ingestion times reported separately; request counts, errors, model configuration and test load in every report.</text>
+<rect x="40" y="907" width="1720" height="95" rx="10" fill="#fffbe6" stroke="#d9b44a" stroke-width="1.6"/>
+<text x="55" y="932" font-size="15" font-weight="bold" fill="#6b5200" text-anchor="start">After the slot</text>
+<text x="55" y="957" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">Save the logs first (menu 7), then menu 9 Stop: compose down (volumes kept), vLLM servers removed. Run the secret check before sharing any file.</text>
+<text x="55" y="978" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">Forget the team token; delete logs and audit exports when the evaluation is over (GDPR storage limitation).</text>
+</svg>

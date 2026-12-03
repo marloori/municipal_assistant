@@ -1,1 +1,62 @@
 context/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Secrets: never commit. .env.example is the template.
+.env
+.env.*
+!.env.example
+
+# python / uv
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# local tool state
+.idea/
+.vscode/
+
+# local evaluation output
+evaluation-results/
+
+# Claude files
+CLAUDE.md
+.claude/settings.local.json
+CLAUDE.local.md
+MEMORY.md
+
+# External reference code: separate git repositories, read-only
+fusion_code/
+
+# Local-only material, not shared through the repo
+context/legacy/
+context/Impostazioni per Claudio.md
+
+# Generated artefacts
+output/
+storage/
+uploads/
+tests/acceptance/results/
+*.log
+
+# Presentation decks: kept locally, shared outside git
+*.pptx
+
+# Editors and OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Downloaded model files (OCR, etc.): fetched by a prepare command, never committed
+models/

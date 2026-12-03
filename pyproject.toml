@@ -1,0 +1,85 @@
+# Workspace root: not a package itself. It pins the shared dev toolchain and
+# one lockfile for every component; each Docker image installs only its own
+# member with `uv sync --package <name>` (see docs/decisions.md, D-001).
+# Run uv from here only: `uv sync` installs every member and every group into
+# the one .venv at the root (D-036). Members declare no dependency groups.
+[project]
+name = "latentia-workspace"
+version = "0.1.0"
+description = "Workspace root for the Latentia municipal assistant."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "municipal-assistant",
+    "dummy-cases",
+    "municipal-dashboard",
+]
+
+[tool.uv]
+package = false
+# A plain `uv sync` installs every group below: the dev tools, Phoenix, rerank.
+# The Docker images pass --no-default-groups, so none of them reaches an image.
+default-groups = "all"
+# The uv cache is on C: and the project on D:, so hardlinks are impossible; copy silently.
+link-mode = "copy"
+
+[tool.uv.sources]
+municipal-assistant = { workspace = true }
+dummy-cases = { workspace = true }
+municipal-dashboard = { workspace = true }
+
+[tool.uv.workspace]
+members = ["app", "dummy_cases", "dashboard"]
+
+[dependency-groups]
+dev = [
+    "arize-phoenix>=22.1.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.6",
+    "ty>=0.0.111",
+]
+rerank = [
+    "fastembed>=0.7",
+    "truststore>=0.10.5",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Async tests (the agent, the evaluation run trace) need no marker.
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# Tests use Qdrant's in-memory mode, where payload indexes are accepted but unused.
+filterwarnings = [
+    "ignore:Payload indexes have no effect in the local Qdrant:UserWarning",
+    # Starlette suggests httpx2 for its test client; httpx works and is already a dependency.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+    # The acceptance runner passes per-request timeouts; real httpx clients honour them.
+    "ignore:You should not use the 'timeout' argument with the TestClient",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = ["fusion_code", "context"]
+
+[tool.ruff.lint]
+# S (bandit) flags common security mistakes early: hardcoded secrets, unsafe subprocess, etc.
+# PLE includes the checks for literal bidi and zero-width characters in source code
+# ("Trojan Source"): write them as \u escapes.
+select = ["E", "W", "F", "I", "B", "UP", "S", "PLE"]
+# The formatter keeps code within line-length; it does not reflow long string literals
+# (regex rules, report prose), which are clearer kept whole.
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest relies on bare asserts; tests use made-up credentials (S105/S106), never real ones.
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.ty.src]
+# What a plain `uv run ty check` checks: all the repository's own code, no paths to pass.
+# `context/` (read-only reference material) is left out.
+include = ["app/src", "dummy_cases/src", "dashboard/src", "tests", "infra", "scripts"]
+
+[tool.ty.analysis]
+# Optional dependency group `rerank`: absent after a plain `uv sync`, imported lazily.
+allowed-unresolved-imports = ["fastembed.**", "truststore"]

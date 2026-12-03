@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Strict policy: only our own scripts and styles; no inline code anywhere. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta name="referrer" content="no-referrer">
+  <title>Sign in · Latentia Civic Services</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="64x64" href="images/favicon-64.png">
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="module" src="js/login.js"></script>
+</head>
+<body class="page-login">
+  <main class="login-shell">
+    <div class="login-brand">
+      <img class="brand-logo brand-logo-large" src="images/latentia-logo-72.png" srcset="images/latentia-logo-72.png 1x, images/latentia-logo-144.png 2x" width="44" height="72" alt="">
+      <span class="brand-text">
+        <span class="brand-name">Latentia Civic Services</span>
+        <span class="brand-sub">Front-desk assistant</span>
+      </span>
+    </div>
+
+    <section class="panel login-card" aria-labelledby="login-title">
+      <h1 id="login-title">Sign in</h1>
+      <p class="muted">Staff sign in with their staff username, residents with their resident ID.</p>
+      <form method="post" id="login-form" class="form" novalidate>
+        <div class="field">
+          <label for="username">Username or resident ID</label>
+          <input id="username" name="username" autocomplete="username" maxlength="64" required autofocus>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+        </div>
+        <p id="login-error" class="form-error" role="alert" hidden></p>
+        <button type="submit" id="login-button" class="button button-primary button-block">Sign in</button>
+      </form>
+    </section>
+
+    <!-- Filled by login.js only when the mock backend is active. -->
+    <aside id="mock-hint" class="notice notice-warning" hidden></aside>
+
+    <p class="login-footer">Pilot service of the Civic Services Directorate.</p>
+  </main>
+
+  <dialog id="team-dialog" class="dialog" aria-labelledby="team-title">
+    <div class="dialog-header">
+      <h2 id="team-title" class="panel-title">Behind the scenes</h2>
+      <button type="button" id="team-close" class="button button-ghost button-small">Close</button>
+    </div>
+    <div class="dialog-body">
+      <img class="team-photo" src="images/team-at-work.jpg" width="640" height="357" loading="lazy" alt="The two developers at work: cheerful, then focused, then exhausted among empty cups and cans.">
+    </div>
+  </dialog>
+</body>
+</html>

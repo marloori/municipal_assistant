@@ -1,0 +1,31 @@
+import pytest
+from municipal_assistant.agent.context_budget import ContextBudget, ContextOverflowError
+
+
+def test_reference_example_history_allocation() -> None:
+    # 8192 window, 1000 output, 400 instruction, 3000 evidence, 200 request.
+    budget = ContextBudget(8192, 1000, 400, 3000)
+    assert budget.available_for_input == 8192 - 1000 - 32
+    assert budget.history_budget(200) == 3560
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        (0, 10, 0, 0),  # non-positive window
+        (100, 0, 0, 0),  # non-positive output
+        (100, 10, -1, 0),  # negative zone
+        (100, 90, 0, 0, 10),  # no input space left
+        (100, 10, 40, 40),  # fixed zones exceed input budget
+    ],
+)
+def test_impossible_allocations_raise(args: tuple[int, ...]) -> None:
+    with pytest.raises(ValueError):
+        ContextBudget(*args)
+
+
+def test_request_larger_than_its_space_is_rejected() -> None:
+    budget = ContextBudget(1000, 100, 200, 300, margin=0)
+    assert budget.history_budget(400) == 0
+    with pytest.raises(ContextOverflowError):
+        budget.history_budget(401)

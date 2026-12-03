@@ -1,0 +1,129 @@
+# Development and release compose of this branch: databases, the app and the dummy case
+# service. To be merged with Lorenzo's compose.yaml (he owns compose; dashboard to come).
+# Host ports are bound to 127.0.0.1 so nothing is reachable from the LAN, except the app when
+# APP_BIND says otherwise (release day, see docs/release-runbook.md).
+name: latentia
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.2  # keep in step with qdrant-client 1.20.x
+    ports:
+      - "127.0.0.1:6333:6333"  # REST
+      - "127.0.0.1:6334:6334"  # gRPC
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      # The image ships without curl or wget, so probe the port with bash.
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  postgres:
+    # 17 rather than 18: 18 changed the data-volume layout, not worth the risk now.
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      # *.sql files here run once, on the first start with an empty volume (Step 4).
+      - ./infra/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  dummy_cases:
+    # Step 5. Built from the repository root because the uv workspace lives there.
+    image: latentia-dummy-cases:${DUMMY_TAG:-dev}
+    build:
+      context: .
+      dockerfile: dummy_cases/Dockerfile
+    environment:
+      CASE_SERVICE_TOKEN: ${CASE_SERVICE_TOKEN:?set CASE_SERVICE_TOKEN in .env}
+      DUMMY_CASES_REFERENCE_START: ${DUMMY_CASES_REFERENCE_START:-}
+      DUMMY_CASES_TEST_CONTROLS: ${DUMMY_CASES_TEST_CONTROLS:-true}
+    ports:
+      - "127.0.0.1:8001:8001"
+    # The image has its own HEALTHCHECK on /health.
+
+  app:
+    # Step 9. Backend, frontend and OCR models in one image (app/Dockerfile).
+    # A named tag lets release day load a prebuilt image and roll back by tag (--no-build).
+    image: latentia-app:${APP_TAG:-dev}
+    build:
+      context: .
+      dockerfile: app/Dockerfile
+    # Only what the app needs, listed one by one: `env_file: .env` would also hand it the
+    # seed passwords. Addresses seen from inside the container have their own CONTAINER_*
+    # variables, because the host-run app in .env uses 127.0.0.1.
+    environment:
+      LLM_BASE_URL: ${CONTAINER_LLM_BASE_URL:-http://host.docker.internal:11434/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-ollama}
+      LLM_MODEL: ${LLM_MODEL:-}
+      EMBEDDING_BASE_URL: ${CONTAINER_EMBEDDING_BASE_URL:-http://host.docker.internal:11434/v1}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-ollama}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
+      EMBEDDING_QUERY_INSTRUCTION: ${EMBEDDING_QUERY_INSTRUCTION:-}
+      CASE_SERVICE_URL: ${CONTAINER_CASE_SERVICE_URL:-http://dummy_cases:8001}
+      CASE_SERVICE_TOKEN: ${CASE_SERVICE_TOKEN:?set CASE_SERVICE_TOKEN in .env}
+      CASE_SERVICE_TIMEOUT_S: ${CASE_SERVICE_TIMEOUT_S:-}
+      QDRANT_URL: http://qdrant:6333
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      # Empty = the app's default (180 s per upload, D-024); the runbook says when to raise it.
+      INGEST_MAX_S: ${INGEST_MAX_S:-}
+      # Chat agent (D-029). Empty = the app's defaults; CHAT_EXTRA_BODY switches reasoning off
+      # (Ollama by default; vLLM needs its own value, see docs/release-runbook.md).
+      CHAT_DEADLINE_S: ${CHAT_DEADLINE_S:-}
+      CHAT_MODEL_TIMEOUT_S: ${CHAT_MODEL_TIMEOUT_S:-}
+      CHAT_EXTRA_BODY: ${CHAT_EXTRA_BODY:-}
+      # Tracing (docs/tracing.md). Off by default; with TRACE_ENABLED=true the spans go to the
+      # `phoenix` service below (`--profile observability`), or to CONTAINER_PHOENIX_COLLECTOR_ENDPOINT.
+      TRACE_ENABLED: ${TRACE_ENABLED:-false}
+      TRACE_HIDE_PAYLOADS: ${TRACE_HIDE_PAYLOADS:-false}
+      PHOENIX_PROJECT_NAME: ${PHOENIX_PROJECT_NAME:-municipal-assistant}
+      PHOENIX_COLLECTOR_ENDPOINT: ${CONTAINER_PHOENIX_COLLECTOR_ENDPOINT:-http://phoenix:6006/v1/traces}
+    extra_hosts:
+      # Built into Docker Desktop; needed on Linux (the DGX Spark) to reach vLLM on the host.
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${APP_BIND:-127.0.0.1}:8000:8000"
+    volumes:
+      - app_storage:/srv/storage
+    depends_on:
+      qdrant:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    # The image has its own HEALTHCHECK on /health.
+
+  phoenix:
+    # Traces of the chat, the agent, retrieval and ingestion (docs/tracing.md). Optional:
+    #   docker compose --profile observability up -d phoenix
+    # Same version as the `arize-phoenix` dev dependency; images for amd64 and arm64.
+    # Bound to 127.0.0.1: traces may hold messages and case data (TRACE_HIDE_PAYLOADS).
+    image: arizephoenix/phoenix:version-22.1.0
+    profiles: ["observability"]
+    environment:
+      PHOENIX_WORKING_DIR: /mnt/data
+    ports:
+      - "127.0.0.1:${PHOENIX_PORT:-6006}:6006"  # UI and OTLP over HTTP (/v1/traces)
+    volumes:
+      - phoenix_data:/mnt/data
+
+volumes:
+  qdrant_data:
+  pg_data:
+  app_storage:
+  phoenix_data:

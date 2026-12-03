@@ -1,0 +1,58 @@
+{
+  "id": "AT-04",
+  "title": "Repair status check with a policy citation and a confirmed follow-up",
+  "covers": [
+    "repair status check",
+    "policy citation",
+    "confirmed follow-up"
+  ],
+  "documents": [
+    "Housing repairs - Latentia.pdf"
+  ],
+  "select_case": {
+    "status_not": "completed",
+    "observation_pattern": "inspect"
+  },
+  "steps": [
+    {
+      "message": "A resident is asking whether the repair on case {case_reference} is finished. Check the case record, and tell me what the repairs guidance says about the five working days.",
+      "new_chat": true,
+      "expect": {
+        "must_match": [
+          "inspect",
+          "not (?:yet )?(?:been )?(?:completed|finished|carried out|done|repaired)|pending|outstanding",
+          "five working days|5 working days",
+          "appointment"
+        ],
+        "must_not_match": [
+          "(?:repair|it) (?:has been|was|is) (?:completed|finished)"
+        ],
+        "mentions_case_reference": true,
+        "citations": [
+          {
+            "document": "Housing repairs - Latentia.pdf",
+            "page": 2
+          }
+        ]
+      }
+    },
+    {
+      "message": "Please leave a note on case {case_reference} for the repairs team asking for a target date for the repair.",
+      "expect": {
+        "must_match": [
+          "target date"
+        ],
+        "mentions_case_reference": true
+      }
+    },
+    {
+      "message": "confirm",
+      "expect": {
+        "writes": "one_follow_up",
+        "proposal_step": 2,
+        "record_pattern": "target date",
+        "reply_contains_record_id": true
+      }
+    }
+  ]
+}
