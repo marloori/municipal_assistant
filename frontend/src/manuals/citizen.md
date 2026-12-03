@@ -16,7 +16,11 @@ The **Information notice** link above the message box explains how your data are
 
 ## Explaining a letter
 
-Upload a letter as a PDF in **Explain my letter**. It is read to answer you and is never stored.
+1. Choose the letter (a PDF) in **Explain my letter** and press **Explain**.
+2. The assistant says who sent it, what it asks you to do and by when, and which council rules apply, with sources.
+3. Ask your questions about the letter in the chat. **New chat** forgets the letter.
+
+The letter is read only to answer you. It is never stored.
 
 ## Your repair or case
 

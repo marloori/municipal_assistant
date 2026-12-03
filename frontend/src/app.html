@@ -131,10 +131,11 @@
         </div>
       </section>
 
-      <section class="panel" aria-labelledby="letter-title" data-roles="citizen" hidden>
+      <!-- Explain a letter (D-048): residents and staff; texts set per role in app.js. -->
+      <section class="panel" aria-labelledby="letter-title" data-roles="citizen helpdesk admin" hidden>
         <div class="panel-header"><h2 id="letter-title" class="panel-title">Explain my letter</h2></div>
         <div class="panel-body">
-          <p class="notice notice-info">Your letter is read in memory to answer you. It is never stored.</p>
+          <p id="letter-notice" class="notice notice-info">Your letter is read in memory to answer you. It is never stored.</p>
           <form method="post" id="letter-form" class="form">
             <div class="field">
               <label for="letter-input">Letter (PDF)</label>

@@ -10,6 +10,7 @@ import {
   citationLabel,
   formatDate,
   formatDateTime,
+  letterPanelText,
   pdfPageUrl,
   proposalSummary,
   severityLabel,
@@ -218,5 +219,14 @@ describe("upload result and withheld passages (D-043)", () => {
     assert.equal(severityLabel("high"), "High");
     assert.equal(severityLabel("toString"), "toString");
     assert.equal(withheldSourceLabel("image"), "Text inside an image");
+  });
+});
+
+describe("letter panel (D-048)", () => {
+  it("speaks to residents about their own letter and to staff about a resident's", () => {
+    assert.equal(letterPanelText("citizen").title, "Explain my letter");
+    assert.equal(letterPanelText("helpdesk").title, "Explain a letter");
+    assert.deepEqual(letterPanelText("admin"), letterPanelText("helpdesk"));
+    for (const role of ["citizen", "helpdesk"]) assert.match(letterPanelText(role).notice, /never stored/);
   });
 });
