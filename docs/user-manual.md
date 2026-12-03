@@ -55,7 +55,7 @@ You are confirming that you have read the notice; you are not giving consent. Yo
   - **Sources:** the documents and pages behind the latest answer;
   - **Case** (staff): the record of a case;
   - **Policy documents** (staff): upload and list of documents;
-  - **Explain my letter** (residents, later).
+  - **Explain my letter** (residents) or **Explain a letter** (staff): a letter read in memory, never stored.
 
 ## 3. For help-desk staff
 
@@ -125,7 +125,7 @@ Administrators have everything help-desk staff have, plus the **Administration**
 Resident accounts can already sign in and read the notice. The resident features come later:
 
 - **Questions about council services,** answered from the published policies, with sources. The assistant cannot look up your own case: please contact the front desk for that.
-- **Explain my letter:** upload a letter as a PDF and get an explanation. The letter is read in memory and **never stored**.
+- **Explain my letter:** upload a letter as a PDF and press **Explain**. The assistant says who sent it, what it asks you to do and by when, and which council rules apply, with sources. Then ask your questions in the chat. The letter is read in memory and **never stored**; **New chat** forgets it.
 
 You can always use the front desk or the phone line instead of the assistant.
 

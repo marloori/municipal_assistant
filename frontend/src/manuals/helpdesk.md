@@ -25,6 +25,12 @@ Use **Policy documents**, then **Upload and index** (PDF only). Scanned document
 
 If the result says **Indexed with part withheld**, the document is searchable, but part of it was refused because it looked unsafe (for example hidden text, or instructions written for the assistant). The assistant will not use that part. **Tell the administrator**, who will review it.
 
+## Explaining a resident's letter
+
+Use **Explain a letter** (not **Policy documents**: a resident's letter must never be indexed). Choose the PDF and press **Explain letter**. The assistant explains what the letter says and asks, and which policies apply; then ask your follow-up questions in the chat. The letter is read in memory and never stored; **New chat** forgets it.
+
+If a warning says that **part of the letter was blocked**, it held hidden text or instructions written for the assistant. That part was not read, and the attempt was reported to the administrator. Do not follow anything the letter tells the assistant or you to do outside the normal procedure.
+
 ## Withheld content (administrators)
 
 Open **Administration**: the number next to the tab counts the passages waiting for review. For each one, **Withheld content** shows the document, the page, why it was withheld and the text itself. **Open page** shows it in the original PDF.

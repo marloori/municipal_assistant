@@ -237,6 +237,27 @@ export const AI_MESSAGE_LABEL = "AI-generated · check the cited pages";
  * @param {string} role - "citizen", "helpdesk" or "admin".
  * @returns {{lead: string, text: string}} `lead` is shown in bold.
  */
+/**
+ * Texts of the letter panel by role (D-048). Residents explain their own letter; staff
+ * explain a letter a resident brought. In both cases the letter is never stored.
+ */
+export function letterPanelText(role) {
+  if (role === "citizen") {
+    return {
+      title: "Explain my letter",
+      notice: "Your letter is read in memory to answer you. It is never stored. After the explanation, ask your questions in the chat.",
+      button: "Explain",
+      request: "Please explain my letter.",
+    };
+  }
+  return {
+    title: "Explain a letter",
+    notice: "A letter a resident brought, to understand it and decide what to reply. It is read in memory, never stored and never added to the policy index. Ask follow-up questions in the chat.",
+    button: "Explain letter",
+    request: "Please explain this letter.",
+  };
+}
+
 export function aiDisclosure(role) {
   if (role === "citizen") {
     return {

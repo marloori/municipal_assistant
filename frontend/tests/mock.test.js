@@ -156,6 +156,18 @@ describe("mock API sessions and roles", () => {
     await assert.rejects(api.getCase("HOU-9999"), (error) => error.status === 404);
   });
 
+  it("explains a letter for every role; only staff are warned about blocked content (D-048)", async () => {
+    const letter = { name: "inject-test.pdf" };
+    for (const [username, password, warned] of [["100001", "resident", false], ["helpdesk", "helpdesk", true]]) {
+      const storage = memoryStorage();
+      const api = createMockApi(storage, { latencyMs: 0, deps });
+      await signIn(api, username, password);
+      const result = await api.explainLetter(letter);
+      assert.equal(Boolean(result.letter.warning), warned, username);
+      assert.ok(result.reply.length > 0);
+    }
+  });
+
   it("keeps state across instances that share storage (page reloads)", async () => {
     const storage = memoryStorage();
     await createMockApi(storage, { latencyMs: 0, deps }).login("admin", "admin");

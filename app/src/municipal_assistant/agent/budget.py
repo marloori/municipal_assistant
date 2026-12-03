@@ -89,10 +89,18 @@ class TurnBudget:
     def retrieved_tokens(self) -> int:
         return self.zones.retrieved_context
 
-    def fit_history(self, history: list[Message], message: str) -> list[Message]:
+    def fit_history(
+        self, history: list[Message], message: str, counted_as_retrieved: int = 0
+    ) -> list[Message]:
         """The newest history that fits beside the message; raises ContextOverflowError if
-        the message itself cannot fit."""
-        room = self.zones.history_budget(estimate_tokens(message) + MESSAGE_OVERHEAD)
+        the message itself cannot fit.
+
+        Args:
+            counted_as_retrieved: Tokens of `message` that the turn already takes from the
+                room for retrieved text: an attached letter (D-048). Not counted twice.
+        """
+        message_tokens = estimate_tokens(message) + MESSAGE_OVERHEAD - counted_as_retrieved
+        room = self.zones.history_budget(max(0, message_tokens))
         kept = list(history)
         while kept and estimate_messages(kept) > room:
             step = 2 if len(kept) >= 2 else 1  # the oldest user/assistant pair first

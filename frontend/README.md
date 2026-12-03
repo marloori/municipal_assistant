@@ -129,6 +129,18 @@ node frontend/tests/browser/quarantine-flow.browser.mjs
 
 **Each run leaves one small document in the index,** its passage rejected; rebuild the development index to clear them (`index_corpus data/corpus --recreate`). If your `.env` has comments at the end of the password lines, read the values with a dotenv parser, not with `cut`, or the sign-in fails.
 
+**Browser check of "Explain my letter" / "Explain a letter"** (real backend only; needs the embedding, chat and OCR models; D-048). It checks:
+- as resident, the panel "Explain my letter"; a letter written by the script, with an instruction for the assistant, is explained in the chat with the AI label; no warning; the instruction nowhere on the page and not obeyed; a follow-up question answered from the letter; the policy index unchanged;
+- as help desk, the panel "Explain a letter" and the warning that part was blocked and reported;
+- as administrator, both attempts in the audit log (`letter_flagged`, highlighted), with the checks and no letter text; no JavaScript error.
+
+```powershell
+$env:LATENTIA_ADMIN_PASSWORD = "..."; $env:LATENTIA_UI_PASSWORD = "..."; $env:LATENTIA_RESIDENT_PASSWORD = "..."
+node frontend/tests/browser/letter-flow.browser.mjs
+```
+
+Nothing is left in the index or on disk.
+
 ## Files
 
 | File | Role |

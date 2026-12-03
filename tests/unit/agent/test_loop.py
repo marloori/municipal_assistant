@@ -1,5 +1,8 @@
 """The tool loop (D-028), with a scripted model: phases, caps, stops, roles, no writes."""
 
+import json
+import re
+
 import pytest
 from agent_fakes import (
     FakeCases,
@@ -90,6 +93,37 @@ def test_earlier_turns_sit_between_the_system_prompt_and_the_message(cases):
     agent(model, cases).run("And the policy?", history, role=None)
     roles = [m["role"] for m in model.calls[0]["messages"]]
     assert roles == ["system", "user", "assistant", "user"]
+
+
+def test_phase_2_can_leave_out_the_earlier_turns(cases):
+    """`phase2_history=False`: phase 2 sees the system prompt and this turn only (D-049)."""
+    history = [
+        {"role": "user", "content": "Is case LAT-4000 finished?"},
+        {"role": "assistant", "content": "No, it is repair_pending."},
+    ]
+    model = FakeModel(says("Ok."), answers("cannot_verify", "I cannot verify that."))
+    agent(model, cases, phase2_history=False).run("And the policy?", history, role=None)
+    phase_one, phase_two = model.calls[0]["messages"], model.calls[1]["messages"]
+    assert [m["role"] for m in phase_one] == ["system", "user", "assistant", "user"]
+    assert [m["role"] for m in phase_two] == ["system", "user", "assistant", "user"]
+    assert phase_two[0] == phase_one[0]
+    assert phase_two[1] == {"role": "user", "content": "And the policy?"}
+    assert all(turn not in phase_two for turn in history)
+
+
+def test_on_a_first_turn_both_phase_2_settings_send_the_same_messages(cases):
+    """Without earlier turns there is nothing to leave out: the switch changes nothing."""
+    sent = []
+    for setting in (True, False):
+        model = FakeModel(
+            uses(call("search_policies", query="water supply")),
+            says("Done."),
+            answers("answered", "The Directorate.", "S1"),
+        )
+        agent(model, cases, phase2_history=setting).run(QUESTION, [], role=None)
+        # The fakes number tool calls globally (call_1, call_2, ...): compare without the ids.
+        sent.append(re.sub(r"call_\d+", "call_N", json.dumps(model.calls[2]["messages"])))
+    assert sent[0] == sent[1]
 
 
 def test_a_case_status_rests_on_the_record_without_a_policy_citation(cases):

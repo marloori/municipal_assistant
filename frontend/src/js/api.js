@@ -10,7 +10,7 @@
  * A "notice_required" answer (a new information notice was published while the
  * user was signed in) sends the user to the notice page (notice-flow.js).
  */
-import { CHAT_TIMEOUT_MS, DEFAULT_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, USE_MOCK } from "./config.js";
+import { CHAT_TIMEOUT_MS, DEFAULT_TIMEOUT_MS, LETTER_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, USE_MOCK } from "./config.js";
 import { ApiError } from "./errors.js";
 import { createMockApi } from "./mock.js";
 import { guardNotice } from "./notice-flow.js";
@@ -77,7 +77,7 @@ function createHttpApi() {
       request("/documents", { method: "POST", formData: uploadForm(file), timeoutMs: UPLOAD_TIMEOUT_MS }),
     getCase: (reference) => request(`/api/cases/${encodeURIComponent(reference)}`),
     explainLetter: (file) =>
-      request("/api/letters/explain", { method: "POST", formData: uploadForm(file), timeoutMs: CHAT_TIMEOUT_MS }),
+      request("/api/letters/explain", { method: "POST", formData: uploadForm(file), timeoutMs: LETTER_TIMEOUT_MS }),
     listUsers: () => request("/api/admin/users"),
     createUser: (user) => request("/api/admin/users", { method: "POST", json: user }),
     listAudit: () => request("/api/admin/audit?limit=100"),

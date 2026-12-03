@@ -260,7 +260,7 @@ Both servers run in the NVIDIA vLLM container on the compose network, so the app
        --language-model-only
    ```
 
-   `.env`: `LLM_MODEL=Qwen/Qwen3.5-9B`, and `CHAT_EXTRA_BODY` as for the main model. Tested on vLLM 0.34 (quantised to FP8 at load time to fit 16 GB): probe 7/7, acceptance GO 8/8 twice (D-045). Known weakness: in a multi-turn chat its final answer sometimes repeats the previous turn's (D-045); the acceptance suite does not show it.
+   `.env`: `LLM_MODEL=Qwen/Qwen3.5-9B`, and `CHAT_EXTRA_BODY` as for the main model. Tested on vLLM 0.34 (quantised to FP8 at load time to fit 16 GB): probe 7/7, acceptance GO 8/8 twice (D-045). Known weakness: in a multi-turn chat its final answer sometimes repeats the previous turn's (D-045); the acceptance suite does not show it. `CHAT_PHASE2_HISTORY=false` removes it (D-049), but `compose.yaml` does not forward that variable yet: see D-049 for the two ways to apply it.
 
 6. **Fallback 2, Gemma 4 26B-A4B FP8** (`docker rm -f vllm-chat` first), only if the Qwen family itself fails:
 

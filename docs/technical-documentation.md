@@ -123,6 +123,7 @@ The full picture, with every data flow: [workflow-1-architecture.png](journal/di
   |  contract: /health  POST /documents  POST /chat                     |
   |  UI-only:  /api/auth/*  /api/notice*  /api/documents*  /api/cases/* |
   |            /api/admin/users  /api/admin/audit  /api/admin/quarantine|
+  |            POST /api/letters/explain (in memory, never stored)      |
   |                                                                     |
   |  ingestion pipeline (withheld passages) --> retrieval --> agent     |
   |  confirm flow (deterministic code) --> case client                  |
@@ -159,13 +160,15 @@ The full picture, with every data flow: [workflow-1-architecture.png](journal/di
 
 **Withheld content** (built, D-043). Text that the safety audit quarantines is stored as withheld passages that no search sees. The uploader is told that part was refused; an administrator releases or rejects each passage in the Administration view. Every step is audited, without the passage text.
 
+**Letters** (built, D-048). "Explain my letter" (residents) and "Explain a letter" (staff) read a PDF in memory with the upload's safety checks and OCR, attach its text to the chat for follow-up questions, and never store it. Blocked content never reaches the model; staff are warned, residents are not, and the administrator sees every attempt in the audit log (`letter_flagged`).
+
 **Release** (D-047). `python3 scripts/release.py` runs the runbook's steps in order on the Spark: check, configure, models, app, smoke, acceptance, logs. See [workflow-3-release.png](journal/diagrams/workflow-3-release.png).
 
 ## 4. Scope and status
 
 **P0, must work on 4 December:** the contract API, ingestion and retrieval with citations; the chat agent with case lookup and confirmed writes; the dummy case service; the acceptance runner and the smoke check; the web UI for help desk and admin; the arm64 images and the release runbook.
 
-**P1, if time allows:** citizen features (policy-only chat, "explain my letter"), an LLM guardrail with quarantine review (Step 3b), a Streamlit back-office (Step 9b).
+**P1, if time allows:** citizen features (policy-only chat, "explain my letter": built, D-048), an LLM guardrail with quarantine review (Step 3b), a Streamlit back-office (Step 9b).
 
 | Step | Content | Status (2 Dec) |
 | --- | --- | --- |
@@ -176,8 +179,8 @@ The full picture, with every data flow: [workflow-1-architecture.png](journal/di
 | 3b | LLM guardrail, quarantine review | review built (D-043); the LLM guardrail is P1, deferred |
 | 4 | PostgreSQL: users, roles, audit log; sign-in | built (D-017, D-018) |
 | 5 | Dummy case service | built (D-019) |
-| 6 | Chat agent and `POST /chat` | built, 6a–6f (D-025 to D-031, D-033); runs on vLLM unchanged (D-045). Open: the phase-2 call sometimes repeats the previous turn's answer (D-045), to measure |
-| 7 | Web UI | on the real backend (Step 7b, D-033); AI notice (D-023); withheld-content review and the hold-to-reveal password button (D-043); resident features P1 ('Explain my letter' has no backend yet) |
+| 6 | Chat agent and `POST /chat` | built, 6a–6f (D-025 to D-031, D-033); runs on vLLM unchanged (D-045). The phase-2 repeat of D-045 is measured: switch `CHAT_PHASE2_HISTORY`, `false` recommended for the release, to agree (D-049) |
+| 7 | Web UI | on the real backend (Step 7b, D-033); AI notice (D-023); withheld-content review and the hold-to-reveal password button (D-043); 'Explain my letter' (residents) and 'Explain a letter' (staff), read in memory and attached to the chat (D-048) |
 | 8 | Acceptance runner and smoke check | built (D-020); GO on Ollama (D-033, D-040) and on local vLLM with Qwen3.5-9B, 8/8 twice (D-045) |
 | 9 | arm64 images and release runbook | built up to the run on the Spark (D-021, D-041); vLLM tested locally and the runbook fixed (D-045); fallback models (D-046); release installer (D-047) |
 | 9b | Streamlit back-office | P1, deferred |
@@ -280,7 +283,7 @@ Code: `app/src/municipal_assistant/retrieval/search.py`, shared by the evaluatio
   - **Instructions:** a static system prompt and a static final-answer instruction (`agent-v1`; `agent-v3` since D-033, with two fixed endings of the final instruction, for turns with and without passages). Case records and passages arrive only as wrapped, escaped tool results.
   - **Two phases per turn:**
     - tools: up to 6 model calls, tool arguments validated strictly (no extra fields, no coercion, lengths);
-    - answer: one call without tools and with the strict JSON schema.
+    - answer: one call without tools and with the strict JSON schema. With `CHAT_PHASE2_HISTORY=false` it sees the system prompt and the current turn only (message, tool calls and results, the draft), not the earlier turns (D-049; the default is `true`).
 
     A proposal ends the turn with its exact text, written by code.
   - **Tools by role,** from the session: a resident gets only `search_policies`; staff and the unauthenticated contract caller get all five. A tool outside the role is refused, not executed.
@@ -431,12 +434,12 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 | Unit and integration tests (Python) | `uv run pytest` | 957 pass on `feat/quarantine-review` (Lorenzo's prompt tests pass on `develop` since `561d680`). The PostgreSQL tests run in a throw-away schema and are skipped without a server; tests that call a model are marked `live` and excluded by default |
 | Frontend tests | `node --test frontend/tests/` | 82 passing |
 | Browser check of the notice flow | `node frontend/tests/browser/notice-flow.browser.mjs` | 24/24 on the mock; 21/21 on the real backend (the admin's first sign-in, 1 Dec). The 390 px check covers the sign-in, notice and assistant pages, and compares with `clientWidth`: the earlier check could never fail (frontend/README.md) |
-| Browser check of the chat (real backend and model) | `node frontend/tests/browser/chat-flow.browser.mjs` | 17/17, three runs on Ollama (D-033); 17/17 again on 1 Dec. On local vLLM with Qwen3.5-9B: 6/7, the second turn repeated the first answer (D-045) |
+| Browser check of the chat (real backend and model) | `node frontend/tests/browser/chat-flow.browser.mjs` | 17/17, three runs on Ollama (D-033); 17/17 again on 1 Dec. On local vLLM with Qwen3.5-9B: 6/7, the second turn repeated the first answer (D-045); with `CHAT_PHASE2_HISTORY=false`, 17/17 three times (D-049) |
 | Browser check of withheld content and the password button (real backend) | `node frontend/tests/browser/quarantine-flow.browser.mjs` | 29/29, twice (D-043). Each run leaves one small document in the index, its passage rejected |
 | Browser check of the admin views (real backend) | `node frontend/tests/browser/admin-flow.browser.mjs` | 23/23, two runs (1 Dec): the users table, a user created, a duplicate and a short password refused, the audit rows, the documents panel and a PDF, and the admin API closed to the help desk. Each run leaves a user `e2e-<timestamp>` in the development database: there is no endpoint to delete one |
 | Extraction evaluation | `python -m municipal_assistant.ingestion.evaluate_extraction ...` | `extraction-eval.md` |
 | Retrieval evaluation and gate | `python -m municipal_assistant.evaluation.retrieval_eval [--check]` | `retrieval-eval.md` |
-| Acceptance runner | `python -m municipal_assistant.acceptance --app-url ...` | 8 cases plus the smoke check; GO 3/3 and SM-01 GO with `agent-v3` on the development PC (D-033); GO 8/8 on 1 Dec with the prompts selected by default since D-038, `agent_system` v5 and the final instructions v4 (D-040); on local vLLM (Qwen3.5-9B FP8): GO 8/8 twice, and again through the release installer in a runner container (D-045, D-047) |
+| Acceptance runner | `python -m municipal_assistant.acceptance --app-url ...` | 8 cases plus the smoke check; GO 3/3 and SM-01 GO with `agent-v3` on the development PC (D-033); GO 8/8 on 1 Dec with the prompts selected by default since D-038, `agent_system` v5 and the final instructions v4 (D-040); on local vLLM (Qwen3.5-9B FP8): GO 8/8 twice, and again through the release installer in a runner container (D-045, D-047). On 3 Dec, the final code on Ollama: GO 8/8 with the phase-2 history; with `CHAT_PHASE2_HISTORY=false`, one NO-GO (AT-04's known citation miss) and one GO 8/8; on vLLM 9B with `false`, GO 8/8 (D-049) |
 | Release installer | `python3 scripts/release.py` | 21 unit tests, including its revisions and flags checked against the runbook; rehearsed end to end on 2 Dec (D-047) |
 | Static checks | `ruff check`, `ruff format --check`, `ty check` | clean |
 
@@ -474,9 +477,10 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 ## 14. Known limitations and open points
 
 - **The release model has not run on vLLM yet:** so far Qwen3.6-35B is measured on Ollama (Q4), and the Qwen3.5 models on local vLLM (D-045). On the Spark, the smoke check, the acceptance runs and a reading of the replies decide.
-- **The phase-2 call sometimes repeats the previous turn's answer** in a multi-turn chat: Qwen3.5-9B on vLLM, 1 in 3 over HTTP; the acceptance suite does not show it. Proposal: send only the current turn to phase 2, measured first (D-045).
+- **The phase-2 call sometimes repeats the previous turn's answer** in a multi-turn chat (Qwen3.5-9B on vLLM, D-045). With `CHAT_PHASE2_HISTORY=false` it was not seen again (S1 40/40, browser chat check 17/17 three times), and nothing measured degraded (D-049). The default is still `true`, and `compose.yaml` does not forward the variable: the value for Friday is to agree with Lorenzo.
+- **AT-04's first step can miss one of its two citations** whatever the settings (8–10 runs in 10 cite both, D-033, D-049): a release risk for the citation gate.
 - **No UI accounts are created on the Spark** by the installer, and a live demo in the UI needs them (D-047, open).
-- **'Explain my letter' has no backend:** its panel answers 405 (P1, point 11 of the pre-release plan).
+- **A letter chat may answer from the letter alone** (D-048): such a reply is labelled "comes from the letter only", but code cannot tell a fact read in the letter from one the model knew. One letter per chat; a long letter is cut.
 - **A released withheld passage** is a standalone chunk with its page, not merged back into its paragraph (D-043).
 - **AT-04 is the fragile case:** on the development model about 1 run in 10 cites only one of its two pages (D-033).
 - **The model does not see earlier proposals or saves** in the chat: a follow-up about one needs the case reference again (D-033).
@@ -541,5 +545,7 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 | D-045 | Local vLLM test: the app works on vLLM; runbook fixes; `--language-model-only` |
 | D-046 | Fallback models: Qwen3.5-9B replaces Ministral; Gemma's pin follows its repository |
 | D-047 | A release installer: the runbook's steps behind a terminal menu |
+| D-048 | "Explain my letter" and "Explain a letter": read in memory, attached to the chat, never stored |
+| D-049 | Phase 2 without the earlier turns: a switch, measured; `false` recommended for the release |
 
 *Sections to complete as the work progresses: 3.3 and 8 (after Step 6), 12 (acceptance results), 13 (run on the Spark), plus a final section with the go/no-go record of 4 December.*

@@ -25,6 +25,7 @@ import {
   formatDate,
   formatDateTime,
   formatTime,
+  letterPanelText,
   pdfPageUrl,
   proposalSummary,
   roleLabel,
@@ -90,6 +91,8 @@ const ui = {
   uploadStatus: byId("upload-status"),
   documentsCount: byId("documents-count"),
   documentsList: byId("documents-list"),
+  letterTitle: byId("letter-title"),
+  letterNotice: byId("letter-notice"),
   letterForm: byId("letter-form"),
   letterInput: byId("letter-input"),
   letterButton: byId("letter-button"),
@@ -173,6 +176,10 @@ function applyRole(role) {
   ui.viewSwitch.hidden = role !== "admin";
   const disclosure = aiDisclosure(role);
   ui.aiDisclosureText.replaceChildren(el("strong", {}, disclosure.lead), ` ${disclosure.text}`);
+  const letter = letterPanelText(role);
+  ui.letterTitle.textContent = letter.title;
+  ui.letterNotice.textContent = letter.notice;
+  ui.letterButton.textContent = letter.button;
   if (role === "citizen") {
     ui.chatInput.placeholder = "Ask about a council service. Enter to send, Shift+Enter for a new line.";
   }
@@ -536,6 +543,11 @@ async function uploadPolicy() {
   }
 }
 
+/**
+ * Explain a letter (D-048): the backend reads it in memory, attaches it to this chat and
+ * answers like a chat turn, so follow-up questions go through the normal chat box.
+ * A warning about blocked content comes only for staff; a resident never gets one.
+ */
 async function explainLetter() {
   const file = ui.letterInput.files?.[0];
   const problem = validatePdfFile(file, MAX_UPLOAD_BYTES);
@@ -543,16 +555,25 @@ async function explainLetter() {
     setStatus(ui.letterStatus, "error", problem);
     return;
   }
+  if (state.busy) return;
+  setBusy(true);
   ui.letterButton.disabled = true;
   setStatus(ui.letterStatus, "info", `Reading ${file.name}...`);
+  // The backend discards a pending proposal on a new letter, as on any new message.
+  renderProposal(null);
+  appendMessage("user", `${letterPanelText(state.user.role).request} (${file.name})`);
+  const typing = appendTyping();
   try {
     const result = await api.explainLetter(file);
-    appendMessage("assistant", result.reply ?? "", uniqueCitations(result.citations));
-    setStatus(ui.letterStatus, "success", "Done. The letter was not stored.");
+    handleChatResponse(result);
+    if (result.letter?.warning) appendNotice("warning", result.letter.warning);
+    setStatus(ui.letterStatus, "success", "Done. The letter was not stored. Ask your questions in the chat.");
     ui.letterForm.reset();
   } catch (error) {
     setStatus(ui.letterStatus, "error", `The letter could not be read: ${error.message}`);
   } finally {
+    typing.remove();
+    setBusy(false);
     ui.letterButton.disabled = false;
   }
 }
@@ -772,7 +793,8 @@ async function refreshAudit() {
           el("td", { className: "mono" }, formatDateTime(entry.ts)),
           el("td", { className: "mono" }, entry.actor),
           el("td", {}, entry.role === "-" ? "-" : roleLabel(entry.role)),
-          el("td", {}, entry.action),
+          // A letter with blocked content (D-048) stands out: an attempt an admin must see.
+          el("td", { className: entry.action === "letter_flagged" ? "outcome-denied" : "" }, entry.action),
           el("td", { className: "mono" }, entry.target ?? ""),
           el("td", { className: entry.outcome === "ok" ? "" : `outcome-${entry.outcome}` }, entry.outcome),
         ),

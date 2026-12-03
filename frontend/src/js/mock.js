@@ -499,12 +499,23 @@ export function createMockApi(storage, { latencyMs = 350, deps = defaultDeps } =
 
     async explainLetter(file) {
       await pause(3);
-      requireUser("citizen");
+      requireUser("citizen", "helpdesk", "admin");
       if (!file?.name?.toLowerCase().endsWith(".pdf")) throw new ApiError(422, "Only PDF files are accepted.");
-      audit("explain_letter", "in-memory document");
+      // A file name containing "inject" plays a letter whose safety checks blocked a part.
+      const flagged = file.name.toLowerCase().includes("inject");
+      audit("explain_letter", null, "answered");
+      if (flagged) audit("letter_flagged", "1 part(s) blocked; checks: injection.instruction_override; pages: 1", "blocked");
       persist();
+      const staff = state.session.role === "helpdesk" || state.session.role === "admin";
       return response(
-        "Mock answer: your letter was read in memory and not stored. In the real service the assistant explains it using the published policies and cites them.",
+        "Mock answer: the letter was read in memory and not stored. In the real service the assistant explains it, citing the published policies, and you can then ask about it in the chat.",
+        {
+          letter: {
+            pages: 1,
+            truncated: false,
+            warning: flagged && staff ? "Part of this letter was blocked and not read by the assistant." : null,
+          },
+        },
       );
     },
 

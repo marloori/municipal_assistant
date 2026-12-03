@@ -109,6 +109,7 @@ The runner sends a W3C `traceparent` header with each request. The app starts a 
 ## Privacy
 
 - **Never exported:** the case-service token (the client records neither headers nor bodies); the `chat_id` cookie, which is a capability (whoever holds it can confirm the chat's proposal), so the chat appears as `session.id = chat-<sha256 prefix>`; embedding vectors.
+- **A chat with a letter attached (D-048)** keeps every text out of its spans, whatever the setting: `tracing.private_payloads()` drops the payloads, and the model calls of those turns are not traced, because their prompts hold the letter. Counts, outcomes and timings stay (`agent.letter`, `context.letter_tokens`, `letter.pages`, `letter.flagged`).
 - **With `TRACE_HIDE_PAYLOADS=true`:** messages, replies, tool arguments and results (case records), LLM inputs and outputs, the uploader's file name and `user.id` are left out. Outcomes, counts, ids, case references, timings and token usage stay. Policy passages stay too, because they are public documents and a retrieval trace is useless without them.
 - Phoenix listens on `127.0.0.1` only (compose binds it there). Traces can hold personal data when payloads are not hidden: keep Phoenix off networks that other people can reach.
 

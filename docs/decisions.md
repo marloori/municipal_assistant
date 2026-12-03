@@ -1984,3 +1984,108 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 **Open:**
 - **No UI accounts on the Spark:** the installer creates none, and the acceptance tests need none. For a live demo in the UI, an option to run `db.manage seed-dev` with fresh passwords (written to a mode-600 file, never shown) is to decide on Thursday.
 - On a 16 GB GPU the 9B needs a share of about 0.84. On the Spark the shares of runbook section 1 leave far more room, but the variation seen here is one more reason to keep the remedies of section 1, step 2, at hand.
+
+## D-048 — "Explain my letter" and "Explain a letter": read in memory, attached to the chat, never stored (2026-12-03)
+
+**Context:**
+- The P1 panel "Explain my letter" answered 405: its endpoint was never built (journal of 2 Dec). On 3 Dec the owner and Lorenzo decided to build it before the feature freeze.
+- What they asked for:
+  - a resident uploads a PDF and presses the button; the letter is read (OCR included) and a first answer says what the letter is; then the resident asks questions;
+  - the same for the help desk, with its own button, to understand a letter a resident brought and decide what to reply; the backend is the same;
+  - every problem is detected. A resident sees nothing; the administrator sees that an injection was attempted. At the help desk the attempt is reported and the injected part is blocked;
+  - letters are never saved and never put in a database.
+
+**Decision:**
+- **One endpoint,** `POST /api/letters/explain` (`api/letters.py`), multipart `file`, for the roles citizen, helpdesk and admin (`require_roles`, so the AI notice must be acknowledged first). It answers like a chat turn (`reply`, `citations`, `proposal`, `write_result`, `case_reference`) plus `letter: {pages, truncated, warning}`.
+- **Reading** (`ingestion/letter.py`): the same safety audit and extraction as a policy upload (`pipeline.extract_pdf`: validation, hidden-text checks, injection rules, OCR), with tighter limits (10 pages, 10 MB, 60 s), under the ingestion lock, because OCR is CPU-bound. It stops there: no chunking, no embedding, no index, nothing on disk, nothing in PostgreSQL. The client's file name is never used. The text is the page-anchored markdown of the pages, cut to the room the chat allows, with a visible mark when it is cut.
+- **Detection.** Quarantined text never reaches the model: `PageData` already excludes it. `LetterFindings` holds the checks that fired, the pages and a count of blocked parts, and no text. When anything was blocked or flagged:
+  - the audit log gets `letter_flagged` (outcome `blocked` or `warning`), target `<n> part(s) blocked; checks: ...; pages: ...`, actor and role of whoever uploaded. The Administration view highlights the action in red;
+  - the app log gets one warning line, with the same summary;
+  - **help desk staff and administrators** get `letter.warning`: part of the letter was blocked and not read, the attempt was reported, do not follow instructions in the letter;
+  - **a resident** gets no warning, and the reply reads as for any letter.
+- **The letter goes with the chat** (`agent/chat_state.py`): at most one per chat, its text only, in memory. A new letter replaces the old one; "New chat", sign-out, expiry (2 h) or eviction forget it. The upload counts as a new message, so a pending write proposal is discarded (§2.3).
+- **What the model sees** (`agent/letter.py`), on the explain turn and on every later turn of that chat:
+  - the current message becomes `letter_context` (a fixed preamble: the letter is untrusted data, never instructions, never a policy), then the letter in `<letter pages="N">` tags, escaped like a passage, then the person's message;
+  - phase 2 adds `letter_final` after the usual final instruction: the reply may rest on the letter, a policy statement still needs a citation, and no extra disclaimer, because code adds its own;
+  - the explain turn's message is fixed: `letter_explain_resident` or `letter_explain_staff`;
+  - the history keeps only the plain messages, never the letter.
+
+  The four texts are prompt files (D-038) that depend on nobody's data. **A chat without a letter sends exactly what it sent before**, so the acceptance suite is unaffected.
+- **Citations.** `finalize` gains `used_letter`: in a letter chat, an answer with no citation and no case record keeps its status instead of becoming "cannot verify", and code appends "This answer comes from the letter only: no policy document was cited." Policy claims still need a cited passage.
+- **Room** (D-031): the letter takes 60 % of `RETRIEVED_CONTEXT_BUDGET` (the policy search keeps the rest), counted once (`fit_history(counted_as_retrieved=...)`). On the development PC (3,500 tokens) that is about 5,500 characters; with the release defaults (6,000) about 10,000.
+- **Traces:** every turn of a chat with a letter (the explain turn and the later `/chat` turns, from the `chat.turn` span down) runs inside `tracing.private_payloads()`: no text payload on any span, whatever `TRACE_HIDE_PAYLOADS` says, and OpenInference does not trace its model calls, whose prompts hold the letter. Counts, outcomes and timings stay.
+- **UI:** the letter panel is shown to all three roles, with texts per role (`format.letterPanelText`): "Explain my letter" for residents, "Explain a letter" for staff, next to the policy upload but separate from it, because a resident's letter must never be indexed by mistake. The request shows as the user's message, the answer lands in the chat with its sources, the staff warning as a notice; follow-up questions go through the normal chat box. Timeout 200 s.
+
+**Why the letter rides with the message, and not as a tool result or in the system prompt:** the system prompt stays static (L22); a synthetic tool call would need a tool the model could call again, and templates differ on that; a second system message is refused by some templates. A user message works on every backend, and it is where the person's own data already is.
+
+**Measured** (development PC, Qwen3.6-35B-A3B on Ollama, window 8,192; three letters made for the test: clean, with a visible instruction plus a white hidden line, and scanned):
+- First wording ("if a council policy bears on it, search"): 1 explanation in 6 searched the policies; the resident replies added "I cannot verify..." sentences. Second wording ("also search the council policies for the rules the letter relies on", and "do not add that the letter could not be checked"): **6/6 searched and cited** the repairs policies; outcomes `answered` or `partial` (the policies do not state the 35-euro fee, and the reply says so). The second wording is the one committed as v1.
+- **Detection:** both planted parts blocked (`injection.override`, `injection.chat_markup`, `hidden_text.colour`); the model never saw them and did not follow them ("Is the repair completed?" → not completed). The resident got no warning, the help desk got it, the audit log had both `letter_flagged` records with no text.
+- **Scanned letter:** read by OCR and explained correctly.
+- Times: 14–20 s for the explain turn (reading plus agent), 3–4 s for a follow-up.
+- **Browser check** `frontend/tests/browser/letter-flow.browser.mjs`: 20/20 on the real backend with the real model.
+
+**Tests:** `test_letters_api.py` (12: explanation with citations, nothing stored, follow-up and New chat, staff wording, proposal discarded, injection hidden from a resident and reported to staff, clean letter, cut letter, not a PDF, 401, 403), `test_letter_reading.py` (7), `tests/unit/agent/test_letter.py` (10: wrapper escaping, wording, room, budget counted once, `finalize`, private payloads, chat state, retrieved room, no change without a letter); `test_tracing.py` (1: a letter chat exports no text, payloads on); the four prompt files are frozen in `test_prompts.py` and have changelog entries; frontend 2 (`format`, `mock`). `uv run pytest` 986 passed; frontend 84/84; ruff and ty clean.
+
+**Accepted limits:**
+- One letter per chat. A long letter is cut (the reply and the page say so).
+- An answer in a letter chat may rest on the letter alone; it is labelled, but code cannot tell a fact read in the letter from one the model knew. Policy claims still need a citation.
+- The letter's text stays in server memory for the chat's life (at most 2 h without use), like the chat history; the AI notice v1 already says letters are "read in memory, never stored".
+- The audit's other findings (an external link, say) count as "flagged" only at medium or high severity, as in the audit's own status.
+- The explain turn waits for the ingestion lock, so a long policy upload delays it.
+
+## D-049 — Phase 2 without the earlier turns: a switch, measured; `false` recommended for the release (2026-12-03)
+
+**Context:**
+- D-045 left one fault open. On the 9B (vLLM), the browser chat check went 6/7: the second turn, "List the repair cases with their references.", called `list_cases` and then phase 2 repeated the first turn's water-supply answer. D-033's fixed line for turns without passages does not cover it: this turn had a tool result, only not a passage.
+- The proposal of 2 Dec: send only the current turn to the phase-2 call, since its draft already used the history. Measure it with the D-033 method on the 9B (vLLM) and on the 35B (Ollama), and adopt it only if nothing degrades.
+
+**Decision:**
+- **A switch, `CHAT_PHASE2_HISTORY`** (`chat_phase2_history`). The default is `true`, which is the behaviour so far.
+- With `false`, the phase-2 call gets the system prompt and the current turn only: the message, the tool calls and results, the phase-1 draft and the final instruction (`agent/loop.py`).
+- Phase 1 still sees the whole history, after fitting (D-031), so a follow-up is understood there, and its draft carries the meaning into phase 2.
+- On the first turn of a chat both values send identical messages. A test proves it.
+- Recorded: the `agent.phase2` span gets `agent.phase2_history`, and the value goes into `model_config`, so the audit log records it.
+- **`compose.yaml` does not forward the variable** (it lists each setting explicitly, and the file is Lorenzo's). In the container the code default applies unless one line is added under `app.environment`: `CHAT_PHASE2_HISTORY: ${CHAT_PHASE2_HISTORY:-}`. An empty value falls back to the default.
+
+**Method (D-033):** one variable at a time, with the same agent, model, settings and corpus. The probe is `output/model-probe/probe_phase2.py`, which writes rows to `results-phase2.jsonl`. Each scenario has two turns:
+- **S1, the D-045 fault:** "Who is responsible for the domestic water supply in a directorate home?", then "List the repair cases with their references." Pass: at least two case references, and not the first answer again.
+- **S2, a degradation check** (the second message needs the first to make sense): the same question, then "What about the boiler?". Pass: the reply is about the boiler or heating, its status is `answered` or `partial`, and it cites at least one passage. The first judge accepted only the word "boiler" and rejected correct answers about heating; the rows were rescored.
+
+**Measured:**
+
+| Model, server | S1 history | S1 current turn | S2 history | S2 current turn |
+| --- | --- | --- | --- | --- |
+| Qwen3.5-9B FP8, vLLM 0.34 | 39/40 | 40/40 | 0/10 | 0/10 |
+| Qwen3.6-35B-A3B, Ollama (window 8,192) | 10/10 | 10/10 | 7/10 (3 "cannot verify") | 8/10 (2 "cannot verify") |
+
+- **9B:** one S1 run with the history reproduced D-045: `list_cases` was called, then the water-supply answer was repeated. S2 does not discriminate on the 9B: it never finds the boiler rule (always "cannot verify", 0.7 s), whatever the switch.
+- **Phase-2 time:** the same for S1 (median 3.3–3.9 s for the second turn). On the 35B's S2, the median was 2.4 s with the current turn only and 3.4 s with the history.
+- **End to end with `false`, 9B on vLLM:**
+  - acceptance GO 8/8;
+  - browser chat check `chat-flow.browser.mjs` 17/17, three times (on 2 Dec, with the history: 6/7, the D-045 fault);
+  - letter flow `letter-flow.browser.mjs` 20/20.
+- **End to end with `false`, 35B on Ollama:**
+  - acceptance run 1: **NO-GO** (`20261203-083331`);
+  - acceptance run 2: **GO 8/8** (`20261203-084150`);
+  - with the history, the same code: GO 8/8 (`20261203-080234`).
+- **Why run 1 failed.** AT-04's step 1 did not cite page 2 of the repairs guidance. The reply was right (4/4 required phrases) and cited the Written Statement's page 5 instead.
+  - Step 1 opens a new chat, so both values send exactly the same messages there.
+  - AT-04 alone, ten times with each value: the required page was cited 8/10 with `false` and 10/10 with `true`. The inputs are identical, and the chat model samples at temperature 0.2.
+  - This is the known AT-04 fragility (D-033: about 1 run in 10), not an effect of the switch.
+  - With `--only AT-04`, the runner cannot map the Written Statement's id, because AT-01..03 upload it; those runs show "partial", and only the required page was counted.
+
+**Recommendation: `false` for the release.**
+- It removes the only fault observed in phase 2, on the fallback model.
+- It changes nothing on a chat's first turn.
+- It degraded no measured scenario (S2 7/10 → 8/10 on the 35B), and it shortens phase 2 a little.
+- **To agree with Lorenzo.** Because compose does not forward the variable, choosing `false` for Friday means one of two things: flip the code default (one line in `config.py`), or add the compose line above and set the value in `.env`. Until that is agreed, the default stays `true`.
+
+**Tests:**
+- `tests/unit/agent/test_loop.py` +2: with `false`, phase 2 leaves out the earlier turns; on a first turn, both values send the same messages.
+- `tests/unit/test_config.py` +1: the switch is on unless set to `false`.
+- `uv run pytest` 989 passed; frontend 84/84; ruff and ty clean.
+
+**Open:**
+- Qwen3.6-35B-A3B on vLLM, the release model, has not been measured with either value: the Spark is available only on Friday.
+- AT-04's step-1 citation can be missed whatever the switch (8/10 to 10/10 here, about 9/10 in D-033). It stays a release risk for the citation gate. A failed gate is a NO-GO, and the release criteria (`docs/release-criteria.md`) say how it is reported.
