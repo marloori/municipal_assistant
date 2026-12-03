@@ -366,7 +366,18 @@ def create_app(
     def list_documents(
         request: Request, user: Annotated[User, Depends(require_user)]
     ) -> list[DocumentSummary]:
-        """Indexed documents (titles of public policies), for any signed-in user."""
+        """Indexed documents (titles of public policies), for any signed-in user.
+
+        503 when the index cannot be reached, as for uploads and the review of withheld
+        passages; before D-051 an outage surfaced as a bare 500.
+        """
+        try:
+            records = get_services(request).index.list_documents()
+        except _SERVICE_ERRORS as error:
+            logger.warning("Listing documents failed: %s", type(error).__name__)
+            raise HTTPException(
+                503, "The document index is unavailable. Try again shortly."
+            ) from error
         return [
             DocumentSummary(
                 document_id=record.document_id,
@@ -376,7 +387,7 @@ def create_app(
                 ingested_at=record.ingested_at,
                 uploaded_by=record.uploaded_by,
             )
-            for record in get_services(request).index.list_documents()
+            for record in records
         ]
 
     @app.get("/api/documents/{document_id}/pdf")

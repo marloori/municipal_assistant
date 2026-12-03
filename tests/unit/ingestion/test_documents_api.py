@@ -146,6 +146,18 @@ def test_embedding_outage_is_503_and_nothing_is_indexed(tmp_path):
     assert client.get("/api/documents").json() == []
 
 
+def test_document_list_is_503_not_500_when_the_index_is_down(tmp_path, monkeypatch):
+    client = sign_in(make_client(tmp_path))
+
+    def unreachable():
+        raise ConnectionError("qdrant down")
+
+    monkeypatch.setattr(app_of(client).state.services.index, "list_documents", unreachable)
+    response = client.get("/api/documents")
+    assert response.status_code == 503
+    assert "unavailable" in response.json()["detail"]
+
+
 def test_document_list_and_original_pdf(tmp_path):
     client = sign_in(make_client(tmp_path))
     data = policy_pdf()

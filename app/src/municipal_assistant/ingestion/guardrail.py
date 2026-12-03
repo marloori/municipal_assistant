@@ -160,8 +160,8 @@ class Guardrail:
 
 
 def guardrail_passage(chunk: Chunk, verdict: Verdict) -> WithheldPassage:
-    """A flagged chunk as a withheld passage: same id, position, page and text as the chunk,
-    so a release puts back exactly the chunk that was held."""
+    """A flagged chunk as a withheld passage: same id, position, pages, section, kind and
+    text as the chunk, so a release puts back exactly the chunk that was held (D-051)."""
     if verdict.label == "unrated":
         check = UNRATED_CHECK
         reason = f"The guardrail model could not rate this passage ({verdict.detail})."
@@ -182,6 +182,9 @@ def guardrail_passage(chunk: Chunk, verdict: Verdict) -> WithheldPassage:
         reasons=(reason,),
         severity="high" if check == INJECTION_CHECK else "medium",
         source=SOURCE,
+        section=chunk.section,
+        kind=chunk.kind,
+        pages=chunk.pages,
     )
 
 

@@ -6,8 +6,14 @@ from conftest import VISIBLE_TEXT, FakeOcr, add_text, new_page, seen_line, to_by
 from municipal_assistant.ingestion.chunking import chunk_document
 from municipal_assistant.ingestion.embeddings import sparse_document_vector, sparse_query_vector
 from municipal_assistant.ingestion.extraction import DocumentContent, Element
-from municipal_assistant.ingestion.index import ChunkIndex, DocumentRecord, collection_name
+from municipal_assistant.ingestion.index import (
+    ChunkIndex,
+    DocumentRecord,
+    StoredChunk,
+    collection_name,
+)
 from municipal_assistant.ingestion.pipeline import ingest_pdf
+from municipal_assistant.ingestion.quarantine import WithheldPassage
 from qdrant_client import QdrantClient
 
 DIMENSION = 4
@@ -64,6 +70,55 @@ def test_documents_are_listed_found_and_deleted(index):
     assert (record.document_id, record.title, record.uploaded_by) == ("doc-1", "Repairs", "admin")
     index.delete_document("doc-1")
     assert not index.document_exists("doc-1")
+
+
+def test_a_first_point_without_document_fields_is_left_out_not_fatal(index, caplog):
+    """A position-0 point written before D-051 (a first chunk withheld by the guardrail)
+    has no document fields: the list leaves it out and logs it, instead of failing."""
+    add_sample(index, "doc-1")
+    damaged = StoredChunk(
+        "00000000-0000-4000-8000-000000000002",
+        {"document_id": "doc-2", "title": "Old upload", "page": 1, "position": 0,
+         "text": "x", "method": "quarantine", "status": "quarantined"},
+    )  # fmt: skip
+    index.put_chunks([damaged], [[1.0, 0.0, 0.0, 0.5]], [sparse_document_vector("x")])
+    with caplog.at_level("WARNING"):
+        assert [record.document_id for record in index.list_documents()] == ["doc-1"]
+    assert "doc-2" in caplog.text and "document_pages" in caplog.text
+
+
+def test_a_withheld_first_chunk_carries_the_document_and_keeps_its_shape(index):
+    """The guardrail can withhold the chunk at position 0 (D-051): that passage carries the
+    document's fields, and its section, kind and pages, so a release restores the chunk."""
+    passage = WithheldPassage(
+        passage_id="00000000-0000-4000-8000-000000000003",
+        position=0,
+        page=2,
+        text="| Item | Who |",
+        embed_text="Repairs\nTable\n| Item | Who |",
+        review_text="| Item | Who |",
+        checks=("guardrail.injection",),
+        reasons=("flagged",),
+        severity="high",
+        source="guardrail",
+        section="Repairs > Table",
+        kind="table",
+        pages=(2, 3),
+    )
+    record = DocumentRecord(
+        "doc-3", "Repairs", 3, 0, "2026-12-03T10:00:00+00:00", "helpdesk", "cd" * 32
+    )
+    index.ensure_collection(DIMENSION)
+    index.add_document(
+        record, [], [], [], [passage], [[1.0, 0.0, 0.0, 0.5]], [sparse_document_vector("Item")]
+    )
+    assert index.list_documents() == [record]
+    [stored] = index.stored_chunks()
+    assert (stored.payload["section"], stored.payload["kind"], stored.payload["pages"]) == (
+        "Repairs > Table",
+        "table",
+        [2, 3],
+    )
 
 
 def test_search_only_returns_active_chunks(index):

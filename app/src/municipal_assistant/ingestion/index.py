@@ -3,15 +3,18 @@
 Each point carries a dense vector ("dense"), a sparse BM25 vector ("bm25") and
 its provenance payload. `status` is "active", "quarantined" or "rejected"; searches
 only see active chunks, so the review of withheld passages is a payload update (D-043).
-Document-level fields are stored on the chunk at position 0, which makes the
-index the single source of truth for the document list.
+Document-level fields are stored on the point at position 0, which makes the
+index the single source of truth for the document list. That point is the first chunk,
+or the withheld passage that took its place when the guardrail flagged it (D-051).
 
 Withheld passages (ingestion/quarantine.py) are points of their document too: `method`
-"quarantine", positions after the last chunk, and a `quarantine` object with what the
-administrator needs to decide (the reasons, the text with invisible characters made
-visible, who uploaded it, who reviewed it and when).
+"quarantine", positions after the last chunk (pass 1) or the flagged chunk's own (the
+guardrail), and a `quarantine` object with what the administrator needs to decide (the
+reasons, the text with invisible characters made visible, who uploaded it, who reviewed
+it and when).
 """
 
+import logging
 import re
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
@@ -20,6 +23,8 @@ from qdrant_client import QdrantClient, models
 
 from municipal_assistant.ingestion.chunking import Chunk
 from municipal_assistant.ingestion.quarantine import METHOD, QUARANTINED, WithheldPassage
+
+logger = logging.getLogger(__name__)
 
 DENSE = "dense"
 SPARSE = "bm25"
@@ -132,12 +137,7 @@ class ChunkIndex:
                 "ingested_at": document.ingested_at,
             }
             if chunk.position == 0:
-                payload |= {
-                    "document_pages": document.pages,
-                    "document_chunks": document.chunks,
-                    "uploaded_by": document.uploaded_by,
-                    "sha256": document.sha256,
-                }
+                payload |= _document_fields(document)
             points.append(_point(chunk.chunk_id, payload, vector, (indices, values)))
         for passage, vector, sparse_vector in zip(
             withheld, withheld_dense, withheld_sparse, strict=True
@@ -277,18 +277,9 @@ class ChunkIndex:
                 with_vectors=False,
             )
             for point in points:
-                payload = point.payload or {}
-                records.append(
-                    DocumentRecord(
-                        document_id=payload["document_id"],
-                        title=payload["title"],
-                        pages=payload["document_pages"],
-                        chunks=payload["document_chunks"],
-                        ingested_at=payload["ingested_at"],
-                        uploaded_by=payload.get("uploaded_by", ""),
-                        sha256=payload["sha256"],
-                    )
-                )
+                record = _document_record(point.payload or {})
+                if record is not None:
+                    records.append(record)
             if offset is None:
                 return sorted(records, key=lambda record: record.title.lower())
 
@@ -390,15 +381,57 @@ class ChunkIndex:
 _WITHHELD = models.FieldCondition(key="method", match=models.MatchValue(value=METHOD))
 
 
-def _withheld_payload(document: DocumentRecord, passage: WithheldPassage) -> dict:
-    """A withheld passage's payload: a chunk's fields, plus what its review needs."""
+_DOCUMENT_FIELDS = ("document_id", "title", "document_pages", "document_chunks", "ingested_at")
+
+
+def _document_fields(document: DocumentRecord) -> dict:
+    """The document-level fields, stored once per document on its position-0 point."""
     return {
+        "document_pages": document.pages,
+        "document_chunks": document.chunks,
+        "uploaded_by": document.uploaded_by,
+        "sha256": document.sha256,
+    }
+
+
+def _document_record(payload: dict) -> DocumentRecord | None:
+    """The document described by a position-0 point, or None when its fields are missing.
+
+    A point without them is logged and left out, so one damaged point never takes the
+    whole list down: before D-051, a first chunk withheld by the guardrail had none.
+    """
+    missing = [name for name in _DOCUMENT_FIELDS if name not in payload]
+    if missing:
+        logger.warning(
+            "Document %s left out of the document list: its first point lacks %s",
+            payload.get("document_id", "?"),
+            ", ".join(missing),
+        )
+        return None
+    return DocumentRecord(
+        document_id=payload["document_id"],
+        title=payload["title"],
+        pages=payload["document_pages"],
+        chunks=payload["document_chunks"],
+        ingested_at=payload["ingested_at"],
+        uploaded_by=payload.get("uploaded_by", ""),
+        sha256=payload.get("sha256", ""),
+    )
+
+
+def _withheld_payload(document: DocumentRecord, passage: WithheldPassage) -> dict:
+    """A withheld passage's payload: a chunk's fields, plus what its review needs.
+
+    A chunk flagged by the guardrail keeps its section, kind, pages and position; at
+    position 0 it also carries the document's fields (D-051).
+    """
+    payload = {
         "document_id": document.document_id,
         "title": document.title,
         "page": passage.page,
-        "pages": [passage.page],
-        "section": "",
-        "kind": "text",
+        "pages": list(passage.pages or (passage.page,)),
+        "section": passage.section,
+        "kind": passage.kind,
         "text": passage.text,
         "method": METHOD,
         "position": passage.position,
@@ -416,6 +449,9 @@ def _withheld_payload(document: DocumentRecord, passage: WithheldPassage) -> dic
             "reviewed_at": None,
         },
     }
+    if passage.position == 0:
+        payload |= _document_fields(document)
+    return payload
 
 
 def _point(

@@ -63,7 +63,7 @@ class WithheldOut(BaseModel):
     severity: str
     checks: list[str]
     reasons: list[str]
-    source: str  # "text_layer" or "image"
+    source: str  # "text_layer", "image" or "guardrail" (D-050)
     text: str
     uploaded_by: str
     ingested_at: str

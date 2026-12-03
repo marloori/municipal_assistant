@@ -38,7 +38,9 @@ class WithheldPassage:
 
     Attributes:
         passage_id: Deterministic UUID, the Qdrant point id (same scheme as chunk ids).
-        position: After the document's last chunk, so it never takes position 0.
+        position: Pass 1: after the document's last chunk, so it never takes position 0.
+            A chunk flagged by the guardrail (D-050) keeps its own position, which can be 0:
+            the index then stores the document's fields on this passage (D-051).
         page: 1-based PDF page, the page a released passage is cited with.
         text: The cleaned text: what is indexed and cited if the passage is released.
         embed_text: What is embedded: the document title, then the text.
@@ -46,7 +48,10 @@ class WithheldPassage:
         checks: The checks that quarantined it, most severe first.
         reasons: Their messages for a human reader, in the same order.
         severity: The highest severity of those checks.
-        source: "text_layer" or "image".
+        source: "text_layer", "image" or "guardrail".
+        section, kind, pages: A flagged chunk's heading path, kind and pages, so that a
+            release puts back exactly that chunk (D-051). Pass 1 keeps the defaults: a
+            plain text passage on its one page.
     """
 
     passage_id: str
@@ -59,6 +64,9 @@ class WithheldPassage:
     reasons: tuple[str, ...]
     severity: str
     source: str
+    section: str = ""
+    kind: str = "text"
+    pages: tuple[int, ...] = ()
 
     @property
     def tokens(self) -> int:

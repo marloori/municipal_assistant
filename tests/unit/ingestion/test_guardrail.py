@@ -141,6 +141,11 @@ def test_screening_keeps_safe_chunks_and_withholds_flagged_ones_as_they_were():
         original.text,
     )
     assert passage.embed_text == original.embed_text
+    assert (passage.section, passage.kind, passage.pages) == (
+        original.section,
+        original.kind,
+        original.pages,
+    )
     assert passage.checks == (INJECTION_CHECK,) and passage.source == SOURCE
     assert "0.90" in passage.reasons[0] and passage.severity == "high"
 
@@ -192,6 +197,26 @@ def test_a_flagged_chunk_is_withheld_reviewed_and_released_like_the_others(tmp_p
     released = client.post(f"/api/admin/quarantine/{item['passage_id']}/release")
     assert released.status_code == 200
     assert "boilers" in searchable_texts(client)
+
+
+def test_a_document_whose_first_chunk_is_withheld_stays_in_the_document_list(tmp_path):
+    """Found on 3 Dec (D-051): the flagged first chunk took position 0 without the
+    document's fields, and GET /api/documents answered 500 for every user."""
+    client = guarded_client(tmp_path, VerdictModel(marker="boilers"))
+    document_id = upload(client, policy_pdf()).json()["document_id"]
+
+    def listed() -> dict:
+        response = client.get("/api/documents")
+        assert response.status_code == 200
+        [record] = [d for d in response.json() if d["document_id"] == document_id]
+        return record
+
+    assert (listed()["pages"], listed()["chunks"]) == (1, 0)  # its only chunk is withheld
+    client.post("/api/auth/logout")
+    sign_in(client, "admin")
+    [item] = pending(client)
+    client.post(f"/api/admin/quarantine/{item['passage_id']}/release")
+    assert listed()["document_id"] == document_id
 
 
 def test_a_safe_document_is_indexed_as_before(tmp_path):
