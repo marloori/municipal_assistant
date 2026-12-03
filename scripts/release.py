@@ -211,6 +211,32 @@ def choose_chat_model(free_gb: float | None, requested: str) -> tuple[str | None
     return None, f"only {free_gb:.0f} GB available: not enough for any model; tell the organisers"
 
 
+def memory_advice(logs: str) -> str:
+    """What to try after vLLM stopped at start-up, from the error in its log (runbook 1, step 2).
+
+    The two share errors need opposite remedies, so the message decides (found in the 3 Dec
+    review, D-051): "less than desired" means the share asks for more than is free, so it
+    must go down; "cache blocks" or "KV cache memory" means the weights fit but the cache
+    does not, so the share may go up.
+    """
+    if re.search(r"less than desired GPU memory utilization", logs, re.IGNORECASE):
+        return (
+            "the share asks for more memory than is free: a smaller --chat-share, or free "
+            "memory; below the weights plus a small KV cache, the next fallback"
+        )
+    if re.search(r"No available memory for the cache blocks|KV cache memory", logs, re.IGNORECASE):
+        return (
+            'the KV cache does not fit: --chat-extra "--kv-cache-dtype fp8", then a larger '
+            "--chat-share (+0.02) if memory is free, or the next fallback"
+        )
+    if re.search(r"out of memory", logs, re.IGNORECASE):
+        return (
+            'out of memory while starting (often the CUDA graphs): --chat-extra "--enforce-eager", '
+            "then --kv-cache-dtype fp8, or the next fallback"
+        )
+    return "read the lines above; memory errors: runbook 1, step 2; otherwise the next fallback"
+
+
 def tool_parsers(help_text: str) -> set[str]:
     """The tool-call parser names listed in `vllm serve --help=all`."""
     found = re.search(r"--tool-call-parser \{([^}]*)\}", help_text)
@@ -478,7 +504,8 @@ class Release:
             ok, output = self.probe_ok(["docker", "logs", "-t", name], timeout=60)
             if ok and not self.dry_run:
                 path = self.evidence / f"{name}-{stamp}.log"
-                path.write_text(output, encoding="utf-8")
+                # Masked before it reaches the disk, like the transcript and the probe output.
+                path.write_text(redact(output, self.out.hidden), encoding="utf-8")
                 self.out.write(f"saved the log of {name}: {path.relative_to(REPO)}", "INFO")
 
     # -------------------------------------------------------------- 1. check
@@ -842,10 +869,7 @@ class Release:
                 ]
                 for line in causes[-6:]:
                     self.out.write(f"  {line[-240:]}")
-                raise StepFailed(
-                    f"{name} stopped ({state or 'gone'}). Memory errors: runbook 1, step 2 "
-                    "(--enforce-eager, then --kv-cache-dtype fp8, then a larger share), or the next fallback"
-                )
+                raise StepFailed(f"{name} stopped ({state or 'gone'}): {memory_advice(logs)}")
             if time.monotonic() - last_note > 60:
                 tail = (
                     self.probe_ok(["docker", "logs", "--tail", "1", name])[1].strip().splitlines()
@@ -967,7 +991,8 @@ class Release:
         stamp = datetime.now(UTC).strftime("%H%M%S")
         ok, app_log = self.probe_ok(self.compose("logs", "-t", "--no-color", "app"))
         if ok and not self.dry_run:
-            (self.evidence / f"app-{stamp}.log").write_text(app_log, encoding="utf-8")
+            log = redact(app_log, self.out.hidden)  # the app redacts too; this is a second net
+            (self.evidence / f"app-{stamp}.log").write_text(log, encoding="utf-8")
         self.save_container_logs(*VLLM_PORTS)
         query = (
             "COPY (SELECT ts, request_id, actor, role, action, target, outcome, latency_ms, model_config "

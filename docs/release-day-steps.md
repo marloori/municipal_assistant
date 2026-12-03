@@ -95,7 +95,7 @@ Open each `report.md` and read its "Release gates" table (runbook section 7).
 | Problem | What to do |
 | --- | --- |
 | Probe or smoke check fails on the main model | `python3 scripts/release.py --chat fallback1 models`, then `app`, `smoke`, `accept`. The choice is remembered: `--chat auto` restores the default |
-| vLLM runs out of memory | runbook section 1, step 2: `--chat-extra "--enforce-eager"`, or a smaller `--chat-share` |
+| vLLM stops at start-up with a memory error | the installer prints the error and the remedy (runbook section 1, step 2). "less than desired": a **smaller** `--chat-share`. "cache blocks" or "KV cache memory": `--chat-extra "--kv-cache-dtype fp8"`, then a **larger** `--chat-share`. "CUDA out of memory": `--chat-extra "--enforce-eager"` |
 | The smoke check must run again after an upload | it needs an empty index: after the logs **and** the audit export, `docker compose down -v` deletes this project's index, database and stored PDFs; then restart from step 3 |
 | The new app image misbehaves | `docker load -i latentia-<previous>.tar`, then `python3 scripts/release.py --app-tag <previous> app` |
 | Nothing works | no-go, explained with the template; keep the logs and the probe output |

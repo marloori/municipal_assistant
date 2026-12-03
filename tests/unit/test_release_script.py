@@ -199,3 +199,47 @@ def test_settings_survive_a_save_and_a_load(tmp_path, monkeypatch):
     assert release.Settings.load() == settings
     (tmp_path / "settings.json").write_text('{"chat": "main", "unknown": 1}', encoding="utf-8")
     assert release.Settings.load().chat == "main"  # unknown keys are ignored
+
+
+def test_saved_container_logs_are_masked_before_they_reach_the_disk(tmp_path, monkeypatch):
+    """Found in the 3 Dec review (D-051): the probe output was masked, the saved app and
+    vLLM logs were not; the secret check would report a leak, but the file kept it."""
+    monkeypatch.setattr(release, "REPO", tmp_path)
+    monkeypatch.setattr(release, "RELEASE_DIR", tmp_path / "release")
+    env = tmp_path / ".env"
+    env.write_text("CASE_SERVICE_TOKEN=team-token-value-123\n", encoding="utf-8")
+    run = release.Release(release.Settings(env_file=str(env)))
+    monkeypatch.setattr(
+        run, "probe_ok", lambda *a, **k: (True, "GET /cases Bearer team-token-value-123")
+    )
+    run.save_container_logs("vllm-chat")
+    [saved] = (tmp_path / "release").glob("*/vllm-chat-*.log")
+    text = saved.read_text(encoding="utf-8")
+    assert "team-token-value-123" not in text and "***" in text
+
+
+@pytest.mark.parametrize(
+    ("log", "expected"),
+    [
+        (
+            "ValueError: Free memory on device (30.1/119.7 GiB) on startup is less than desired "
+            "GPU memory utilization (0.33, 39.5 GiB).",
+            "smaller --chat-share",
+        ),
+        (
+            "ValueError: No available memory for the cache blocks. Try increasing "
+            "`gpu_memory_utilization` when initializing the engine.",
+            "larger --chat-share",
+        ),
+        (
+            "4.00 GiB KV cache is needed, which is larger than the available KV cache memory "
+            "(2.10 GiB).",
+            "larger --chat-share",
+        ),
+        ("torch.OutOfMemoryError: CUDA out of memory. Tried to allocate", "--enforce-eager"),
+        ("RuntimeError: something else", "runbook 1, step 2"),
+    ],
+)
+def test_memory_advice_follows_the_error_in_the_log(log, expected):
+    """The two share errors need opposite remedies (D-051): the log's message decides."""
+    assert expected in release.memory_advice(log)

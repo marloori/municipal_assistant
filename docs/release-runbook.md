@@ -225,7 +225,12 @@ Both servers run in the NVIDIA vLLM container on the compose network, so the app
    | Qwen3.5-9B (bf16, `--language-model-only`) | ~18 GB | 0.20 | 25.6 GB | ~5 GB: the hybrid attention keeps the KV cache small (31,905 tokens fitted in 1.87 GiB, D-045) |
    | Gemma 4 26B-A4B FP8 | 28.7 GB | 0.30 | 38 GB | ~9 GB |
 
-   If the chat server stops at start-up with an out-of-memory or "free memory … less than desired" error: add `--enforce-eager` (no CUDA graphs: slower, smaller), then `--kv-cache-dtype fp8`, then raise the share by 0.02 if memory allows. With less than about 45 GB free, Qwen does not fit: go to fallback 1.
+   If the chat server stops at start-up, read the error in its log: the installer prints the last error lines, saves the whole log and names the remedy. Two of these errors need opposite remedies (D-051):
+   - **"Free memory on device … is less than desired GPU memory utilization":** the share asks for more memory than is free. **Lower** the share (`--chat-share`), or free memory. A share below the weights plus a small KV cache (table above) cannot work: go to the next fallback.
+   - **"No available memory for the cache blocks"** or **"… larger than the available KV cache memory":** the weights fit, the KV cache does not. Add `--kv-cache-dtype fp8`, then **raise** the share by 0.02 if memory is free.
+   - **"CUDA out of memory"**, often while capturing CUDA graphs: add `--enforce-eager` (no CUDA graphs: slower, smaller), then `--kv-cache-dtype fp8`.
+
+   With less than about 45 GB free, Qwen does not fit: go to fallback 1.
 
 3. **Embedding server** (bge-m3, 1024 dimensions):
 
