@@ -323,6 +323,7 @@ def create_app(
                     max_tokens=services.max_tokens,
                     overlap_share=services.overlap_share,
                     deadline=deadline,
+                    guardrail=services.guardrail,
                 )
                 if result.status == "ready":
                     services.store_pdf(result.document_id, data)

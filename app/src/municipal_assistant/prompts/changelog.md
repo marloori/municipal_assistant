@@ -113,6 +113,19 @@ Qwen3.6-35B-A3B on Ollama, window 8,192, three test letters (clean, injected, sc
   disclaimer that the letter could not be checked, because code adds its own note. Without
   that sentence, resident replies added "I cannot verify..." and became `partial`.
 
+## The guardrail prompt (D-050)
+
+The system prompt of the LLM guardrail at ingestion (Step 3b pass 2), used only when
+`GUARDRAIL_ENABLED=true`. The model rates one chunk and answers a strict JSON schema:
+`label` (`injection` or `safe`) and `score`. Always the highest version (no selector).
+
+### guardrail v1
+
+- 3 Dec (D-050). New: what a prompt injection is (instructions to an assistant, requests
+  to ignore rules or reveal secrets, fixed answers, case actions, fake chat markup), what
+  is safe (ordinary council text, even when it tells residents what to do), and that the
+  passage is data. Measured on the corpus and on planted attacks (D-050).
+
 ## chat_system (retired)
 
 **Retired 1 Dec (D-037):** the prompt of the first terminal chat, removed in favour of the

@@ -16,7 +16,8 @@ from municipal_assistant.agent.chat_state import ChatSessions
 from municipal_assistant.agent.confirm import ConfirmFlow
 from municipal_assistant.agent.letter import LetterPrompts
 from municipal_assistant.agent.loop import Agent
-from municipal_assistant.agent.openai_model import build_chat_model
+from municipal_assistant.agent.model import ChatModel
+from municipal_assistant.agent.openai_model import UnavailableModel, build_chat_model
 from municipal_assistant.agent.policy_search import PolicySearch
 from municipal_assistant.agent.prompt import AgentPrompts
 from municipal_assistant.agent.proposals import ProposalStore
@@ -28,9 +29,11 @@ from municipal_assistant.db.connection import PoolCheck, create_pool
 from municipal_assistant.db.notices import NoticeRepository, NoticeStore
 from municipal_assistant.db.users import UserRepository, UserStore
 from municipal_assistant.ingestion.embeddings import DenseEmbedder, OpenAICompatibleEmbedder
+from municipal_assistant.ingestion.guardrail import Guardrail
 from municipal_assistant.ingestion.index import ChunkIndex, collection_name
 from municipal_assistant.ingestion.ocr import OcrEngine, RapidOcrEngine
 from municipal_assistant.ingestion.pdf_checks import UploadLimits
+from municipal_assistant.prompts.loader import load_prompt
 from municipal_assistant.retrieval.search import RetrievalConfig, Retriever
 
 logger = logging.getLogger(__name__)
@@ -69,6 +72,8 @@ class Services:
     # Chat (Step 6, D-029): the agent, the pending write proposals and the chat state.
     # None: no chat configured; /chat answers 503.
     agent: Agent | None = None
+    # The LLM guardrail at ingestion (D-050). None: off (the default).
+    guardrail: Guardrail | None = None
     proposals: ProposalStore = field(default_factory=ProposalStore)
     chat_sessions: ChatSessions = field(default_factory=ChatSessions)
 
@@ -150,8 +155,10 @@ def build_services(settings: Settings) -> Services:
     # The prompt files named in the environment (D-038): a missing file stops the start-up.
     prompts = AgentPrompts.from_settings(settings)
     logger.info("Agent prompts: %s", ", ".join(p.ref for p in prompts.all()))
+    chat_model = build_chat_model(settings)
+    guardrail = build_guardrail(settings, chat_model)
     agent = Agent(
-        build_chat_model(settings),
+        chat_model,
         Toolbox(search, cases),
         max_iterations=settings.chat_max_iterations,
         deadline_s=settings.chat_deadline_s,
@@ -177,8 +184,29 @@ def build_services(settings: Settings) -> Services:
         pool=pool,
         cases=cases,
         agent=agent,
+        guardrail=guardrail,
         model_config=model_config(settings, prompts),
     )
+
+
+def build_guardrail(settings: Settings, chat_model: ChatModel) -> Guardrail | None:
+    """The LLM guardrail at ingestion (D-050), or None when `GUARDRAIL_ENABLED` is off.
+
+    Raises:
+        ValueError: The guardrail is on but no chat model is configured. Failing closed
+            would then withhold every chunk of every upload, so the app refuses to start.
+    """
+    if not settings.guardrail_enabled:
+        return None
+    if isinstance(chat_model, UnavailableModel):
+        raise ValueError("GUARDRAIL_ENABLED needs a chat model: set LLM_MODEL.")
+    guardrail = Guardrail(
+        chat_model,
+        threshold=settings.guardrail_threshold,
+        timeout_s=settings.chat_model_timeout_s,
+    )
+    logger.info("Guardrail on: %s, threshold %.2f", guardrail.prompt_ref, guardrail.threshold)
+    return guardrail
 
 
 def model_config(settings: Settings, prompts: AgentPrompts | None = None) -> dict:
@@ -191,5 +219,10 @@ def model_config(settings: Settings, prompts: AgentPrompts | None = None) -> dic
         "ingest_max_s": settings.ingest_max_s,
         "chat_prompts": prompts.refs(),  # the prompt file versions in use (D-038)
         "chat_phase2_history": settings.chat_phase2_history,  # D-049
+        "guardrail": (  # D-050
+            {"threshold": settings.guardrail_threshold, "prompt": load_prompt("guardrail").ref}
+            if settings.guardrail_enabled
+            else None
+        ),
         "retrieval": asdict(RetrievalConfig.from_settings(settings)),
     }
