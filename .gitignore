@@ -49,6 +49,9 @@ uploads/
 tests/acceptance/results/
 *.log
 
+# Presentation decks: kept locally, shared outside git
+*.pptx
+
 # Editors and OS
 .vscode/
 .idea/
