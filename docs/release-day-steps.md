@@ -8,15 +8,17 @@ The order of work for whoever runs the release on the DGX Spark. Every command c
 
 - [ ] **Merge into `develop`**, in this order: `feat/quarantine-review`, `feat/explain-letter`, `feat/guardrail` (Lorenzo reviews; PR texts are in `output/pr/`).
 - [ ] **Decide `CHAT_PHASE2_HISTORY`** before tagging (D-049; `false` recommended). Compose does not forward it, so either flip the default in `config.py` or add the line to `compose.yaml`. `GUARDRAIL_ENABLED` stays off (D-050).
-- [ ] **All tests pass on `develop`:** `uv run pytest`, `uv run ruff check .`, `uv run ty check`, `node --test frontend/tests/`.
-- [ ] **Tag the release commit and push the tag:**
+- [ ] **First release into `main`:** a PR `develop` → `main`, reviewed by the other owner (nobody pushes to `main` directly). From here on, the tag, the images and the Spark all use **the commit on `main` after this merge**: with a merge commit or a squash its hash differs from `develop`'s.
+- [ ] **All tests pass on `main`** at that commit: `uv run pytest`, `uv run ruff check .`, `uv run ty check`, `node --test frontend/tests/`.
+- [ ] **Tag that commit and push the tag** (`v1.0.0` works too: use the same name for the git tag and the images):
 
   ```bash
+  git switch main && git pull
   TAG=rc-20261203-$(git rev-parse --short HEAD)
   git tag -a "$TAG" -m "Release candidate for 4 December" && git push origin "$TAG"
   ```
 
-- [ ] **Build the arm64 images and save them** (on the development PC: the Avast workaround of D-041):
+- [ ] **Build the arm64 images from the same checkout and save them** (on the development PC: the Avast workaround of D-041):
 
   ```bash
   docker buildx build --platform linux/arm64 -f app/Dockerfile -t latentia-app:$TAG --load .
@@ -24,7 +26,7 @@ The order of work for whoever runs the release on the DGX Spark. Every command c
   docker save latentia-app:$TAG latentia-dummy-cases:$TAG -o latentia-$TAG.tar
   ```
 
-  Bring the tar to the Spark (USB stick or laptop), and the previous good tag's tar as the rollback.
+  Bring the tar to the Spark (USB stick or laptop). The rollback is the previous good tag's tar: the first release has none, so a broken image means fixing and rebuilding, or a no-go.
 - [ ] **Ask the organisers:**
   - the folder that holds the weights (`<HF_HOME>`), and whether they are the pinned revisions (runbook section 0);
   - the NGC vLLM tag, and whether `docker login nvcr.io` is needed;
