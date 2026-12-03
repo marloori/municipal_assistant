@@ -10,6 +10,9 @@ import { el } from "./dom.js";
 import { roleLabel } from "./format.js";
 import { MOCK_USERS } from "./mock.js";
 import { pageAfterSignIn } from "./notice-flow.js";
+import { enhancePasswordFields } from "./password-reveal.js";
+
+enhancePasswordFields();
 
 const form = document.getElementById("login-form");
 const usernameInput = document.getElementById("username");

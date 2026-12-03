@@ -175,3 +175,94 @@ def test_stored_chunks_can_be_copied_with_new_vectors(index):
     )
     assert [c.chunk_id for c in copy.stored_chunks()] == [c.chunk_id for c in stored]
     assert copy.search_dense([1.0, 0.0])[0].payload in [chunk.payload for chunk in stored]
+
+
+# ---------------------------------------------------------------- withheld passages (D-043)
+
+HIDDEN = "white text for the model only"
+
+
+def ingest_dirty(index: ChunkIndex):
+    """A page with visible text and one white line the OCR does not see: one withheld passage."""
+    document = pymupdf.open()
+    page = new_page(document)
+    add_text(page, 100, "Housing repairs", fontsize=24, fontname="hebo")
+    add_text(page, 160, VISIBLE_TEXT)
+    add_text(page, 200, HIDDEN, color=(1, 1, 1))
+    data = to_bytes(document)
+    ocr = FakeOcr([seen_line("Housing repairs", 100), seen_line(VISIBLE_TEXT, 160)])
+    result = ingest_pdf(
+        data, "dirty.pdf", ocr=ocr, embedder=FakeEmbedder(), index=index, uploaded_by="helpdesk"
+    )
+    return result, data, ocr
+
+
+def searched_texts(index: ChunkIndex) -> str:
+    hits = index.search_dense(FakeEmbedder().embed_query("x"), limit=50)
+    return " ".join(hit.payload["text"] for hit in hits)
+
+
+def test_quarantined_text_is_stored_for_review_but_never_searched(index):
+    result, _, _ = ingest_dirty(index)
+    assert (result.status, result.withheld) == ("ready", 1)
+    assert HIDDEN not in searched_texts(index)
+    [passage] = index.withheld(["quarantined"])
+    payload = passage.payload
+    assert (payload["document_id"], payload["page"], payload["text"]) == (
+        result.document_id,
+        1,
+        HIDDEN,
+    )
+    assert payload["position"] == result.chunks  # after the last chunk, never position 0
+    review = payload["quarantine"]
+    assert review["review_text"] == HIDDEN
+    assert "hidden_text.colour" in review["checks"]
+    assert (review["uploaded_by"], review["reviewed_by"]) == ("helpdesk", None)
+    # The document list and its chunk count are unchanged.
+    [record] = index.list_documents()
+    assert (record.document_id, record.chunks) == (result.document_id, result.chunks)
+    assert index.count_withheld(result.document_id) == 1
+
+
+def test_a_clean_document_has_no_withheld_passage(index):
+    add_sample(index)
+    assert index.withheld() == [] and index.count_withheld() == 0
+
+
+def test_release_makes_a_passage_searchable_and_reject_hides_it_again(index):
+    ingest_dirty(index)
+    [passage] = index.withheld()
+    released = index.set_withheld_status(
+        passage.chunk_id, "active", "admin", "2026-12-02T20:00:00+00:00"
+    )
+    assert released.payload["status"] == "active"
+    assert released.payload["quarantine"]["reviewed_by"] == "admin"
+    assert HIDDEN in searched_texts(index)
+    assert (
+        index.count_withheld() == 0 and index.withheld(["active"])[0].chunk_id == passage.chunk_id
+    )
+
+    index.set_withheld_status(passage.chunk_id, "rejected", "admin", "2026-12-02T20:05:00+00:00")
+    assert HIDDEN not in searched_texts(index)
+    [stored] = index.withheld(["rejected"])
+    assert stored.payload["quarantine"]["review_text"] == HIDDEN  # kept as a record
+
+
+def test_get_withheld_ignores_normal_chunks_and_unknown_ids(index):
+    add_sample(index)
+    [chunk] = index.stored_chunks()
+    assert index.get_withheld(chunk.chunk_id) is None
+    assert index.get_withheld("00000000-0000-0000-0000-000000000000") is None
+    with pytest.raises(KeyError):  # a normal chunk is never reviewable
+        index.set_withheld_status(chunk.chunk_id, "active", "admin", "now")
+
+
+def test_a_duplicate_upload_reports_the_passages_still_pending(index):
+    first, data, ocr = ingest_dirty(index)
+    again = ingest_pdf(data, "again.pdf", ocr=ocr, embedder=FakeEmbedder(), index=index)
+    assert (again.duplicate, again.withheld) == (True, 1)
+    [passage] = index.withheld()
+    index.set_withheld_status(passage.chunk_id, "rejected", "admin", "now")
+    third = ingest_pdf(data, "third.pdf", ocr=ocr, embedder=FakeEmbedder(), index=index)
+    assert (third.duplicate, third.withheld) == (True, 0)
+    assert third.document_id == first.document_id

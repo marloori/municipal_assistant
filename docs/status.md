@@ -1,11 +1,40 @@
 # Project status and where to resume
 
-**Updated: 2026-12-01 late evening (Tuesday). Release: Friday 4 December 2026.**
+**Updated: 2026-12-02 evening (Wednesday). Release: Friday 4 December 2026.**
 
-This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-042; D-034 to D-039 are Lorenzo's).
+This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-047; D-034 to D-039 are Lorenzo's).
 
 ## Resume here (next session)
 
+- **2 Dec (journal [2026-12-02](journal/2026-12-02.md)):**
+  - `develop` pulled (`1680601`): our `feat/pre-release` was merged (PRs #14, #15); Lorenzo removed the course references from the code. 893 tests pass on `develop`.
+  - **Withheld content review built (D-043)** on branch `feat/quarantine-review` (from `develop` `1680601`), **not committed: waits for the owner's review.**
+    - Quarantined text is stored as withheld passages, never searched.
+    - The help desk is told that part of the document was refused and to tell the administrator.
+    - The admin reviews each passage in Administration and releases or rejects it. Every step is audited, without the text.
+    - Plus a hold-to-reveal eye button in password fields.
+    - Tests: 936 passed, frontend 82/82, `quarantine-flow.browser.mjs` 29/29.
+    - **D-044 on the same branch:** a quarantined sentence never crosses a paragraph. The owner's `dirty-easy-2` test had shown the letterhead and the footer withheld with the injection. Test uploads 16/16; the corpus audit is unchanged.
+    - The development index was rebuilt from the corpus afterwards (12 documents, 0 withheld).
+  - **Local vLLM test (point 2): done (D-045).**
+    - vLLM 0.34 (`vllm/vllm-openai:v0.34.0`) with Qwen3.5-4B (bf16) and Qwen3.5-9B (FP8 at load time, `--language-model-only`), the same family as Qwen3.6, plus bge-m3 on vLLM.
+    - Probe 7/7 on both models: tool calls, reasoning off and guided JSON all work. SM-01 GO.
+    - Acceptance: 4B NO-GO on quality (AT-02, AT-04); **9B GO 8/8 twice**. Retrieval with vLLM embeddings is the same as with Ollama (recall@10 96.9 %).
+    - **Runbook fixed:** `--entrypoint` on every `docker run`; `--gpus all` for B3 and B4; reasoning parsers read from the registry; only `hub/` mounted; `--language-model-only` for Qwen3.6, which freed about 2 GiB for the KV cache on the 9B; warm up before the smoke check.
+    - **Open for Thursday morning:** in the browser chat check the 9B gives 6/7. The phase-2 call sometimes repeats the previous turn's answer (1 in 3 over HTTP). Proposal: send only the current turn to phase 2, measured with the D-033 method on the 9B and the 35B.
+    - **State left running:** containers `vllm-embed` and `vllm-chat` (9B) hold the GPU. The app on :8000 runs on vLLM (collection `chunks__baai-bge-m3`), and the dummy runs on :8001. To go back to Ollama: `docker rm -f vllm-chat vllm-embed`, stop the app (see memory: TaskStop leaves it alive), then `bash scripts/dev-up.sh`.
+  - **Models for the Spark (D-046, owner's OK; to confirm with Lorenzo):** bge-m3 and Qwen3.6-35B-A3B-FP8 as before; **fallback 1 Qwen3.5-9B** (tested on vLLM); fallback 2 Gemma 4 @ `24225d6`; Ministral dropped. **To send to the organisers:** `docs/organisers-models-request.md`.
+  - **Release installer built and rehearsed (D-047), committed and pushed (`e249175` on `feat/quarantine-review`):** `python3 scripts/release.py` (menu, or `all`).
+    - It runs the runbook's steps: check, configure, models, app, smoke, acceptance, logs, stop.
+    - Smoke and acceptance run in an app container, so the Spark needs no uv.
+    - Rehearsed locally (project `latentia-rehearsal`, dummy, 9B FP8): run 1 stopped correctly on a KV-memory error; run 2 passed every step (SM-01 GO, acceptance GO 8/8).
+    - Open: UI accounts for a live demo (seed-dev option, Thursday).
+    - Rehearsal settings are in `output/release/settings.json`, with its env file `output/release/rehearsal.env`. **On the Spark, pass the real `--vllm-image`, `--app-tag` and `--hf-home`.**
+  - **Workflow diagrams** for the documentation and the slides: `docs/journal/diagrams/` (architecture, the repair scenario, the release), with their generator.
+  - **To decide:** "Explain my letter" answers 405, because its endpoint (P1) was never built. Proposed: hide or disable the panel.
+  - **Notes:**
+    - `.env` password lines end with comments: read them with dotenv, not `cut`.
+    - Stopping `dev-up.sh` from a background task leaves uvicorn and the dummy running on Windows.
 - **Points 3, 7, 6, 4 and 1 of [plan-pre-release.md](plan-pre-release.md) are done** on branch `feat/pre-release` (from `develop` `4d6c07a`), and **not committed yet**: they wait for the owner's review. Summary: [journal/2026-12-01-pre-release.md](journal/2026-12-01-pre-release.md).
   - 3: runbook section 3b, the logs to keep before anything removes a container;
   - 7: a UTC timestamp and the request id on every app log line (D-040);
@@ -46,7 +75,11 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
 | 9b Streamlit back-office | P1; deferred |
 | 10 Presentation and go/no-go | not started (Thu 3 Dec); `docs/rag-for-dummies.md` is the base |
 
-Tests (1 Dec, `feat/pre-release`): `uv run pytest` 864, of which 859 pass and 5 of Lorenzo's prompt tests fail (above); frontend 75/75 (`node --test frontend/tests/`); browser checks: notice 24/24 on the mock and 21/21 on the real backend, chat 17/17, admin 23/23 (real backend).
+Tests (2 Dec, `feat/quarantine-review`):
+- `uv run pytest`: 957 pass;
+- frontend: 82/82 (`node --test frontend/tests/`);
+- browser checks: withheld content and the password button 29/29 (real backend); notice 24/24 (mock); chat 17/17 on Ollama (1 Dec) and 6/7 on local vLLM 9B (D-045); admin 23/23 (1 Dec);
+- acceptance: GO 8/8 on local vLLM, twice by hand and once through the installer (D-045, D-047).
 
 **Branches** (local, each built on the previous one, all pushed to Lorenzo's repository as `review/...`):
 

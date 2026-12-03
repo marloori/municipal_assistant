@@ -1,18 +1,25 @@
 """Qdrant index of chunks: one collection per embedding model.
 
 Each point carries a dense vector ("dense"), a sparse BM25 vector ("bm25") and
-its provenance payload. `status` is "active" or "quarantined"; searches only
-see active chunks, so the guardrail review of Step 3b is a payload update.
+its provenance payload. `status` is "active", "quarantined" or "rejected"; searches
+only see active chunks, so the review of withheld passages is a payload update (D-043).
 Document-level fields are stored on the chunk at position 0, which makes the
 index the single source of truth for the document list.
+
+Withheld passages (ingestion/quarantine.py) are points of their document too: `method`
+"quarantine", positions after the last chunk, and a `quarantine` object with what the
+administrator needs to decide (the reasons, the text with invisible characters made
+visible, who uploaded it, who reviewed it and when).
 """
 
 import re
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from qdrant_client import QdrantClient, models
 
 from municipal_assistant.ingestion.chunking import Chunk
+from municipal_assistant.ingestion.quarantine import METHOD, QUARANTINED, WithheldPassage
 
 DENSE = "dense"
 SPARSE = "bm25"
@@ -98,8 +105,16 @@ class ChunkIndex:
         chunks: list[Chunk],
         dense: list[list[float]],
         sparse: list[tuple[list[int], list[float]]],
+        withheld: Sequence[WithheldPassage] = (),
+        withheld_dense: Sequence[list[float]] = (),
+        withheld_sparse: Sequence[tuple[list[int], list[float]]] = (),
     ) -> None:
-        """Upsert all chunks of one document (idempotent: chunk ids are deterministic)."""
+        """Upsert all chunks of one document and its withheld passages, in one call.
+
+        One upsert, so a document is never stored without its withheld passages (a later
+        upload of the same file would be a duplicate and could not add them). Idempotent:
+        chunk and passage ids are deterministic.
+        """
         points = []
         for chunk, vector, (indices, values) in zip(chunks, dense, sparse, strict=True):
             payload = {
@@ -124,7 +139,90 @@ class ChunkIndex:
                     "sha256": document.sha256,
                 }
             points.append(_point(chunk.chunk_id, payload, vector, (indices, values)))
+        for passage, vector, sparse_vector in zip(
+            withheld, withheld_dense, withheld_sparse, strict=True
+        ):
+            points.append(
+                _point(
+                    passage.passage_id, _withheld_payload(document, passage), vector, sparse_vector
+                )
+            )
         self._client.upsert(self.collection, points=points, wait=True)
+
+    def withheld(self, statuses: Collection[str] | None = None) -> list[StoredChunk]:
+        """Withheld passages with the given statuses (all when None), newest upload first."""
+        if not self._client.collection_exists(self.collection):
+            return []
+        conditions: list[models.Condition] = [_WITHHELD]
+        if statuses is not None:
+            conditions.append(
+                models.FieldCondition(key="status", match=models.MatchAny(any=list(statuses)))
+            )
+        found, offset = [], None
+        while True:
+            points, offset = self._client.scroll(
+                self.collection,
+                scroll_filter=models.Filter(must=conditions),
+                limit=256,
+                offset=offset,
+                with_vectors=False,
+            )
+            found.extend(StoredChunk(str(point.id), point.payload or {}) for point in points)
+            if offset is None:
+                break
+        # Newest upload first, then in reading order within a document.
+        found.sort(key=lambda c: (c.payload.get("document_id", ""), c.payload["position"]))
+        found.sort(key=lambda c: c.payload.get("ingested_at", ""), reverse=True)
+        return found
+
+    def get_withheld(self, passage_id: str) -> StoredChunk | None:
+        """One withheld passage by id; None when unknown or when the id is a normal chunk."""
+        if not self._client.collection_exists(self.collection):
+            return None
+        points = self._client.retrieve(
+            self.collection, ids=[passage_id], with_payload=True, with_vectors=False
+        )
+        if not points or (points[0].payload or {}).get("method") != METHOD:
+            return None
+        return StoredChunk(str(points[0].id), points[0].payload or {})
+
+    def set_withheld_status(
+        self, passage_id: str, status: str, reviewed_by: str, reviewed_at: str
+    ) -> StoredChunk:
+        """Record an administrator's decision; "active" makes the passage searchable.
+
+        Raises:
+            KeyError: no withheld passage has this id.
+        """
+        current = self.get_withheld(passage_id)
+        if current is None:
+            raise KeyError(passage_id)
+        review = dict(current.payload.get("quarantine") or {})
+        review |= {"reviewed_by": reviewed_by, "reviewed_at": reviewed_at}
+        self._client.set_payload(
+            self.collection,
+            payload={"status": status, "quarantine": review},
+            points=[passage_id],
+            wait=True,
+        )
+        return StoredChunk(passage_id, current.payload | {"status": status, "quarantine": review})
+
+    def count_withheld(self, document_id: str | None = None, status: str = QUARANTINED) -> int:
+        """Withheld passages with this status, for one document or for the whole index."""
+        if not self._client.collection_exists(self.collection):
+            return 0
+        conditions: list[models.Condition] = [
+            _WITHHELD,
+            models.FieldCondition(key="status", match=models.MatchValue(value=status)),
+        ]
+        if document_id is not None:
+            conditions.append(
+                models.FieldCondition(key="document_id", match=models.MatchValue(value=document_id))
+            )
+        result = self._client.count(
+            self.collection, count_filter=models.Filter(must=conditions), exact=True
+        )
+        return result.count
 
     def stored_chunks(self) -> list[StoredChunk]:
         """Every point with its payload (any status), in a stable order."""
@@ -287,6 +385,37 @@ class ChunkIndex:
             with_payload=True,
         )
         return _hits(response.points)
+
+
+_WITHHELD = models.FieldCondition(key="method", match=models.MatchValue(value=METHOD))
+
+
+def _withheld_payload(document: DocumentRecord, passage: WithheldPassage) -> dict:
+    """A withheld passage's payload: a chunk's fields, plus what its review needs."""
+    return {
+        "document_id": document.document_id,
+        "title": document.title,
+        "page": passage.page,
+        "pages": [passage.page],
+        "section": "",
+        "kind": "text",
+        "text": passage.text,
+        "method": METHOD,
+        "position": passage.position,
+        "tokens": passage.tokens,
+        "status": QUARANTINED,
+        "ingested_at": document.ingested_at,
+        "quarantine": {
+            "review_text": passage.review_text,
+            "checks": list(passage.checks),
+            "reasons": list(passage.reasons),
+            "severity": passage.severity,
+            "source": passage.source,
+            "uploaded_by": document.uploaded_by,
+            "reviewed_by": None,
+            "reviewed_at": None,
+        },
+    }
 
 
 def _point(

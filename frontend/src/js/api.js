@@ -81,6 +81,12 @@ function createHttpApi() {
     listUsers: () => request("/api/admin/users"),
     createUser: (user) => request("/api/admin/users", { method: "POST", json: user }),
     listAudit: () => request("/api/admin/audit?limit=100"),
+    // Withheld passages (D-043): state is "pending", "released", "rejected" or "all".
+    listWithheld: (state = "pending") => request(`/api/admin/quarantine?state=${encodeURIComponent(state)}`),
+    releaseWithheld: (passageId) =>
+      request(`/api/admin/quarantine/${encodeURIComponent(passageId)}/release`, { method: "POST" }),
+    rejectWithheld: (passageId) =>
+      request(`/api/admin/quarantine/${encodeURIComponent(passageId)}/reject`, { method: "POST" }),
   };
 }
 

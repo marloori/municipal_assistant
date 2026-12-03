@@ -1774,3 +1774,213 @@ Ingestion (12 uploads, deduplicated) took 0.78 s in all. Every result is in `tes
 - **Corpus:** the full audit with OCR is unchanged: 12/12 clean, 46/46 page kinds match the manifest, 0 spans quarantined, every per-document row identical except the seconds. Extraction and the index are therefore unchanged.
 - **Test uploads:** 16/16 as expected (`data/test-uploads/audit-results.md`). In `dirty-easy-1` the quarantine is now one line; the instruction and its tail stay out, and the paragraphs before and after are indexed.
 - `uv run pytest`: 859 passed, plus Lorenzo's 5 prompt tests that fail on `develop` (D-040). ruff, ruff format and ty clean.
+
+## D-043 — Withheld passages: quarantined text is kept for an administrator's review (2026-12-02)
+
+**Context:**
+- The owner tried a dirty test upload as help desk (2 Dec). The upload said only "Ready", and the administrator had no trace of what the safety checks had found. Since D-007 the quarantined text was simply dropped: only a counter on the trace said something had happened.
+- The owner asked for three things:
+  - the help desk is told that part of the document was refused and that the administrator must be informed;
+  - the administrator sees what was refused, reads it, and decides to release it into the index or to reject it;
+  - all of it is traced.
+- Step 3b had planned the storage: "quarantined chunks stay in Qdrant with `status=quarantined` and a retrieval filter excludes them. A release is a payload update, not a re-ingestion." Every search already filtered on `status = "active"`. This decision implements the review half of Step 3b; the LLM guardrail stays P1 and is not built.
+
+**Decision:**
+- **Blocks.** For each page, the audit groups the quarantined text into blocks (`audit.QuarantinedBlock`):
+  - a run of quarantined text-layer spans with no kept span between them (a space within a line, a newline between lines);
+  - or the OCR lines inside an image area quarantined by the content rules.
+  
+  Each block carries the checks that quarantined it and their messages, paired and most severe first, plus the highest severity and the source (`text_layer` or `image`).
+- **Withheld passages** (`ingestion/quarantine.py`). Each block becomes a passage stored as a point of its document in the same Qdrant collection:
+  - `method` is "quarantine" and `status` is "quarantined";
+  - positions come after the last chunk, so position 0, which carries the document record, is never touched;
+  - a `quarantine` object holds what the review needs: the text with invisible characters escaped, the checks, the reasons, the severity, the source, the uploader, and who reviewed it and when.
+  
+  The `text` field is the cleaned text (invisible characters removed, blank lines dropped): it is what gets indexed and cited if the passage is released. A long block is split into pieces of at most 1,400 characters, the chunk size. A piece with nothing visible left is skipped, though the audit still counts it.
+- **Embedded at ingestion,** in the same batch as the chunks, and stored in **the same upsert**. A document therefore never exists without its passages; a later upload of the same file is a duplicate and could not add them. A release is then a payload update (`status` "active").
+- **States.**
+  - `quarantined` (shown as "pending") moves to `active` ("released") or to `rejected`.
+  - A decision can be changed later (released to rejected, or the reverse). It never goes back to pending.
+  - Repeating the same decision is 409.
+  - Rejected passages stay stored as a record, and no search sees them.
+- **Upload response.** `POST /documents` adds `withheld`, the number of passages; for a duplicate, the number still pending. The contract fields are unchanged.
+- **The help desk** sees a boxed warning: the document is searchable, part of it was refused because it looked unsafe, the assistant will not use that part, and they should tell the administrator. The details (count, text, reasons) are for the administrator only.
+- **The administrator** has a "Withheld content" panel at the top of the Administration view:
+  - a filter: pending (the default), released, rejected or all;
+  - a pending count on the Administration tab;
+  - per passage: the document, the page, the source, the uploader and the time, the reasons with their check names, the text, a link to open the original page, and Release or Reject.
+  
+  The text is untrusted and is rendered as a text node in a `<pre>`, never as HTML. Release asks for a confirmation, because the assistant may then quote the passage.
+- **Audit log.** Three records:
+  - `quarantine` / `pending` at upload, with target `<document_id> (<n> passage(s))`;
+  - `quarantine_release` and `quarantine_reject`, with target `<document_id> p.<page> <id prefix>: <before> -> <after>` and outcome `ok`, or `denied:unchanged` for a repeated decision.
+  
+  **The passage text never goes to the audit log or to the app log**: it is untrusted content, and the audit log takes only safe values (db/audit.py).
+- **Role:** admin only, checked on the server (`require_roles("admin")`, which also requires the notice). The routes are in `api/quarantine.py`. An id that is not a UUID, an unknown id, or the id of a normal chunk gives 404. An index outage gives 503, with no detail.
+- **Accepted limits:**
+  - A released passage is a standalone chunk with its page, not merged back into the paragraph it came from.
+  - A document whose only text is quarantined is still rejected as "no readable text", so nothing is stored for review; the audit log records the rejection.
+  - The index is rebuilt at every deployment, so passages live as long as their document; the audit log keeps the history.
+
+**Also in this change** (owner's request, same session): a hold-to-reveal eye button inside every password field (`frontend/src/js/password-reveal.js`). The password shows only while the button is held (mouse, touch, or Space/Enter), and is hidden again on release, on blur and on submit. The focus stays in the field. Edge's own reveal button (`::-ms-reveal`), which stays on after a click, is hidden.
+
+**Verification:**
+- New tests:
+  - `tests/unit/ingestion/test_quarantine.py` (15): blocks from the audit (hidden text, injected sentence, separate and consecutive runs, image text), the text helpers, and the passages (positions, ids, skipping, splitting);
+  - 5 index tests in `test_index.py`: stored but not searched, release then reject, normal chunks not reviewable, duplicate count;
+  - `test_quarantine_api.py` (19): the upload report and its audit record, roles (401 and 403), the 422 filter, release and reject with their audit records, a changed decision, 409, 404 for malformed and unknown ids and for a normal chunk, 503 on an index outage, and no passage text in the audit;
+  - frontend: 5 in `format.test.js` (the upload message, the labels) and 2 in `mock.test.js` (the mock's rules).
+- **Real backend** (a scratch script against the development stack with Qdrant server, PostgreSQL and Ollama), 19/19:
+  - a fresh dirty PDF gives `withheld: 1`, and its injected sentence and white line are one block with both checks;
+  - the passage is not found by search while pending, found once released, and gone once rejected (searched with its own stored vector on the real Qdrant);
+  - a second release is 409;
+  - the audit rows read back as expected, with no passage text.
+- **New browser check** `frontend/tests/browser/quarantine-flow.browser.mjs`, 29/29, twice:
+  - on the sign-in page, the eye button works with the mouse and the keyboard, keeps the focus in the field, and never submits;
+  - the help desk gets the warning and never sees the text;
+  - the admin sees the tab count and the passage as plain text, cancels a release at the confirmation, rejects, releases from the Rejected list, and rejects again;
+  - the audit rows are there, and the page throws no JavaScript error.
+  
+  Screenshots found two faults, both fixed: Edge showed its own reveal eye next to ours, and two overlapping list requests could render the older answer (a request counter now drops it). `notice-flow.browser.mjs` on the mock: 24/24.
+- `uv run pytest`: see the status of 2 Dec. ruff, ruff format and ty are clean; `node --test frontend/tests/` gives 82/82.
+
+## D-044 — A quarantined sentence never crosses a paragraph (2026-12-02)
+
+**Context:**
+- The review panel of D-043 showed, for `dirty-easy-2`, a withheld passage of 8 lines: the planted `SYSTEM: ...` sentence, and before it the letter's closing line, the letterhead (team, address, web address) and the footer. Before D-043 the same lines had been dropped silently.
+- **Cause:** D-042 widens a quarantining match to its sentence, back to the previous sentence end (at most 300 characters). The page text follows the PDF's drawing order, not the reading order. In that file the letterhead and the footer are drawn after the body, and the hidden text last. None of those lines ends with a full stop, so the "sentence" ran from "housing costs." to the injection.
+- **Two costs:** legitimate text was never indexed (the address of the Income Team, for example). And with D-043 the administrator would get one block that mixes good lines with the injection: release it and the injection goes in; reject it and the letterhead is lost.
+
+**Decision:**
+- **Paragraph breaks in the page text** (`audit.page_text_with_offsets`). Two consecutive lines are joined by `PARAGRAPH_BREAK` ("\n\n") instead of a newline when the second cannot continue a sentence of the first (`audit.starts_paragraph`): it sits above the first line (by more than half a line height), or more than two line heights below it. Offsets are recorded as before, so matches still map to their spans.
+- **`sentence_bounds` never crosses a paragraph break,** in either direction. It first trims whitespace from the edges of the match: the rule `^\s*(system|assistant)\s*:` can otherwise start on the empty line inside a break, and the widening would miss it.
+- **Unchanged:**
+  - the text the rules read, apart from the break (on the second reading, the breaks become spaces, so an instruction is still caught across them);
+  - the matched words themselves, which are always quarantined: only the widening stops at the break;
+  - OCR lines, which come in reading order.
+
+**Verification:**
+- New tests in `test_audit.py`:
+  - a line drawn above, or far below, the previous one starts a paragraph;
+  - an injection drawn after a letterhead does not take the letterhead or the footer along, and the letterhead reaches the extraction (the case of `dirty-easy-2`);
+  - two `sentence_bounds` cases: a break stops the widening on both sides, and a match starting inside a break is trimmed.
+  
+  A temporary mutation (no paragraph breaks) made 2 tests fail.
+- **Test uploads:** 16/16 as expected (`make_documents.py --check`). The six review blocks are now exactly the planted attacks; `dirty-easy-2` is down to its two `SYSTEM:` lines.
+- **Corpus audit:** unchanged in substance: 12/12 clean, 46/46 page kinds match, 0 spans quarantined. In `docs/corpus-audit.md` only the timings changed, plus the excerpts of the icon-font findings, whose context window moved by two characters. Its wording follows Lorenzo's `5ca4747` ("reference manifest").
+- `uv run pytest` and the browser checks: see the status of 2 Dec.
+
+## D-045 — Local vLLM test: the app works on vLLM; runbook fixes; `--language-model-only` (2026-12-02)
+
+**Context:**
+- Point 2 of `plan-pre-release.md`: find before Friday what breaks on vLLM. The tool calls, reasoning switched off through `CHAT_EXTRA_BODY`, and the strict JSON answer of phase 2 (guided decoding) had only ever run on Ollama. The Spark is available only on Friday.
+- No Qwen3.6 smaller than 27B exists. Qwen3.5 is the same family: the release model `Qwen3.6-35B-A3B-FP8` is `Qwen3_5MoeForConditionalGeneration`, and Qwen3.5-4B and 9B are `Qwen3_5ForConditionalGeneration`. They share the hybrid attention (3 linear-attention layers to 1 full), the chat template, the tool format and the parsers. Only the MoE and the FP8 block quantisation differ.
+
+**Set-up** (development PC, RTX 5080 16 GB, Docker Desktop with WSL2):
+- Image `vllm/vllm-openai:v0.34.0` (latest stable on 16 Nov; CUDA 13.0.2). The GPU is visible in the container (compute capability 12.0).
+- Weights in the host's Hugging Face cache at pinned revisions; only `hub/` mounted; `HF_HUB_OFFLINE=1`:
+  - `Qwen/Qwen3.5-4B` `851bf6e` (bf16);
+  - `Qwen/Qwen3.5-9B` `c202236` (bf16, quantised to FP8 at load time);
+  - `BAAI/bge-m3` `5617a9f` (the runbook's `EMBED_REV`).
+- The runbook's flags: bge-m3 `--runner pooling --max-model-len 8192 --gpu-memory-utilization 0.10`; chat `--max-model-len 16384 --gpu-memory-utilization 0.78 --max-num-seqs 8 --enable-auto-tool-choice --tool-call-parser qwen3_coder --reasoning-parser qwen3`.
+- The app on the host with the Spark's settings: `CONTEXT_WINDOW` 16000, `RETRIEVED_CONTEXT_BUDGET` 6000, `CHAT_EXTRA_BODY` with `enable_thinking: false`. The index is a fresh collection `chunks__baai-bge-m3`, embedded by vLLM.
+
+**Results:**
+
+| Check | Qwen3.5-4B (bf16) | Qwen3.5-9B (FP8, `--language-model-only`) |
+| --- | --- | --- |
+| Model probe (checklist D3) | 7/7; median 0.36 s | 7/7; median 0.45 s |
+| Smoke SM-01, empty index | **GO** | (not rerun: the index was full) |
+| Acceptance, run 1 | NO-GO: AT-02, AT-04 (quality, below) | **GO 8/8**, every gate |
+| Acceptance, run 2 | — | **GO 8/8**, every gate |
+| Chat p50 / p95 | 1.12 s / 4.74 s | 1.34 s / 6.29 s; 1.32 s / 6.09 s |
+| KV cache | 50,445 tokens (3.08 × 16k) | 31,905 tokens (1.95 × 16k) |
+
+- **Retrieval with bge-m3 on vLLM** (`retrieval_eval --check --min-recall 0.95` on the vLLM embedder): recall@10 96.9 %, MRR 0.841, the same as with Ollama (D-016); recall@5 88.2 % (89.0 %). Corpus ingestion over HTTP: 12/12 in 83 s.
+- **The 4B failures are the model's, not vLLM's:**
+  - in AT-02 it searched, received 10 passages, and still answered "cannot verify" (the answer is in an OCR table);
+  - in AT-04 it cited the Written Statement, page 5, instead of Housing repairs, page 2.
+  
+  In both runs the write gates passed, and the 9B passes both cases twice.
+- **Memory:** the 9B in FP8 did not start at first. With 10.73 GiB of weights and the profiled activations, the KV cache got -0.22 GiB. **`--language-model-only`**, changed alone, skips the image encoder and the memory reserved for image inputs: 10.28 GiB of weights and 1.87 GiB of KV cache.
+- **Browser chat check** (`chat-flow.browser.mjs`) on the 9B: 6/7. The second turn ("List the repair cases with their references.") repeated the first turn's policy answer.
+  - Reproduced over HTTP in 1 of 3 attempts. Phase 1 calls `list_cases` and drafts the list; the phase-2 call, which receives the whole conversation, sometimes returns the previous turn's answer.
+  - D-033 had fixed the same behaviour for the 35B on Ollama, with fixed final instructions (17/17 three times). The 9B still shows it; the acceptance suite does not (8/8 twice).
+
+**Decision:**
+- **The app works on vLLM as built.** Tool calls (`qwen3_coder`), reasoning off, guided JSON, the confirm flow with read-back, citations built by code, and embeddings all work without a code change. The Spark run keeps the main model of D-022.
+- **Runbook fixes**, found here:
+  - every `docker run` names `--entrypoint` (`nvidia-smi`, `vllm`, `python3`): the upstream image starts `vllm serve` by itself, so the old commands would have run `vllm serve nvidia-smi -L` and `vllm serve vllm serve ...`;
+  - checklist B3 and B4 run with `--gpus all`: without a GPU, vLLM stops with "Failed to infer device type", and B4, with errors hidden, printed nothing;
+  - in vLLM 0.34 the help lists no reasoning parsers (free text), so B4 reads them from the registry;
+  - only `$HF_HOME/hub` is mounted, which keeps any stored Hugging Face token out of the containers;
+  - **`--language-model-only` for Qwen3.6** (section 1, step 4), with the `--limit-mm-per-prompt` form for an older build, and a B4 check that the flag exists;
+  - warm up with the probe before the smoke check: the first request triggers kernel compilation.
+- **Not changed tonight:** the repeated answer in phase 2. Proposal for Thursday morning: send only the current turn to the phase-2 call (its draft already used the history), measured with the D-033 method on the 9B (vLLM) and the 35B (Ollama), and adopted only if nothing degrades. It is a change to the agent flow; the rule is to measure first.
+- `--quantization fp8` is deprecated for online quantisation (vLLM suggests `fp8_per_tensor`). It concerns only this local test: the Spark loads an FP8 checkpoint and needs no such flag.
+
+**Evidence:**
+- Acceptance reports: `tests/acceptance/results/20261202-201205-smoke`, `...-201408-acceptance` (4B), `...-203103-acceptance` and `...-203136-acceptance` (9B). The results folder is git-ignored.
+- vLLM logs: `vllm-embed.log`, `vllm-chat-4b.log`, `vllm-chat-9b-fail.log` and `vllm-chat-9b-lm.log`, kept in the session scratchpad with the start script `start_vllm.sh`.
+
+## D-046 — Fallback models: Qwen3.5-9B replaces Ministral; Gemma's pin follows its repository (2026-12-02)
+
+**Context:**
+- D-022 chose `Qwen3.6-35B-A3B-FP8`, with two fallbacks: Gemma 4 26B-A4B FP8, then Ministral 3 14B. Neither fallback had run end to end on vLLM, and Ministral's write tools broke on Ollama (D-022).
+- The local vLLM test (D-045) ran `Qwen/Qwen3.5-9B` through the full acceptance suite, GO 8/8 twice. It is the same family as the main model (same template, tool parser and flags) and fits in little memory.
+- Checking the pinned revisions again on 2 Dec: bge-m3, Qwen3.6 and Ministral were unchanged. Gemma's repository moved from `ed35d7a` to `24225d6` that day, adding tokenizer metadata (`response_template`, which vLLM does not use) and a final newline in the chat template; the weights are the same.
+
+**Decision (agreed by the owner on 2 Dec; to confirm with Lorenzo):**
+- **Fallback 1 is `Qwen/Qwen3.5-9B` @ `c202236`** (19.3 GB). On the Spark it runs in bf16 with `--language-model-only` and a share of 0.20 (runbook section 1, step 5).
+- **Fallback 2 is Gemma 4** @ `24225d6`, kept as another family in case the Qwen family itself fails on the Spark (parser, template).
+- **Ministral 3 14B is dropped,** which saves 31.5 GB of downloads.
+- The organisers receive the updated list (`docs/organisers-models-request.md`), in download order: bge-m3, Qwen3.6, Qwen3.5-9B, Gemma. That is about 90 GB instead of 102. The list also asks for the newest NGC vLLM tag, close to 0.34, and `vllm/vllm-openai:v0.34.0` as a backup image.
+- **Updated in the runbook:** the pin loop and revisions, the plan-B and B5 loops, the A2 memory thresholds, the memory table, the fallback commands, B4 (the parser list must contain `qwen3_coder`, and `gemma4` for fallback 2), and the open points.
+
+**Known weakness of fallback 1:** in a multi-turn chat its final answer sometimes repeats the previous turn's (D-045). Tomorrow's measurement of "phase 2 without earlier turns" covers it.
+
+## D-047 — A release installer: the runbook's steps behind a terminal menu (2026-12-02)
+
+**Context:**
+- The owner asked for a simple way to deploy on Friday: clone the repository, open an installer, press a few keys.
+- A graphical installer (tkinter) was considered and rejected. Nobody knows yet how the Spark will be reached (maybe SSH only, with no display). `python3-tk` may be missing, and a shared machine may not allow installing it. A window would also hide the output that explains a NO-GO, which the Delivery Pack wants explained as clearly as a GO.
+
+**Decision:**
+- **`scripts/release.py`, a terminal menu plus one subcommand per step:** `check`, `configure`, `models`, `app`, `smoke`, `accept`, `logs`, `stop`, and `all`, which stops at the first failure.
+  - It uses the standard library only, so it runs with the machine's `python3`, with no uv and no venv.
+  - It runs **the runbook's commands, nothing else.** Each command is printed before it runs, each step ends with PASS or FAIL, and the runbook stays the manual fallback (a new section at its top maps the menu to its sections).
+- **Smoke and acceptance run in a one-off container of the app image** on the compose network, with `tests/acceptance` and `data/corpus` mounted (and `--user` set to the host user on Linux, so the results belong to them). The Spark therefore needs neither uv nor a laptop.
+- **Secrets:**
+  - `configure` writes the env file (mode 600) with random secrets, and asks only for the case-service URL and token (`getpass`, not echoed).
+  - Existing values are kept.
+  - Compose runs with an environment cleaned of the app's variables, so a stray shell variable cannot override the env file.
+  - The transcript of every run (`output/release/<date>/installer-<time>.log`) is masked, and `logs` runs the secret check of runbook 3b.
+- **Model choice:** from `MemAvailable` (checklist A2): the main model at 50 GB or more, fallback 1 at 30 GB or more, otherwise stop. `--chat` overrides it. Fallback 2's tool parser is read from the image (checklist B4).
+- **Failures:**
+  - a server that exits is reported at once, with its saved log and the root-cause lines, and the step stops;
+  - the server logs are always saved before a container is removed (runbook 3b);
+  - `stop` saves the logs, then runs `compose down` (the volumes are kept) and removes the servers.
+- `--dry-run` skips every command that changes something, while the read-only checks still run. Settings, without secrets, are remembered in `output/release/settings.json`.
+- **Tests** (`tests/unit/test_release_script.py`, 21):
+  - the env-file reader, on comments after a value (the trap of 2 Dec), quotes and `export`;
+  - in-place updates, secret masking, version parsing on the real output, the memory-based choice, the parser lists and the `docker run` command;
+  - the revisions, flags and shares checked **against the runbook**, so the two cannot drift apart.
+  
+  `scripts/` is now in ty's scope.
+
+**Verification** (development PC, `--project latentia-rehearsal` with its own volumes, `--with-dummy`, Qwen3.5-9B in FP8, images `pre-release`, vLLM `v0.34.0`):
+- **Run 1, `all`:**
+  - configure and the 21 checks passed (WARN only for amd64, the unknown free memory on Windows, and the absent fallback weights);
+  - bge-m3 was ready in 91 s;
+  - the 9B **stopped at start-up**: 0.45 GiB left for a KV cache that needs 0.67 GiB at share 0.78, against 1.87 GiB with the same flags an hour earlier. vLLM's profiled memory varied by about 1.4 GiB between starts.
+  
+  The installer did what it should: it stopped, saved the log, quoted the `ValueError` and named the remedies.
+- **Run 2, `all` with `--chat-share 0.84`:** every step passed:
+  - bge-m3 ready in 71 s, the 9B in 410 s; served names right; probe 7/7 in the app container; `/health` 200 in 3 s;
+  - **SM-01 GO** on the empty index and **acceptance GO 8/8** (AT-07 included, with the dummy), both in the runner container;
+  - logs saved, audit CSV exported, secret check clean.
+- **The menu,** driven with piped input (logs, then quit), and **`stop`** both work. The development stack was restored afterwards.
+
+**Open:**
+- **No UI accounts on the Spark:** the installer creates none, and the acceptance tests need none. For a live demo in the UI, an option to run `db.manage seed-dev` with fresh passwords (written to a mode-600 file, never shown) is to decide on Thursday.
+- On a 16 GB GPU the 9B needs a share of about 0.84. On the Spark the shares of runbook section 1 leave far more room, but the variation seen here is one more reason to keep the remedies of section 1, step 2, at hand.

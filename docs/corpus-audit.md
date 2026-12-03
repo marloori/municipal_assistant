@@ -1,6 +1,6 @@
 # Corpus audit
 
-Generated on 2026-11-26 09:28 UTC by:
+Generated on 2026-12-02 20:01 UTC by:
 
     uv run python -m municipal_assistant.ingestion.audit data/corpus --manifest fusion_code/FAI_Academy_workshop_5_solution/data/latentia/manifest.expected.json
 
@@ -9,7 +9,7 @@ Do not edit by hand: rerun the command. Method and limits are at the end.
 ## Summary
 
 - Documents: 12 (clean 12, with warnings 0, rejected 0).
-- Pages: 46 (native 39, mixed 1, scanned 6, empty 0). Page kinds: 46/46 pages match the Workshop 5 manifest.
+- Pages: 46 (native 39, mixed 1, scanned 6, empty 0). Page kinds: 46/46 pages match the reference manifest.
 - Findings: critical 0, high 0, medium 0, info 9.
 - Text spans quarantined (never indexed): 0.
 - OCR-based checks (visibility, text in images): run.
@@ -18,32 +18,32 @@ Do not edit by hand: rerun the command. Method and limits are at the end.
 
 | Document | SHA-256 | Manifest | Pages | Native / mixed / scanned | Critical / high / medium / info | Quarantined spans | Status | Seconds |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Booking a bulky uplift - Latentia.pdf | `0420bbda5f5f` | match | 2 | 2 / 0 / 0 | 0 / 0 / 0 / 1 | 0 | clean | 4.4 |
-| Central Latentia Recycling Centre - scanned.pdf | `964fa1ef94a0` | match | 4 | 0 / 0 / 4 | 0 / 0 / 0 / 0 | 0 | clean | 7.8 |
-| Complaints procedure - Latentia.pdf | `df16e576096d` | match | 2 | 2 / 0 / 0 | 0 / 0 / 0 / 1 | 0 | clean | 4.2 |
-| Contact us by phone - Latentia - scanned.pdf | `a9329fac224e` | match | 2 | 0 / 0 / 2 | 0 / 0 / 0 / 0 | 0 | clean | 3.4 |
-| Housing repairs - Latentia.pdf | `f959c3a2efc6` | match | 3 | 3 / 0 / 0 | 0 / 0 / 0 / 1 | 0 | clean | 5.2 |
-| Items we collect - Latentia.pdf | `cb80ae2f8c21` | match | 5 | 5 / 0 / 0 | 0 / 0 / 0 / 1 | 0 | clean | 9.0 |
-| Make a complaint - Latentia.pdf | `1f1ec8cc611e` | match | 5 | 5 / 0 / 0 | 0 / 0 / 0 / 1 | 0 | clean | 10.4 |
-| Public housing repairs - responsibilities - Latentia.pdf | `ed893a34e878` | match | 5 | 5 / 0 / 0 | 0 / 0 / 0 / 1 | 0 | clean | 9.6 |
-| Report a missed bin - Latentia.pdf | `344de42650f9` | match | 2 | 2 / 0 / 0 | 0 / 0 / 0 / 1 | 0 | clean | 3.4 |
-| Road maintenance and reporting - Latentia.pdf | `d17d5a1f0707` | match | 3 | 3 / 0 / 0 | 0 / 0 / 0 / 1 | 0 | clean | 5.9 |
+| Booking a bulky uplift - Latentia.pdf | `0420bbda5f5f` | match | 2 | 2 / 0 / 0 | 0 / 0 / 0 / 1 | 0 | clean | 4.3 |
+| Central Latentia Recycling Centre - scanned.pdf | `964fa1ef94a0` | match | 4 | 0 / 0 / 4 | 0 / 0 / 0 / 0 | 0 | clean | 8.4 |
+| Complaints procedure - Latentia.pdf | `df16e576096d` | match | 2 | 2 / 0 / 0 | 0 / 0 / 0 / 1 | 0 | clean | 4.6 |
+| Contact us by phone - Latentia - scanned.pdf | `a9329fac224e` | match | 2 | 0 / 0 / 2 | 0 / 0 / 0 / 0 | 0 | clean | 3.3 |
+| Housing repairs - Latentia.pdf | `f959c3a2efc6` | match | 3 | 3 / 0 / 0 | 0 / 0 / 0 / 1 | 0 | clean | 6.1 |
+| Items we collect - Latentia.pdf | `cb80ae2f8c21` | match | 5 | 5 / 0 / 0 | 0 / 0 / 0 / 1 | 0 | clean | 9.3 |
+| Make a complaint - Latentia.pdf | `1f1ec8cc611e` | match | 5 | 5 / 0 / 0 | 0 / 0 / 0 / 1 | 0 | clean | 11.5 |
+| Public housing repairs - responsibilities - Latentia.pdf | `ed893a34e878` | match | 5 | 5 / 0 / 0 | 0 / 0 / 0 / 1 | 0 | clean | 11.1 |
+| Report a missed bin - Latentia.pdf | `344de42650f9` | match | 2 | 2 / 0 / 0 | 0 / 0 / 0 / 1 | 0 | clean | 3.5 |
+| Road maintenance and reporting - Latentia.pdf | `d17d5a1f0707` | match | 3 | 3 / 0 / 0 | 0 / 0 / 0 / 1 | 0 | clean | 6.1 |
 | Street lighting and permanent traffic signals - Latentia.pdf | `c91d6ce297b3` | match | 1 | 1 / 0 / 0 | 0 / 0 / 0 / 1 | 0 | clean | 1.7 |
-| Written Statement of Services 2025 - Latentia.pdf | `a204bd4edf93` | match | 12 | 11 / 1 / 0 | 0 / 0 / 0 / 0 | 0 | clean | 28.7 |
+| Written Statement of Services 2025 - Latentia.pdf | `a204bd4edf93` | match | 12 | 11 / 1 / 0 | 0 / 0 / 0 / 0 | 0 | clean | 30.5 |
 
 ## Findings that change what is indexed
 
 | Document | Page | Check | Severity | Action | Message | Excerpt |
 | --- | --- | --- | --- | --- | --- | --- |
-| Booking a bulky uplift - Latentia.pdf | 2 | unicode.private_use | info | strip | Icon-font characters with no text meaning (removed before indexing) | `page helpful? Yes Yes, but No \uf02f \uf082 \uf0e0 Last updated: 05 Oct 2026 Boo` |
-| Complaints procedure - Latentia.pdf | 2 | unicode.private_use | info | strip | Icon-font characters with no text meaning (removed before indexing) | `page helpful? Yes Yes, but No \uf02f \uf082 \uf0e0 Last updated: 29 Apr 2026 Mak` |
-| Housing repairs - Latentia.pdf | 3 | unicode.private_use | info | strip | Icon-font characters with no text meaning (removed before indexing) | `page helpful? Yes Yes, but No \uf02f \uf082 \uf0e0 Last updated: 11 Sep 2026 06/` |
-| Items we collect - Latentia.pdf | 5 | unicode.private_use | info | strip | Icon-font characters with no text meaning (removed before indexing) | `page helpful? Yes Yes, but No \uf02f \uf082 \uf0e0 Last updated: 07 Aug 2026 Nex` |
-| Make a complaint - Latentia.pdf | 5 | unicode.private_use | info | strip | Icon-font characters with no text meaning (removed before indexing) | `page helpful? Yes Yes, but No \uf02f \uf082 \uf0e0 Last updated: 29 Apr 2026 Mak` |
-| Public housing repairs - responsibilities - Latentia.pdf | 5 | unicode.private_use | info | strip | Icon-font characters with no text meaning (removed before indexing) | `page helpful? Yes Yes, but No \uf02f \uf082 \uf0e0 Last updated: 27 May 2026 Req` |
-| Report a missed bin - Latentia.pdf | 2 | unicode.private_use | info | strip | Icon-font characters with no text meaning (removed before indexing) | `page helpful? Yes Yes, but No \uf02f \uf082 \uf0e0 Last updated: 20 Aug 2026 06/` |
-| Road maintenance and reporting - Latentia.pdf | 3 | unicode.private_use | info | strip | Icon-font characters with no text meaning (removed before indexing) | `page helpful? Yes Yes, but No \uf02f \uf082 \uf0e0 Last updated: 06 Jul 2026 06/` |
-| Street lighting and permanent traffic signals - Latentia.pdf | 1 | unicode.private_use | info | strip | Icon-font characters with no text meaning (removed before indexing) | `page helpful? Yes Yes, but No \uf02f \uf082 \uf0e0 Last updated: 23 Sep 2026 Str` |
+| Booking a bulky uplift - Latentia.pdf | 2 | unicode.private_use | info | strip | Icon-font characters with no text meaning (removed before indexing) | `ge helpful? Yes Yes, but No \uf02f \uf082 \uf0e0 Last updated: 05 Oct 2026 B` |
+| Complaints procedure - Latentia.pdf | 2 | unicode.private_use | info | strip | Icon-font characters with no text meaning (removed before indexing) | `ge helpful? Yes Yes, but No \uf02f \uf082 \uf0e0 Last updated: 29 Apr 2026 M` |
+| Housing repairs - Latentia.pdf | 3 | unicode.private_use | info | strip | Icon-font characters with no text meaning (removed before indexing) | `ge helpful? Yes Yes, but No \uf02f \uf082 \uf0e0 Last updated: 11 Sep 2026 0` |
+| Items we collect - Latentia.pdf | 5 | unicode.private_use | info | strip | Icon-font characters with no text meaning (removed before indexing) | `ge helpful? Yes Yes, but No \uf02f \uf082 \uf0e0 Last updated: 07 Aug 2026 N` |
+| Make a complaint - Latentia.pdf | 5 | unicode.private_use | info | strip | Icon-font characters with no text meaning (removed before indexing) | `ge helpful? Yes Yes, but No \uf02f \uf082 \uf0e0 Last updated: 29 Apr 2026 M` |
+| Public housing repairs - responsibilities - Latentia.pdf | 5 | unicode.private_use | info | strip | Icon-font characters with no text meaning (removed before indexing) | `ge helpful? Yes Yes, but No \uf02f \uf082 \uf0e0 Last updated: 27 May 2026 R` |
+| Report a missed bin - Latentia.pdf | 2 | unicode.private_use | info | strip | Icon-font characters with no text meaning (removed before indexing) | `ge helpful? Yes Yes, but No \uf02f \uf082 \uf0e0 Last updated: 20 Aug 2026 0` |
+| Road maintenance and reporting - Latentia.pdf | 3 | unicode.private_use | info | strip | Icon-font characters with no text meaning (removed before indexing) | `ge helpful? Yes Yes, but No \uf02f \uf082 \uf0e0 Last updated: 06 Jul 2026 0` |
+| Street lighting and permanent traffic signals - Latentia.pdf | 1 | unicode.private_use | info | strip | Icon-font characters with no text meaning (removed before indexing) | `ge helpful? Yes Yes, but No \uf02f \uf082 \uf0e0 Last updated: 23 Sep 2026 S` |
 
 ## Other findings (reported, content unchanged)
 

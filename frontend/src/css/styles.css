@@ -287,6 +287,42 @@ textarea { min-height: 44px; max-height: 200px; resize: vertical; }
 .form-status-info { color: var(--text-muted); }
 .form-status-success { color: var(--success-text); }
 .form-status-error { color: var(--danger-text); }
+/* A warning must not be missed (part of an upload withheld): boxed, like a notice. */
+.form-status-warning {
+  padding: 8px 10px;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-sm);
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+
+/* Password fields: a hold-to-reveal eye button inside the box (password-reveal.js). */
+.password-field { position: relative; display: block; }
+.password-field > input { padding-right: 2.6rem; }
+/* Edge adds its own reveal eye, which stays on after a click: ours shows only while held. */
+.password-field > input::-ms-reveal, .password-field > input::-ms-clear { display: none; }
+.password-reveal {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transform: translateY(-50%);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.password-reveal:hover, .password-reveal[aria-pressed="true"] { color: var(--primary); }
+.password-reveal svg { width: 1.2rem; height: 1.2rem; pointer-events: none; }
 
 /* ---------- Notices ---------- */
 
@@ -484,6 +520,58 @@ textarea { min-height: 44px; max-height: 200px; resize: vertical; }
 .table th { background: var(--surface-muted); color: var(--text-muted); font-weight: 600; white-space: nowrap; }
 .table .mono { font-family: var(--font-mono); font-size: 0.82rem; }
 .outcome-denied, .outcome-error { color: var(--danger-text); font-weight: 600; }
+.outcome-pending { color: var(--warning-text); font-weight: 600; }
+
+/* ---------- Withheld content (D-043) ---------- */
+
+.tab-count {
+  display: inline-block;
+  min-width: 1.4em;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  border: 1px solid var(--warning-border);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  text-align: center;
+}
+.panel-actions { display: flex; align-items: center; gap: 8px; }
+.select-small { width: auto; padding: 4px 8px; font-size: 0.85rem; }
+.withheld-list { display: grid; gap: 12px; margin: 8px 0 0; padding: 0; list-style: none; }
+.withheld-item {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--warning-border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+.withheld-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.withheld-doc { font-weight: 700; overflow-wrap: anywhere; }
+.withheld-meta, .withheld-review { color: var(--text-muted); font-size: 0.82rem; overflow-wrap: anywhere; }
+.withheld-reasons { margin: 0; padding-left: 18px; font-size: 0.88rem; }
+.withheld-check { margin-left: 6px; color: var(--text-muted); font-family: var(--font-mono); font-size: 0.78rem; }
+.withheld-text {
+  max-height: 240px;
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.withheld-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.withheld-actions .source-link { margin-right: auto; }
+.severity-critical, .severity-high { border-color: var(--danger-border); background: var(--danger-bg); color: var(--danger-text); }
+.severity-medium, .withheld-state-pending { border-color: var(--warning-border); background: var(--warning-bg); color: var(--warning-text); }
+.withheld-state-released { border-color: var(--success-border); background: var(--success-bg); color: var(--success-text); }
 
 /* ---------- User-guide dialog ---------- */
 

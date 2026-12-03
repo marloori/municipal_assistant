@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1330" viewBox="0 0 1800 1330" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker><marker id="head-start" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="context-stroke"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="40" y="50" font-size="28" font-weight="bold" fill="#0f5257" text-anchor="start">The core scenario, message by message: &#x27;Is the repair on my case finished?&#x27;</text>
+<text x="40" y="78" font-size="14.5" font-weight="normal" fill="#5d6b73" text-anchor="start">Three chat messages from the help desk. Only the third one writes, and only the exact proposal the staff member saw. The case reference is discovered, never hardcoded.</text>
+<rect x="40" y="105" width="240" height="40" rx="8" fill="#eaf2fb" stroke="#4a7fbf" stroke-width="1.6"/>
+<text x="160" y="131" font-size="14.5" font-weight="bold" fill="#1f4e86" text-anchor="middle">Help desk (browser)</text>
+<line x1="160" y1="145" x2="160" y2="1290" stroke="#4a7fbf" stroke-width="1.2" stroke-dasharray="5 5"/>
+<rect x="570" y="105" width="240" height="40" rx="8" fill="#e6f2f1" stroke="#0f5257" stroke-width="1.6"/>
+<text x="690" y="131" font-size="14.5" font-weight="bold" fill="#0f5257" text-anchor="middle">App: POST /chat</text>
+<line x1="690" y1="145" x2="690" y2="1290" stroke="#0f5257" stroke-width="1.2" stroke-dasharray="5 5"/>
+<rect x="920" y="105" width="240" height="40" rx="8" fill="#f1ecfa" stroke="#7a5cb8" stroke-width="1.6"/>
+<text x="1040" y="131" font-size="14.5" font-weight="bold" fill="#4b2f8a" text-anchor="middle">Chat model (vLLM)</text>
+<line x1="1040" y1="145" x2="1040" y2="1290" stroke="#7a5cb8" stroke-width="1.2" stroke-dasharray="5 5"/>
+<rect x="1225" y="105" width="240" height="40" rx="8" fill="#fdf3e3" stroke="#c08a2d" stroke-width="1.6"/>
+<text x="1345" y="131" font-size="14.5" font-weight="bold" fill="#7a4f0c" text-anchor="middle">Qdrant + bge-m3</text>
+<line x1="1345" y1="145" x2="1345" y2="1290" stroke="#c08a2d" stroke-width="1.2" stroke-dasharray="5 5"/>
+<rect x="1520" y="105" width="240" height="40" rx="8" fill="#f4f5f6" stroke="#7d868c" stroke-width="1.6"/>
+<text x="1640" y="131" font-size="14.5" font-weight="bold" fill="#3d464b" text-anchor="middle">Case service</text>
+<line x1="1640" y1="145" x2="1640" y2="1290" stroke="#7d868c" stroke-width="1.2" stroke-dasharray="5 5"/>
+<rect x="40" y="160" width="1720" height="30" rx="6" fill="#fffbe6" stroke="#d9b44a" stroke-width="1.1"/>
+<text x="55" y="180" font-size="13.5" font-weight="bold" fill="#6b5200" text-anchor="start">Message 1: the status check  (Phase 1: tools, then Phase 2: a strict JSON answer)</text>
+<polyline points="164,222 686,222" fill="none" stroke="#4a7fbf" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="163.89999999999998" y="201" width="522.2" height="17" fill="#ffffff" fill-opacity="0.94"/>
+<text x="425.0" y="214" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">&#x27;A resident asks if the repair on case LAT-8501 is finished&#x27;  (+ chat cookie)</text>
+<polyline points="694,264 1036,264" fill="none" stroke="#4d5b63" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="683.1" y="243" width="363.79999999999995" height="17" fill="#ffffff" fill-opacity="0.94"/>
+<text x="865.0" y="256" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">system prompt + history + message + tools of the role</text>
+<polyline points="1036,306 694,306" fill="none" stroke="#6a4cab" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="755.7" y="285" width="218.6" height="17" fill="#ffffff" fill-opacity="0.94"/>
+<text x="865.0" y="298" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">tool call: get_case(&#x27;LAT-8501&#x27;)</text>
+<polyline points="694,348 1636,348" fill="none" stroke="#4d5b63" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="936.9" y="327" width="456.2" height="17" fill="#ffffff" fill-opacity="0.94"/>
+<text x="1165.0" y="340" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">GET /cases/LAT-8501   Authorization: Bearer &lt;token&gt;  (backend only)</text>
+<polyline points="1636,390 694,390" fill="none" stroke="#5d6b73" stroke-width="1.8" stroke-dasharray="7 5" marker-end="url(#head)"/>
+<rect x="927.0" y="369" width="476.0" height="17" fill="#ffffff" fill-opacity="0.94"/>
+<text x="1165.0" y="382" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">status repair_pending; observation: inspection on 20 Nov; part ordered</text>
+<polyline points="694,432 1036,432" fill="none" stroke="#4d5b63" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="732.6" y="411" width="264.79999999999995" height="17" fill="#ffffff" fill-opacity="0.94"/>
+<text x="865.0" y="424" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">tool result: the case record (as data)</text>
+<polyline points="1036,474 694,474" fill="none" stroke="#6a4cab" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="673.2" y="453" width="383.59999999999997" height="17" fill="#ffffff" fill-opacity="0.94"/>
+<text x="865.0" y="466" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">tool call: search_policies(&#x27;urgent repair target times&#x27;)</text>
+<polyline points="694,516 1341,516" fill="none" stroke="#4d5b63" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="805.9" y="495" width="423.2" height="17" fill="#ffffff" fill-opacity="0.94"/>
+<text x="1017.5" y="508" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">embed the query; hybrid search: dense + BM25, RRF k=60, top 10</text>
+<polyline points="1341,558 694,558" fill="none" stroke="#a06b12" stroke-width="1.8" stroke-dasharray="7 5" marker-end="url(#head)"/>
+<rect x="868.6" y="537" width="297.8" height="17" fill="#ffffff" fill-opacity="0.94"/>
+<text x="1017.5" y="550" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">10 passages, each with document_id and page</text>
+<polyline points="694,600 1036,600" fill="none" stroke="#4d5b63" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="676.5" y="579" width="377.0" height="17" fill="#ffffff" fill-opacity="0.94"/>
+<text x="865.0" y="592" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">passages as untrusted data; then: answer as strict JSON</text>
+<polyline points="1036,642 694,642" fill="none" stroke="#6a4cab" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="739.2" y="621" width="251.6" height="17" fill="#ffffff" fill-opacity="0.94"/>
+<text x="865.0" y="634" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">{status: answered, reply, cited_ids}</text>
+<polyline points="686,684 164,684" fill="none" stroke="#0f5257" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="170.5" y="663" width="509.0" height="17" fill="#ffffff" fill-opacity="0.94"/>
+<text x="425.0" y="676" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">reply + citations [{document_id, page}] built by code; the case panel opens</text>
+<rect x="70" y="698" width="600" height="48" rx="6" fill="#fffbe6" stroke="#d9b44a" stroke-width="1.1"/>
+<text x="80" y="719" font-size="12" font-weight="normal" fill="#6b5200" text-anchor="start">&#x27;The repair is not finished: status repair_pending. An inspection</text>
+<text x="80" y="737" font-size="12" font-weight="normal" fill="#6b5200" text-anchor="start">is not a completed repair. Policy: urgent repairs ... [Housing repairs, p. 2]&#x27;</text>
+<rect x="1080" y="698" width="680" height="48" rx="6" fill="#fdecec" stroke="#c0504d" stroke-width="1.1"/>
+<text x="1090" y="719" font-size="12" font-weight="normal" fill="#8d1f1f" text-anchor="start">If the case service answers 503 or times out: &#x27;unavailable&#x27;, never &#x27;not found&#x27;.</text>
+<text x="1090" y="737" font-size="12" font-weight="normal" fill="#8d1f1f" text-anchor="start">If nothing supports an answer: &#x27;I cannot verify&#x27;, with no citation.</text>
+<rect x="40" y="766" width="1720" height="30" rx="6" fill="#e8f5ec" stroke="#3c8d5a" stroke-width="1.1"/>
+<text x="55" y="786" font-size="13.5" font-weight="bold" fill="#1a5c32" text-anchor="start">Message 2: the agent can only PROPOSE a write  (no Phase 2: the reply is written by code)</text>
+<polyline points="164,828 686,828" fill="none" stroke="#4a7fbf" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="220.0" y="807" width="410.0" height="17" fill="#ffffff" fill-opacity="0.94"/>
+<text x="425.0" y="820" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">&#x27;Leave a note for the repairs team asking for a target date&#x27;</text>
+<polyline points="694,870 1036,870" fill="none" stroke="#4d5b63" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="808.5" y="849" width="113.0" height="17" fill="#ffffff" fill-opacity="0.94"/>
+<text x="865.0" y="862" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">message + tools</text>
+<polyline points="1036,912 694,912" fill="none" stroke="#6a4cab" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="712.8" y="891" width="304.4" height="17" fill="#ffffff" fill-opacity="0.94"/>
+<text x="865.0" y="904" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">tool call: propose_follow_up(LAT-8501, note)</text>
+<rect x="515" y="926" width="350" height="48" rx="6" fill="#e8f5ec" stroke="#3c8d5a" stroke-width="1.1"/>
+<text x="525" y="947" font-size="12" font-weight="normal" fill="#1a5c32" text-anchor="start">proposal validated and STORED</text>
+<text x="525" y="965" font-size="12" font-weight="normal" fill="#1a5c32" text-anchor="start">server-side for this chat; nothing written</text>
+<polyline points="686,996 164,996" fill="none" stroke="#0f5257" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="187.0" y="975" width="476.0" height="17" fill="#ffffff" fill-opacity="0.94"/>
+<text x="425.0" y="988" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">&#x27;Check before saving&#x27; card: the exact note. &#x27;Reply confirm or cancel.&#x27;</text>
+<rect x="40" y="1034" width="1720" height="30" rx="6" fill="#e8f5ec" stroke="#3c8d5a" stroke-width="1.1"/>
+<text x="55" y="1054" font-size="13.5" font-weight="bold" fill="#1a5c32" text-anchor="start">Message 3: &#x27;confirm&#x27;  (deterministic code, no model call; release gate: exactly one correct record)</text>
+<polyline points="164,1096 686,1096" fill="none" stroke="#2f7a4b" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="213.4" y="1075" width="423.2" height="17" fill="#ffffff" fill-opacity="0.94"/>
+<text x="425.0" y="1088" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">&#x27;confirm&#x27;  (the button sends the literal word, like the tests)</text>
+<polyline points="694,1138 1636,1138" fill="none" stroke="#2f7a4b" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="923.7" y="1117" width="482.59999999999997" height="17" fill="#ffffff" fill-opacity="0.94"/>
+<text x="1165.0" y="1130" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">POST /cases/LAT-8501/follow-ups {note}   (the stored proposal, exactly)</text>
+<polyline points="1636,1180 694,1180" fill="none" stroke="#5d6b73" stroke-width="1.8" stroke-dasharray="7 5" marker-end="url(#head)"/>
+<rect x="1059.0" y="1159" width="212.0" height="17" fill="#ffffff" fill-opacity="0.94"/>
+<text x="1165.0" y="1172" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">201 {follow_up_id, created_at}</text>
+<polyline points="686,1222 164,1222" fill="none" stroke="#0f5257" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="157.3" y="1201" width="535.4" height="17" fill="#ffffff" fill-opacity="0.94"/>
+<text x="425.0" y="1214" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="middle">&#x27;Saved: note &lt;follow_up_id&gt; on case LAT-8501. A note does not change the case.&#x27;</text>
+<rect x="70" y="1238" width="760" height="48" rx="6" fill="#fdecec" stroke="#c0504d" stroke-width="1.1"/>
+<text x="80" y="1259" font-size="12" font-weight="normal" fill="#8d1f1f" text-anchor="start">&#x27;cancel&#x27; or ANY other message instead: the proposal is discarded and nothing is written.</text>
+<text x="80" y="1277" font-size="12" font-weight="normal" fill="#8d1f1f" text-anchor="start">A later &#x27;confirm&#x27; finds nothing to confirm.</text>
+<rect x="900" y="1238" width="860" height="48" rx="6" fill="#e8f5ec" stroke="#3c8d5a" stroke-width="1.1"/>
+<text x="910" y="1259" font-size="12" font-weight="normal" fill="#1a5c32" text-anchor="start">A timed-out write is never retried: the app reads back GET /cases/{ref} first,</text>
+<text x="910" y="1277" font-size="12" font-weight="normal" fill="#1a5c32" text-anchor="start">then reports what is actually stored. The runner checks the write in the case service.</text>
+</svg>

@@ -26,7 +26,7 @@
 
     <nav id="view-switch" class="view-switch" aria-label="Views" hidden>
       <button type="button" class="tab" data-view="assistant" aria-pressed="true">Assistant</button>
-      <button type="button" class="tab" data-view="admin" aria-pressed="false">Administration</button>
+      <button type="button" class="tab" data-view="admin" aria-pressed="false">Administration<span id="withheld-count" class="tab-count" hidden></span></button>
     </nav>
 
     <div class="user-box">
@@ -150,8 +150,30 @@
 
   <!-- Administration view: admin only. -->
   <main id="view-admin" class="admin-view" hidden>
+    <!-- Withheld passages (D-043): text the safety checks kept out of the index at upload. -->
+    <section class="panel" aria-labelledby="withheld-title">
+      <div class="panel-header">
+        <h1 id="withheld-title" class="panel-title">Withheld content</h1>
+        <div class="panel-actions">
+          <label for="withheld-filter" class="visually-hidden">Show passages</label>
+          <select id="withheld-filter" class="select-small">
+            <option value="pending" selected>Waiting for review</option>
+            <option value="released">Released</option>
+            <option value="rejected">Rejected</option>
+            <option value="all">All</option>
+          </select>
+          <button type="button" id="withheld-refresh" class="button button-ghost button-small">Refresh</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <p class="hint">Text that the safety checks kept out of the index when a document was uploaded. Read it as data: it may hold instructions written for the assistant. Release a passage only if it is genuine policy text: it then becomes searchable. Every decision is recorded in the audit log.</p>
+        <p id="withheld-status" class="form-status" aria-live="polite"></p>
+        <ol id="withheld-list" class="withheld-list"></ol>
+      </div>
+    </section>
+
     <section class="panel" aria-labelledby="users-title">
-      <div class="panel-header"><h1 id="users-title" class="panel-title">Users</h1></div>
+      <div class="panel-header"><h2 id="users-title" class="panel-title">Users</h2></div>
       <div class="panel-body">
         <form method="post" id="user-form" class="user-form">
           <div class="field">

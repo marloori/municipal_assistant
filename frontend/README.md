@@ -116,6 +116,19 @@ node frontend/tests/browser/admin-flow.browser.mjs
 
 `LATENTIA_ADMIN_PASSWORD` is the administrator's password and `LATENTIA_UI_PASSWORD` the help desk's; neither is printed. **Each run leaves a user behind,** `e2e-<UTC timestamp>` with the role citizen: there is no endpoint to delete or deactivate a user.
 
+**Browser check of withheld content and the password eye** (real backend only; needs the embedding and OCR models, no chat model; D-043). It checks:
+- on the sign-in page, the eye button inside the password field: the text shows only while it is held, with the mouse or with Space; the focus stays in the field; the form is never submitted by it;
+- as help desk, the upload of a PDF with an injected instruction (written by the script, unique per run): a boxed warning that part was refused and that the administrator must be told, without the withheld text;
+- as administrator, the pending count on the Administration tab, the passage as plain text with its reasons and an Open page link, a release cancelled at the confirmation, then reject, release from the Rejected list and reject again, and the audit rows of each decision;
+- the eye button in the new-user form, and no JavaScript error.
+
+```powershell
+$env:LATENTIA_ADMIN_PASSWORD = "..."; $env:LATENTIA_UI_PASSWORD = "..."
+node frontend/tests/browser/quarantine-flow.browser.mjs
+```
+
+**Each run leaves one small document in the index,** its passage rejected; rebuild the development index to clear them (`index_corpus data/corpus --recreate`). If your `.env` has comments at the end of the password lines, read the values with a dotenv parser, not with `cut`, or the sign-in fails.
+
 ## Files
 
 | File | Role |
@@ -130,6 +143,7 @@ node frontend/tests/browser/admin-flow.browser.mjs
 | `src/js/notice-flow.js` | Notice helpers: which page to show, the notice_required redirect, text rendering. Unit-tested. |
 | `src/js/format.js` | Pure formatting and validation helpers, unit-tested. |
 | `src/js/dom.js` | `el()` builder: inserts text only, never HTML. |
+| `src/js/password-reveal.js` | The hold-to-reveal eye button inside password fields. |
 | `src/js/markdown.js` | Minimal Markdown renderer for the user guides and the notice, unit-tested. |
 | `src/manuals/*.md` | User guides shown by the Help button. |
 | `src/legal/*.md` | The information notice, one pair of files per version. |
