@@ -1,11 +1,26 @@
 # Project status and where to resume
 
-**Updated: 2026-12-02 evening (Wednesday). Release: Friday 4 December 2026.**
+**Updated: 2026-12-03 morning (Thursday). Release: Friday 4 December 2026.**
 
-This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-047; D-034 to D-039 are Lorenzo's).
+This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-049; D-034 to D-039 are Lorenzo's).
 
 ## Resume here (next session)
 
+- **3 Dec (journal [2026-12-03](journal/2026-12-03.md)):** the owner tested and approved. Committed and pushed on a **new branch `feat/explain-letter`**, made from `feat/quarantine-review` (`9765b09`), which is unchanged. Lorenzo merges both into `develop`, `feat/quarantine-review` first.
+  - `develop` unchanged at `1680601`; `feat/quarantine-review` is 5 commits above it, `feat/explain-letter` 4 more.
+  - **"Explain my letter" / "Explain a letter" built (D-048):** `POST /api/letters/explain`, read in memory with the upload's safety checks and OCR, attached to the chat, never stored. Blocked content never reaches the model; staff warned, residents not; `letter_flagged` in the audit log. Browser check `letter-flow.browser.mjs` 20/20.
+  - **Phase-2 repeat (D-045) measured (D-049):** switch `CHAT_PHASE2_HISTORY`, default still `true`.
+    - With `false`, the 9B's repeat was gone (40/40) and nothing measured degraded.
+    - The 35B gave one NO-GO, AT-04's known first-turn citation miss, where both settings send identical messages; then a GO 8/8.
+    - **Recommended `false` for Friday; to agree with Lorenzo,** because `compose.yaml` does not forward the variable: flip the default, or add the compose line.
+  - **PR descriptions ready** (git-ignored): `output/pr/pr-quarantine-review.md` (D-043 to D-047, diagrams) and `output/pr/pr-explain-letter.md` (D-048, D-049).
+  - Tests: 989 passed, frontend 84/84, ruff and ty clean.
+  - **State left running:** the app on :8000 on Ollama (`qwen3.6:35b-a3b`, default settings); the dummy on :8001. No vLLM container. The development index holds one test upload from 2 Dec (`dirty-easy-2-rent-statement.pdf`); rebuild from the corpus when convenient.
+  - **Next:**
+    - open the two PRs into `develop` (Lorenzo reviews and merges);
+    - decide on UI accounts for the demo;
+    - freeze, merge into `develop`, arm64 `rc-...` images, compose run from empty volumes, final runbook and checklist;
+    - slides and rehearsal.
 - **2 Dec (journal [2026-12-02](journal/2026-12-02.md)):**
   - `develop` pulled (`1680601`): our `feat/pre-release` was merged (PRs #14, #15); Lorenzo removed the course references from the code. 893 tests pass on `develop`.
   - **Withheld content review built (D-043)** on branch `feat/quarantine-review` (from `develop` `1680601`), **not committed: waits for the owner's review.**

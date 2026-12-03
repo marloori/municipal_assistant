@@ -23,7 +23,7 @@ A front-desk assistant for the Civic Services of Latentia (a fictional municipal
 - the dummy case service and the acceptance runner (GO 8/8 on Ollama and on local vLLM);
 - the arm64 images, the release runbook and the release installer.
 
-Still open: the run on the DGX Spark itself, and P1 work ("Explain my letter", the guardrail model, the back-office). Release: Friday 4 December 2026.
+Still open: the run on the DGX Spark itself, and P1 work (the guardrail model, the back-office). "Explain my letter" is built (D-048). Release: Friday 4 December 2026.
 
 ## Prerequisites
 
