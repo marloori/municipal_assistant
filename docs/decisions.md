@@ -2154,3 +2154,41 @@ The prompt is frozen in `test_prompts.py` (`guardrail_v1` `1e8e204c1c17`) and ha
 - One model call per chunk, serially, under the ingestion lock.
 - The measurement is small (17 attacks, 140 harmless passages) and covers one model. The 35B on vLLM and the fallback models are not measured.
 - Not used for the release: the acceptance runs have no reviewer.
+
+## D-051 — Pre-release review: the document list with a withheld first chunk, outages as 503, masked logs, memory advice by error (2026-12-03)
+
+**Context:**
+- The owner's slides showed the help desk and admin pages with "Could not load the document list: Request failed (HTTP 500)" and "Indexed documents (0)".
+- The app log had the cause: `KeyError: 'document_pages'` in `ChunkIndex.list_documents`.
+- The owner asked for the fix and for a review of the code for other faults before Friday.
+
+**The 500 (a fault of D-050):**
+- The document list reads the document-level fields (pages, chunks, uploader, SHA-256) from the point at position 0, which was always the first chunk (D-043: pass-1 passages take positions after the last chunk).
+- The guardrail keeps a flagged chunk's own position. When it flagged the first chunk, position 0 became a withheld passage without those fields, and the list failed for every user.
+- It happened in development with the guardrail's test upload (`windows.pdf`, one chunk, flagged). It cannot happen on Friday: the guardrail is off, and pass 1 never takes position 0.
+
+**Decision:**
+- **The document fields go on the position-0 point, whatever it is:** the first chunk, or the withheld passage that took its place (`index._document_fields`, also in `_withheld_payload`). Released or rejected, the document stays listed.
+- **One damaged point never takes the list down:** a position-0 point without the fields is left out and logged (`_document_record`). The development index still holds one such point, written before the fix: its document is left out until it is uploaded again after deletion.
+- **A released guardrail chunk is restored exactly:** `WithheldPassage` gains `section`, `kind` and `pages` (defaults for pass 1), which the guardrail copies from the chunk. Before, a released table chunk came back as text, without its section and its later pages, against what D-050 said.
+
+**Found in the review and fixed:**
+- **`GET /api/documents` answered 500 when Qdrant was down:** now 503 "The document index is unavailable", as uploads and the review of withheld passages already did.
+- **The installer saved the app and vLLM logs unmasked:** only the transcript and the probe output were masked. The secret check would have reported a leak, but the file kept the secret. Both are now masked before they reach the disk.
+- **The memory advice for vLLM was wrong for one error** (runbook 1, step 2, the installer and `release-day-steps.md` disagreed):
+  - "Free memory on device … is less than desired GPU memory utilization" means the share asks for more than is free: the share must go **down**;
+  - "No available memory for the cache blocks" or "… larger than the available KV cache memory" means the KV cache does not fit: `--kv-cache-dtype fp8`, then the share may go **up**;
+  - "CUDA out of memory": `--enforce-eager`.
+  - The installer now names the remedy from the error in the log (`memory_advice`); the runbook and the day's steps say the same.
+
+**Reviewed, no fault found:**
+- Every other direct payload read (`document_id`, `page`, `text`, `position`) exists on every point, chunks and withheld passages alike.
+- Frontend: no `innerHTML` or HTML parsing of model or document text.
+- No swallowed exceptions; every HTTP client has a timeout; no token or password in a log call.
+- Chat state and proposals: every access under a lock; `take` is atomic, so two concurrent `confirm` messages cannot write twice.
+- Letters (D-048): size and time limits, no text in logs or audit records, quarantined text never reaches the model.
+- The guardrail: every model error becomes "unrated", so withheld (fail closed); never a failed upload.
+
+**Accepted limit:** with the guardrail on, a document whose every chunk is flagged returns `201 ready` with nothing searchable until the administrator releases it. The guardrail is off on Friday.
+
+**Tests:** 10 new: the document list with a withheld first chunk over HTTP, before and after release; a damaged point left out and logged; a withheld first chunk carrying the document and its shape; the list as 503 when the index is down; the saved logs masked; the memory advice for each error. The development index was listed with the fix: 13 documents instead of a 500, the old damaged point left out with a warning.

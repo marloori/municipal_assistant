@@ -551,5 +551,6 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 | D-048 | "Explain my letter" and "Explain a letter": read in memory, attached to the chat, never stored |
 | D-049 | Phase 2 without the earlier turns: a switch, measured; `false` recommended for the release |
 | D-050 | The LLM guardrail at ingestion: the chat model rates each chunk; off by default |
+| D-051 | Pre-release review: the document list with a withheld first chunk, outages as 503, masked logs, memory advice by error |
 
 *Sections to complete as the work progresses: 3.3 and 8 (after Step 6), 12 (acceptance results), 13 (run on the Spark), plus a final section with the go/no-go record of 4 December.*

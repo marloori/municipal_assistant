@@ -1,11 +1,21 @@
 # Project status and where to resume
 
-**Updated: 2026-12-03 morning (Thursday). Release: Friday 4 December 2026.**
+**Updated: 2026-12-03 afternoon (Thursday). Release: Friday 4 December 2026.**
 
-This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-049; D-034 to D-039 are Lorenzo's).
+This file is the entry point for a new conversation: read it after `CLAUDE.md`. The day-by-day history is in `docs/journal/`, and the reasons behind each choice are in `docs/decisions.md` (D-001 to D-051; D-034 to D-039 are Lorenzo's).
 
 ## Resume here (next session)
 
+- **3 Dec afternoon (journal [2026-12-03](journal/2026-12-03.md), part 2):**
+  - **Lorenzo merged PRs #16, #17, #18 into `develop` (`353b8dd`)**, identical to our `c36b3d2`. `main` is not updated yet; the PR `develop` -> `main` is a fast-forward (`main` is an ancestor).
+  - **`develop` verified end to end:** pytest 1014, frontend 84/84, ruff and ty clean; on a throwaway empty Qdrant: SM-01 GO, then acceptance GO 8/8 with the corpus uploaded over HTTP; retrieval gate recall@10 96.9 %; browser checks chat 17/17, letters 20/20, withheld content 29/29, admin 23/23; no secret in 20 log and result files.
+  - Lorenzo's dashboard (D-039) opened on live traces (Phoenix on 127.0.0.1:6006, app with `TRACE_ENABLED=true`): no error.
+  - **Branch `fix/release-review` (from `develop` `353b8dd`): the owner asked for a direct push to `develop`, without a PR (a fast-forward).** Lorenzo has not reviewed it: he sees it in the PR `develop` -> `main`.
+    - **D-051:** the HTTP 500 of the document list seen in the slides (a first chunk withheld by the guardrail had no document fields); `GET /api/documents` as 503 when Qdrant is down; the installer masks the saved app and vLLM logs; the vLLM memory advice by error in the installer, the runbook and the day's steps.
+    - **Diagrams:** `workflow-1-architecture-vertical` (top to bottom, content of 3 Dec) and `workflow-4-tests-evidence`, the slide of the test command, the baseline results and one piece of evidence (email 19), read from an acceptance run.
+    - Tests: 1024 passed with Postgres up; frontend 84/84.
+  - **Next:** tell Lorenzo that `develop` moved (D-051); then `develop` -> `main`, the final run, and new images of `workflow-3-release` (numbers out of date) and `workflow-4` from that run; retake the help desk and admin screenshots (the list now shows 13 documents).
+  - State left: everything stopped (app, dummy, Phoenix, dashboard; Ollama unloaded); Postgres and Qdrant were started again for the tests.
 - **3 Dec (journal [2026-12-03](journal/2026-12-03.md)):** the owner tested and approved. Committed and pushed on a **new branch `feat/explain-letter`**, made from `feat/quarantine-review` (`9765b09`), which is unchanged. Lorenzo merges both into `develop`, `feat/quarantine-review` first.
   - `develop` unchanged at `1680601`; `feat/quarantine-review` is 5 commits above it, `feat/explain-letter` 4 more.
   - **"Explain my letter" / "Explain a letter" built (D-048):** `POST /api/letters/explain`, read in memory with the upload's safety checks and OCR, attached to the chat, never stored. Blocked content never reaches the model; staff warned, residents not; `letter_flagged` in the audit log. Browser check `letter-flow.browser.mjs` 20/20.
