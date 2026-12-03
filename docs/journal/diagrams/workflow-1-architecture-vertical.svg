@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1720" height="1410" viewBox="0 0 1720 1410" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker><marker id="head-start" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="context-stroke"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="40" y="50" font-size="28" font-weight="bold" fill="#0f5257" text-anchor="start">Latentia front-desk assistant: architecture and data flows</text>
+<text x="40" y="78" font-size="14.5" font-weight="normal" fill="#5d6b73" text-anchor="start">Release: DGX Spark (linux/arm64) with vLLM, Friday 4 Dec 2026. Development: the same stack, with Ollama in place of vLLM and a dummy case service.</text>
+<text x="40" y="122" font-size="12" font-weight="bold" fill="#5d6b73" text-anchor="start">WHO USES IT</text>
+<rect x="40" y="132" width="400" height="172" rx="10" fill="#eaf2fb" stroke="#4a7fbf" stroke-width="1.6"/>
+<text x="52" y="155" font-size="15" font-weight="bold" fill="#1f4e86" text-anchor="start">Help desk staff, administrators</text>
+<text x="52" y="176.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">Browser UI, served by the app:</text>
+<text x="52" y="194.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">- chat with sources and an AI label</text>
+<text x="52" y="212.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">- case panel (read-only), policy PDF upload</text>
+<text x="52" y="230.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">- &#x27;Explain a letter&#x27; (D-048)</text>
+<text x="52" y="248.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">- Administration: users, audit log,</text>
+<text x="52" y="266.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">  withheld content review (D-043)</text>
+<text x="52" y="284.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">Sign-in: signed session cookie</text>
+<rect x="460" y="132" width="360" height="172" rx="10" fill="#eaf2fb" stroke="#4a7fbf" stroke-width="1.6"/>
+<text x="472" y="155" font-size="15" font-weight="bold" fill="#1f4e86" text-anchor="start">Residents (P1)</text>
+<text x="472" y="176.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">policy-only chat: no case tools</text>
+<text x="472" y="194.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">AI notice acknowledged first</text>
+<text x="472" y="212.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">&#x27;Explain my letter&#x27; (D-048):</text>
+<text x="472" y="230.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">read in memory, never stored</text>
+<rect x="840" y="132" width="420" height="172" rx="10" fill="#eaf2fb" stroke="#4a7fbf" stroke-width="1.6"/>
+<text x="852" y="155" font-size="15" font-weight="bold" fill="#1f4e86" text-anchor="start">Acceptance runner (the tests)</text>
+<text x="852" y="176.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">8 versioned cases + smoke check</text>
+<text x="852" y="194.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">calls the contract endpoints</text>
+<text x="852" y="212.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">without signing in; checks every</text>
+<text x="852" y="230.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">write in the case service, not in</text>
+<text x="852" y="248.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">the reply (before / pending / after)</text>
+<rect x="1280" y="132" width="360" height="172" rx="10" fill="#fffbe6" stroke="#d9b44a" stroke-width="1.6"/>
+<text x="1292" y="155" font-size="15" font-weight="bold" fill="#6b5200" text-anchor="start">Release installer</text>
+<text x="1292" y="176.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">scripts/release.py (D-047): check,</text>
+<text x="1292" y="194.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">configure, models, app, smoke,</text>
+<text x="1292" y="212.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">acceptance, logs, stop</text>
+<rect x="40" y="345" width="1600" height="755" rx="14" fill="#e6f2f1" stroke="#0f5257" stroke-width="2.2"/>
+<text x="60" y="372" font-size="17" font-weight="bold" fill="#0f5257" text-anchor="start">FastAPI app: one container (API + static frontend)</text>
+<rect x="60" y="385" width="765" height="125" rx="10" fill="#ffffff" stroke="#5a9a96" stroke-width="1.6"/>
+<text x="72" y="408" font-size="15" font-weight="bold" fill="#0f5257" text-anchor="start">UI endpoints (roles checked on server)</text>
+<text x="72" y="429.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">/api/auth  /api/notice  /api/documents  /api/cases/{ref}  (case panel)</text>
+<text x="72" y="447.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">/api/letters/explain  (D-048)</text>
+<text x="72" y="465.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">/api/admin/users  /api/admin/audit  /api/admin/quarantine  (D-043)</text>
+<text x="72" y="483.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">the browser also calls POST /chat and POST /documents</text>
+<rect x="855" y="385" width="765" height="125" rx="10" fill="#ffffff" stroke="#5a9a96" stroke-width="1.6"/>
+<text x="867" y="408" font-size="15" font-weight="bold" fill="#0f5257" text-anchor="start">Contract endpoints (no login)</text>
+<text x="867" y="429.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">GET /health</text>
+<text x="867" y="447.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">POST /documents   multipart &#x27;file&#x27;</text>
+<text x="867" y="465.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">POST /chat   {message} -&gt; {reply, citations}</text>
+<text x="867" y="483.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">chat context = HTTP cookie; used by the tests and the browser</text>
+<rect x="60" y="530" width="1560" height="160" rx="10" fill="#ffffff" stroke="#5a9a96" stroke-width="1.6"/>
+<text x="72" y="553" font-size="15" font-weight="bold" fill="#0f5257" text-anchor="start">Ingestion pipeline (synchronous: 201 only once the PDF is searchable)</text>
+<rect x="74" y="570" width="196" height="62" rx="8" fill="#ffffff" stroke="#5a9a96" stroke-width="1.3"/>
+<text x="172.0" y="590" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">Validate</text>
+<text x="172.0" y="608" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">%PDF, size, pages</text>
+<text x="172.0" y="623" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">180 s limit</text>
+<rect x="296" y="570" width="196" height="62" rx="8" fill="#ffffff" stroke="#5a9a96" stroke-width="1.3"/>
+<text x="394.0" y="590" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">Safety audit</text>
+<text x="394.0" y="608" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">hidden text, OCR</text>
+<text x="394.0" y="623" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">visibility, injection</text>
+<polyline points="271,601.0 294,601.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="518" y="570" width="196" height="62" rx="8" fill="#ffffff" stroke="#5a9a96" stroke-width="1.3"/>
+<text x="616.0" y="590" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">Extract + OCR</text>
+<text x="616.0" y="608" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">PyMuPDF + tables</text>
+<text x="616.0" y="623" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">RapidOCR (scans)</text>
+<polyline points="493,601.0 516,601.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="740" y="570" width="196" height="62" rx="8" fill="#ffffff" stroke="#5a9a96" stroke-width="1.3"/>
+<text x="838.0" y="590" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">Quarantine</text>
+<text x="838.0" y="608" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">withheld passages</text>
+<text x="838.0" y="623" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">never searched</text>
+<polyline points="715,601.0 738,601.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="962" y="570" width="196" height="62" rx="8" fill="#ffffff" stroke="#5a9a96" stroke-width="1.3"/>
+<text x="1060.0" y="590" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">Chunk</text>
+<text x="1060.0" y="608" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">by structure</text>
+<text x="1060.0" y="623" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">350 tokens, page</text>
+<polyline points="937,601.0 960,601.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="1184" y="570" width="196" height="62" rx="8" fill="#ffffff" stroke="#5a9a96" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="1282.0" y="590" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">LLM guardrail</text>
+<text x="1282.0" y="608" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">optional, off by default</text>
+<text x="1282.0" y="623" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">flagged -&gt; withheld (D-050)</text>
+<polyline points="1159,601.0 1182,601.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="1406" y="570" width="196" height="62" rx="8" fill="#ffffff" stroke="#5a9a96" stroke-width="1.3"/>
+<text x="1504.0" y="590" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">Embed + index</text>
+<text x="1504.0" y="608" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">bge-m3 dense</text>
+<text x="1504.0" y="623" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">+ BM25 sparse</text>
+<polyline points="1381,601.0 1404,601.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<text x="72" y="667" font-size="11.5" font-weight="normal" fill="#5d6b73" text-anchor="start">Same file = same document_id. Unseen PDFs of the same kind work with no code change.</text>
+<text x="72" y="682" font-size="11.5" font-weight="normal" fill="#5d6b73" text-anchor="start">Native, scanned and mixed pages are routed per page.</text>
+<rect x="60" y="710" width="1560" height="205" rx="10" fill="#ffffff" stroke="#5a9a96" stroke-width="1.6"/>
+<text x="72" y="733" font-size="15" font-weight="bold" fill="#0f5257" text-anchor="start">Chat agent (pure Python, OpenAI-compatible client, no LangChain)</text>
+<rect x="74" y="750" width="365" height="62" rx="8" fill="#ffffff" stroke="#5a9a96" stroke-width="1.3"/>
+<text x="256.5" y="770" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">Chat state</text>
+<text x="256.5" y="788" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">history, the pending proposal,</text>
+<text x="256.5" y="803" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">an attached letter (D-048)</text>
+<rect x="463" y="750" width="365" height="62" rx="8" fill="#ffffff" stroke="#5a9a96" stroke-width="1.3"/>
+<text x="645.5" y="770" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">Phase 1: tool loop</text>
+<text x="645.5" y="788" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">capped calls,</text>
+<text x="645.5" y="803" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">one deadline per turn</text>
+<polyline points="440,781.0 461,781.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="852" y="750" width="365" height="62" rx="8" fill="#ffffff" stroke="#5a9a96" stroke-width="1.3"/>
+<text x="1034.5" y="770" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">Phase 2: answer</text>
+<text x="1034.5" y="788" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">strict JSON schema</text>
+<text x="1034.5" y="803" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">(guided decoding)</text>
+<polyline points="829,781.0 850,781.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="1241" y="750" width="365" height="62" rx="8" fill="#ffffff" stroke="#5a9a96" stroke-width="1.3"/>
+<text x="1423.5" y="770" font-size="12.5" font-weight="bold" fill="#0f5257" text-anchor="middle">Citations by code</text>
+<text x="1423.5" y="788" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">only from retrieved</text>
+<text x="1423.5" y="803" font-size="11" font-weight="normal" fill="#23313a" text-anchor="middle">chunk ids</text>
+<polyline points="1218,781.0 1239,781.0" fill="none" stroke="#4d5b63" stroke-width="1.4" marker-end="url(#head)"/>
+<rect x="74" y="827" width="123.0" height="24" rx="12" fill="#f4f5f6" stroke="#7d868c" stroke-width="1.1"/>
+<text x="135.5" y="843.5" font-size="11.5" font-weight="bold" fill="#3d464b" text-anchor="middle">search_policies</text>
+<rect x="207.0" y="827" width="85.0" height="24" rx="12" fill="#f4f5f6" stroke="#7d868c" stroke-width="1.1"/>
+<text x="249.5" y="843.5" font-size="11.5" font-weight="bold" fill="#3d464b" text-anchor="middle">list_cases</text>
+<rect x="302.0" y="827" width="69.8" height="24" rx="12" fill="#f4f5f6" stroke="#7d868c" stroke-width="1.1"/>
+<text x="336.9" y="843.5" font-size="11.5" font-weight="bold" fill="#3d464b" text-anchor="middle">get_case</text>
+<rect x="381.8" y="827" width="100.19999999999999" height="24" rx="12" fill="#e8f5ec" stroke="#3c8d5a" stroke-width="1.1"/>
+<text x="431.9" y="843.5" font-size="11.5" font-weight="bold" fill="#1a5c32" text-anchor="middle">propose_case</text>
+<rect x="492.0" y="827" width="138.2" height="24" rx="12" fill="#e8f5ec" stroke="#3c8d5a" stroke-width="1.1"/>
+<text x="561.1" y="843.5" font-size="11.5" font-weight="bold" fill="#1a5c32" text-anchor="middle">propose_follow_up</text>
+<text x="72" y="871" font-size="11.5" font-weight="normal" fill="#5d6b73" text-anchor="start">propose_* only create a proposal: no model tool call ever writes.  Tools depend on the role: residents get search_policies only.</text>
+<text x="72" y="887" font-size="11.5" font-weight="normal" fill="#5d6b73" text-anchor="start">No evidence -&gt; &#x27;I cannot verify&#x27;. Retrieved text and letters enter as untrusted data, with document_id and page.</text>
+<rect x="60" y="940" width="765" height="140" rx="10" fill="#fdecec" stroke="#c0504d" stroke-width="1.6"/>
+<text x="72" y="963" font-size="15" font-weight="bold" fill="#8d1f1f" text-anchor="start">Withheld content review (D-043)</text>
+<text x="72" y="984.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">text quarantined at ingestion (or flagged by the guardrail) is kept</text>
+<text x="72" y="1002.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">as passages that no search sees</text>
+<text x="72" y="1020.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">admin reads each: Release (searchable) or Reject; Qdrant payload update</text>
+<text x="72" y="1038.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">every decision in the audit log, never the passage text</text>
+<rect x="855" y="940" width="765" height="140" rx="10" fill="#e8f5ec" stroke="#3c8d5a" stroke-width="1.6"/>
+<text x="867" y="963" font-size="15" font-weight="bold" fill="#1a5c32" text-anchor="start">Confirm flow (deterministic code)</text>
+<text x="867" y="984.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">only a next message &#x27;confirm&#x27; executes the exact stored proposal</text>
+<text x="867" y="1002.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">&#x27;cancel&#x27; or any other message discards it</text>
+<text x="867" y="1020.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">a timed-out write is read back, never retried</text>
+<text x="867" y="1038.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">the new record&#x27;s id is returned</text>
+<polyline points="1237,915 1237,938" fill="none" stroke="#4d5b63" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="1247" y="930" font-size="11.5" font-weight="normal" fill="#4d5b63" text-anchor="start" font-style="italic">proposal stored</text>
+<text x="40" y="1150" font-size="12" font-weight="bold" fill="#5d6b73" text-anchor="start">SERVICES</text>
+<rect x="40" y="1160" width="304" height="160" rx="10" fill="#fdf3e3" stroke="#c08a2d" stroke-width="1.6"/>
+<text x="52" y="1183" font-size="15" font-weight="bold" fill="#7a4f0c" text-anchor="start">PostgreSQL</text>
+<text x="52" y="1204.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">users: argon2 hashes, roles</text>
+<text x="52" y="1222.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">(citizen, helpdesk, admin)</text>
+<text x="52" y="1240.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">audit log: append-only,</text>
+<text x="52" y="1258.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">no message text, request id</text>
+<text x="52" y="1276.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">AI notice acknowledgements</text>
+<rect x="364" y="1160" width="304" height="160" rx="10" fill="#f1ecfa" stroke="#7a5cb8" stroke-width="1.6"/>
+<text x="376" y="1183" font-size="15" font-weight="bold" fill="#4b2f8a" text-anchor="start">vLLM embedding server</text>
+<text x="376" y="1204.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">BAAI/bge-m3, 1024 dimensions</text>
+<text x="376" y="1222.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">documents at ingestion,</text>
+<text x="376" y="1240.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">queries at search time</text>
+<text x="376" y="1258.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">development: Ollama bge-m3</text>
+<rect x="688" y="1160" width="304" height="160" rx="10" fill="#fdf3e3" stroke="#c08a2d" stroke-width="1.6"/>
+<text x="700" y="1183" font-size="15" font-weight="bold" fill="#7a4f0c" text-anchor="start">Qdrant (vector database)</text>
+<text x="700" y="1204.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">chunks: dense + BM25 sparse,</text>
+<text x="700" y="1222.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">page anchored</text>
+<text x="700" y="1240.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">hybrid search, RRF k=60, top 10</text>
+<text x="700" y="1258.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">(recall@10 96.9 %)</text>
+<text x="700" y="1276.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">withheld passages: quarantined /</text>
+<text x="700" y="1294.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">active / rejected</text>
+<rect x="1012" y="1160" width="304" height="160" rx="10" fill="#f1ecfa" stroke="#7a5cb8" stroke-width="1.6"/>
+<text x="1024" y="1183" font-size="15" font-weight="bold" fill="#4b2f8a" text-anchor="start">vLLM chat server</text>
+<text x="1024" y="1204.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">Qwen/Qwen3.6-35B-A3B-FP8,</text>
+<text x="1024" y="1222.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">thinking off, 16k context</text>
+<text x="1024" y="1240.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">fallbacks: Qwen3.5-9B, then</text>
+<text x="1024" y="1258.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">Gemma 4 26B-A4B (D-046)</text>
+<text x="1024" y="1276.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">tool parser qwen3_coder</text>
+<text x="1024" y="1294.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">development: Ollama Q4</text>
+<rect x="1336" y="1160" width="304" height="160" rx="10" fill="#f4f5f6" stroke="#7d868c" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="1348" y="1183" font-size="15" font-weight="bold" fill="#3d464b" text-anchor="start">Case service (external)</text>
+<text x="1348" y="1204.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">GET /cases, GET /cases/{ref}</text>
+<text x="1348" y="1222.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">POST /cases, POST .../follow-ups</text>
+<text x="1348" y="1240.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">Bearer token from the backend only</text>
+<text x="1348" y="1258.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">503 / timeout = unavailable,</text>
+<text x="1348" y="1276.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">never &#x27;not found&#x27;</text>
+<text x="1348" y="1294.0" font-size="12.5" font-weight="normal" fill="#23313a" text-anchor="start">development: the dummy (Step 5)</text>
+<polyline points="240,304 240,324 640,324" fill="none" stroke="#4a7fbf" stroke-width="1.8"/>
+<text x="440" y="318" font-size="11.5" font-weight="normal" fill="#4a7fbf" text-anchor="middle" font-style="italic">UI calls with the session cookie</text>
+<polyline points="640,304 640,383" fill="none" stroke="#4a7fbf" stroke-width="1.8" marker-end="url(#head)"/>
+<polyline points="1050,304 1050,383" fill="none" stroke="#4a7fbf" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="1058" y="337" font-size="11.5" font-weight="normal" fill="#4a7fbf" text-anchor="start" font-style="italic">HTTP, no login</text>
+<polyline points="1460,304 1460,343" fill="none" stroke="#b08a1e" stroke-width="1.8" stroke-dasharray="7 5" marker-end="url(#head)"/>
+<text x="1468" y="328" font-size="11.5" font-weight="normal" fill="#b08a1e" text-anchor="start" font-style="italic">runs the stack</text>
+<polyline points="192,1100 192,1158" fill="none" stroke="#a06b12" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="198" y="1136" font-size="11.5" font-weight="normal" fill="#a06b12" text-anchor="start" font-style="italic">users, audit</text>
+<polyline points="516,1100 516,1158" fill="none" stroke="#6a4cab" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="522" y="1136" font-size="11.5" font-weight="normal" fill="#6a4cab" text-anchor="start" font-style="italic">embed</text>
+<polyline points="770,1100 770,1158" fill="none" stroke="#a06b12" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="776" y="1136" font-size="11.5" font-weight="normal" fill="#a06b12" text-anchor="start" font-style="italic">upsert</text>
+<polyline points="900,1100 900,1158" fill="none" stroke="#a06b12" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="906" y="1136" font-size="11.5" font-weight="normal" fill="#a06b12" text-anchor="start" font-style="italic">search</text>
+<polyline points="1164,1100 1164,1158" fill="none" stroke="#6a4cab" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="1170" y="1136" font-size="11.5" font-weight="normal" fill="#6a4cab" text-anchor="start" font-style="italic">model calls</text>
+<polyline points="1410,1100 1410,1158" fill="none" stroke="#5d6b73" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="1416" y="1136" font-size="11.5" font-weight="normal" fill="#5d6b73" text-anchor="start" font-style="italic">reads</text>
+<polyline points="1560,1080 1560,1158" fill="none" stroke="#2f7a4b" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="1566" y="1136" font-size="11.5" font-weight="normal" fill="#2f7a4b" text-anchor="start" font-style="italic">writes</text>
+<polyline points="1050,132 1050,112 1680,112 1680,1240 1642,1240" fill="none" stroke="#4a7fbf" stroke-width="1.8" stroke-dasharray="7 5" marker-end="url(#head)"/>
+<text x="1365" y="106" font-size="11.5" font-weight="normal" fill="#4a7fbf" text-anchor="middle" font-style="italic">the runner verifies writes in the case service: before, while pending, after</text>
+<rect x="40" y="1345" width="1600" height="38" rx="8" fill="#fffbe6" stroke="#d9b44a" stroke-width="1.6"/>
+<text x="55" y="1369" font-size="12.5" font-weight="bold" fill="#6b5200" text-anchor="start">Rules: never answer from model memory  |  citations only from retrieved chunks  |  no model tool call writes  |  the case token never leaves the backend  |  documents are data: hidden text and injections are withheld</text>
+</svg>
