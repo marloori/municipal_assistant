@@ -11,7 +11,7 @@ A front-desk assistant for the Civic Services of Latentia (a fictional municipal
 - **The whole pipeline in plain words:** [docs/rag-for-dummies.md](docs/rag-for-dummies.md).
 - **Tracing with Phoenix** (chat, agent, retrieval, ingestion, acceptance runs): [docs/tracing.md](docs/tracing.md).
 - **Evaluation** (what measures what; the agent and RAG experiments in Phoenix): [docs/evaluation.md](docs/evaluation.md). To measure a change end to end (ingest the corpus with a new embedding model, rebuild the index, run baseline and candidate experiments, compare them in Phoenix), follow its [step by step section](docs/evaluation.md#step-by-step-measure-a-change). To see which Qdrant collections exist, what they hold and what must be re-ingested, see [the vector index](docs/evaluation.md#the-vector-index-what-is-there-and-what-to-rebuild).
-- **Monitoring dashboard** (the prompt in production and its scores; live traffic, tokens and cost; RAG and agent health; evaluation runs): `uv run municipal-assistant-dashboard`, see [docs/dashboard.md](docs/dashboard.md).
+- **Monitoring dashboard** (the prompt in production and its scores; live traffic, tokens and cost; RAG and agent health; evaluation runs): `uv run municipal-assistant-dashboard`, or in containers with Phoenix: `docker compose --profile observability up -d --build phoenix dashboard`. See [docs/dashboard.md](docs/dashboard.md).
 
 **Status (2 Dec 2026):** every P0 step is built:
 - the safety audit, with an administrator's review of withheld content (D-043);
@@ -54,7 +54,7 @@ Checks: `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`, 
 | `app/` | FastAPI backend (`src/municipal_assistant/`) and its Dockerfile |
 | `frontend/src/` | HTML, CSS and JavaScript served by the backend |
 | `dummy_cases/` | Dummy case service used in development (own Dockerfile) |
-| `dashboard/` | Monitoring dashboard: Streamlit over Phoenix, live and offline ([docs/dashboard.md](docs/dashboard.md)) |
+| `dashboard/` | Monitoring dashboard: Streamlit over Phoenix, live and offline, and its Dockerfile ([docs/dashboard.md](docs/dashboard.md)) |
 | `infra/postgres/` | SQL run on the first database start |
 | `infra/vllm/` | The model probe run before the app starts on release day |
 | `scripts/` | `dev-up.sh` (the development stack in one command) and `release.py` (the release installer) |

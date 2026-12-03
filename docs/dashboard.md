@@ -20,6 +20,18 @@ uv run municipal-assistant-dashboard       # http://127.0.0.1:8501
 - It reads the same `.env` as the app.
 - Live data exists only while the app traces: `--trace` or `TRACE_ENABLED=true` (docs/tracing.md). Evaluation data appears after `municipal-assistant-agent-eval run` (docs/evaluation.md).
 
+**In containers**, next to the compose stack: the dashboard and Phoenix share the `observability` profile.
+
+```bash
+docker compose --profile observability up -d --build phoenix dashboard   # http://127.0.0.1:8501
+```
+
+- The image (`dashboard/Dockerfile`, tag `latentia-dashboard:${DASHBOARD_TAG:-dev}`) holds the dashboard and the app's settings and prompt files. It needs no database, model or token, and compose passes it no secret.
+- It reads the `phoenix` service at `http://phoenix:6006`. To read another Phoenix, set `CONTAINER_PHOENIX_BASE_URL`; the `phoenix` service is then optional.
+- The settings below reach it from `.env` through compose, except `PROMPT_AGENT_*`: like the app container, it uses the latest prompt files of the image.
+- The port is published on `127.0.0.1` only (`DASHBOARD_PORT`, default 8501). From another machine, use an SSH tunnel: `ssh -L 8501:127.0.0.1:8501 <user>@<host>`.
+- For the app's live traffic to show, the app must trace: `TRACE_ENABLED=true` in `.env`.
+
 **Without traffic**, to see every panel filled with invented data:
 
 ```bash

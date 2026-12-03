@@ -1,5 +1,5 @@
-# Development and release compose of this branch: databases, the app and the dummy case
-# service. To be merged with Lorenzo's compose.yaml (he owns compose; dashboard to come).
+# Development and release compose: databases, the app and the dummy case service, plus
+# Phoenix and the monitoring dashboard behind the `observability` profile.
 # Host ports are bound to 127.0.0.1 so nothing is reachable from the LAN, except the app when
 # APP_BIND says otherwise (release day, see docs/release-runbook.md).
 name: latentia
@@ -121,6 +121,36 @@ services:
       - "127.0.0.1:${PHOENIX_PORT:-6006}:6006"  # UI and OTLP over HTTP (/v1/traces)
     volumes:
       - phoenix_data:/mnt/data
+
+  dashboard:
+    # Monitoring dashboard (docs/dashboard.md, D-039): Streamlit over Phoenix, read-only.
+    # Optional, with Phoenix:
+    #   docker compose --profile observability up -d --build phoenix dashboard
+    image: latentia-dashboard:${DASHBOARD_TAG:-dev}
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+    profiles: ["observability"]
+    # Only what the dashboard reads, listed one by one: it gets no secret. The PROMPT_AGENT_*
+    # variables are left out on purpose, as for the app: the header compares the prompts the
+    # app served with the ones selected here, and both then use the latest files.
+    environment:
+      PHOENIX_BASE_URL: ${CONTAINER_PHOENIX_BASE_URL:-http://phoenix:6006}
+      PHOENIX_PROJECT_NAME: ${PHOENIX_PROJECT_NAME:-municipal-assistant}
+      DASHBOARD_REFRESH_S: ${DASHBOARD_REFRESH_S:-}
+      DASHBOARD_MAX_SPANS: ${DASHBOARD_MAX_SPANS:-}
+      DASHBOARD_PRICE_INPUT_PER_MTOK: ${DASHBOARD_PRICE_INPUT_PER_MTOK:-}
+      DASHBOARD_PRICE_OUTPUT_PER_MTOK: ${DASHBOARD_PRICE_OUTPUT_PER_MTOK:-}
+      DASHBOARD_CURRENCY: ${DASHBOARD_CURRENCY:-}
+    ports:
+      # No sign-in and operational data: bound to 127.0.0.1, reached over an SSH tunnel.
+      - "127.0.0.1:${DASHBOARD_PORT:-8501}:8501"
+    depends_on:
+      phoenix:
+        condition: service_started
+        # With CONTAINER_PHOENIX_BASE_URL pointing elsewhere, Phoenix need not run here.
+        required: false
+    # The image has its own HEALTHCHECK on Streamlit's /_stcore/health.
 
 volumes:
   qdrant_data:

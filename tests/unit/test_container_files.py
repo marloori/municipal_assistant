@@ -1,11 +1,16 @@
 """Guards on the container build files: secrets and bulky inputs never reach an image."""
 
 import re
+import tomllib
 from fnmatch import fnmatch
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-DOCKERFILES = [REPO / "app" / "Dockerfile", REPO / "dummy_cases" / "Dockerfile"]
+DOCKERFILES = [
+    REPO / "app" / "Dockerfile",
+    REPO / "dummy_cases" / "Dockerfile",
+    REPO / "dashboard" / "Dockerfile",
+]
 
 
 def dockerignore_lines() -> list[str]:
@@ -45,6 +50,18 @@ def test_dockerfiles_run_as_a_non_root_user_with_a_healthcheck() -> None:
         assert "HEALTHCHECK" in text, dockerfile
 
 
+def test_dockerfiles_copy_every_workspace_member_before_uv_sync() -> None:
+    """uv reads the whole workspace: a member without its pyproject.toml fails the build."""
+    workspace = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
+    members = workspace["tool"]["uv"]["workspace"]["members"]
+    for dockerfile in DOCKERFILES:
+        text = dockerfile.read_text(encoding="utf-8")
+        first_sync = text.index("RUN uv sync")
+        for member in members:
+            copy = f"COPY {member}/pyproject.toml {member}/pyproject.toml"
+            assert copy in text[:first_sync], (dockerfile.parent.name, member)
+
+
 def test_the_app_image_gets_the_notice_texts() -> None:
     """Without the notice files the app refuses to start (D-023), so the image must contain them."""
     dockerfile = (REPO / "app" / "Dockerfile").read_text(encoding="utf-8")
@@ -58,16 +75,29 @@ def test_the_app_image_gets_the_notice_texts() -> None:
             assert not excluded, (relative, pattern)
 
 
-def app_service_environment() -> set[str]:
-    """Names of the variables compose passes to the app container (listed one by one)."""
+def service_environment(service: str) -> set[str]:
+    """Names of the variables compose passes to a service (listed one by one)."""
     text = (REPO / "compose.yaml").read_text(encoding="utf-8")
-    block = re.search(r"^  app:\n(.*?)(?=^  \S|^\S)", text, re.MULTILINE | re.DOTALL)
-    assert block, "no app service in compose.yaml"
+    block = re.search(rf"^  {service}:\n(.*?)(?=^  \S|^\S)", text, re.MULTILINE | re.DOTALL)
+    assert block, f"no {service} service in compose.yaml"
     environment = re.search(
         r"^    environment:\n((?:^      .*\n|^\s*\n)+)", block.group(1), re.MULTILINE
     )
-    assert environment, "the app service has no environment block"
+    assert environment, f"the {service} service has no environment block"
     return set(re.findall(r"^      ([A-Z][A-Z0-9_]*):", environment.group(1), re.MULTILINE))
+
+
+def app_service_environment() -> set[str]:
+    return service_environment("app")
+
+
+def test_the_dashboard_container_reads_phoenix_and_gets_no_secret() -> None:
+    """The dashboard only reads Phoenix (D-039): no database, model or case-service access."""
+    names = service_environment("dashboard")
+    assert {"PHOENIX_BASE_URL", "PHOENIX_PROJECT_NAME"} <= names
+    secret_prefixes = ("POSTGRES_", "CASE_SERVICE_", "SEED_", "SESSION_", "LLM_", "EMBEDDING_")
+    forbidden = [name for name in names if name.startswith(secret_prefixes)]
+    assert not forbidden, f"the dashboard must not receive: {forbidden}"
 
 
 def test_release_settings_reach_the_app_container() -> None:

@@ -13,10 +13,12 @@ COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 WORKDIR /srv
 # Workspace metadata first: the dependency layer is rebuilt only when the lock changes.
-# app/pyproject.toml is needed for uv to read the workspace; the app itself is not installed.
+# The other members' pyproject.toml files are needed for uv to read the workspace; they are
+# not installed.
 COPY pyproject.toml uv.lock ./
 COPY app/pyproject.toml app/pyproject.toml
 COPY dummy_cases/pyproject.toml dummy_cases/pyproject.toml
+COPY dashboard/pyproject.toml dashboard/pyproject.toml
 RUN uv sync --frozen --no-default-groups --package dummy-cases --no-install-workspace
 COPY dummy_cases/ dummy_cases/
 RUN uv sync --frozen --no-default-groups --package dummy-cases --no-editable
