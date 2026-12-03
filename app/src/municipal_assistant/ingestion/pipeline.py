@@ -25,6 +25,7 @@ from municipal_assistant.ingestion.chunking import chunk_document, chunk_quality
 from municipal_assistant.ingestion.deadline import Deadline, DeadlineExceeded
 from municipal_assistant.ingestion.embeddings import DenseEmbedder, sparse_document_vector
 from municipal_assistant.ingestion.extraction import DocumentContent, PageInput, build_content
+from municipal_assistant.ingestion.guardrail import Guardrail, screen_chunks
 from municipal_assistant.ingestion.index import ChunkIndex, DocumentRecord
 from municipal_assistant.ingestion.ocr import OcrEngine
 from municipal_assistant.ingestion.pdf_checks import UploadLimits
@@ -122,10 +123,13 @@ def ingest_pdf(
     max_tokens: int = 350,
     overlap_share: float = 0.12,
     deadline: Deadline | None = None,
+    guardrail: Guardrail | None = None,
 ) -> IngestResult:
     """Audit, extract, chunk, embed and index one PDF; returns only once it is searchable.
 
     Args:
+        guardrail: The LLM guardrail (D-050); None, the default, skips it. Chunks it
+            flags are stored as withheld passages for an administrator's review.
         deadline: The time allowed for this upload. It is checked before each page,
             before embedding and before indexing, so a document that runs out of
             time is rejected (`timed_out`) with nothing written to the index.
@@ -150,6 +154,7 @@ def ingest_pdf(
             max_tokens=max_tokens,
             overlap_share=overlap_share,
             deadline=deadline,
+            guardrail=guardrail,
         )
     except DeadlineExceeded as exceeded:
         message = (
@@ -172,6 +177,7 @@ def _ingest_new(
     max_tokens: int,
     overlap_share: float,
     deadline: Deadline | None,
+    guardrail: Guardrail | None = None,
 ) -> IngestResult:
     """The work of `ingest_pdf` for a file that is not indexed yet."""
     tracer = get_tracer()
@@ -208,6 +214,12 @@ def _ingest_new(
     withheld = withheld_passages(
         document_id, content.title, document_blocks(extraction.audit), len(chunks)
     )
+    screened = time.perf_counter()
+    if guardrail is not None:
+        # Pass 2 (D-050): what the model flags joins the passages withheld by pass 1.
+        chunks, flagged = screen_chunks(chunks, guardrail, deadline)
+        withheld = flagged + withheld
+    guarded = time.perf_counter()
 
     with tracer.start_as_current_span("ingestion.embed") as span:
         set_chain_kind(span)
@@ -224,7 +236,7 @@ def _ingest_new(
         dense, withheld_dense = vectors[: len(chunks)], vectors[len(chunks) :]
         sparse = [sparse_document_vector(chunk.embed_text) for chunk in chunks]
         withheld_sparse = [sparse_document_vector(passage.embed_text) for passage in withheld]
-        index.ensure_collection(len(dense[0]))
+        index.ensure_collection(len(vectors[0]))
         record = DocumentRecord(
             document_id=document_id,
             title=content.title,
@@ -240,7 +252,7 @@ def _ingest_new(
             {
                 "index.points": len(chunks) + len(withheld),
                 "index.withheld": len(withheld),
-                "index.dimensions": len(dense[0]),
+                "index.dimensions": len(vectors[0]),
             },
         )
     indexed = time.perf_counter()
@@ -253,9 +265,10 @@ def _ingest_new(
         withheld=len(withheld),
         seconds={
             "extract": round(extracted - started, 2),
-            "embed": round(embedded - extracted, 2),
+            "embed": round(embedded - extracted - (guarded - screened), 2),
             "index": round(indexed - embedded, 2),
-        },
+        }
+        | ({"guardrail": round(guarded - screened, 2)} if guardrail is not None else {}),
         quality=chunk_quality(chunks, content, max_tokens),
         audit=extraction.audit,
     )

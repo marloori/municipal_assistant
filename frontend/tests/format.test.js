@@ -219,6 +219,7 @@ describe("upload result and withheld passages (D-043)", () => {
     assert.equal(severityLabel("high"), "High");
     assert.equal(severityLabel("toString"), "toString");
     assert.equal(withheldSourceLabel("image"), "Text inside an image");
+    assert.equal(withheldSourceLabel("guardrail"), "Flagged by the guardrail model");
   });
 });
 

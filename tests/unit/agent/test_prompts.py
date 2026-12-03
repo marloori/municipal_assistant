@@ -25,6 +25,8 @@ LETTER_PROMPTS = (
     "letter_explain_staff",
     "letter_final",
 )
+# The guardrail prompt (D-050): always the highest version, no selector.
+GUARDRAIL_PROMPTS = ("guardrail",)
 
 # Content hashes of the prompt files already used (in traces, evaluations, Phoenix). A used
 # file never changes: a new text is a new version. Add a version here once it is used.
@@ -37,6 +39,8 @@ RELEASED = {
     "letter_explain_resident_v1.txt": "ae639b495ac4",
     "letter_explain_staff_v1.txt": "06363af237f7",
     "letter_final_v1.txt": "43ba9b4581d9",
+    # Measured on 3 Dec (D-050): corpus and planted attacks.
+    "guardrail_v1.txt": "1e8e204c1c17",
 }
 
 
@@ -145,7 +149,7 @@ def test_used_prompt_files_never_change() -> None:
 def test_every_prompt_version_has_a_changelog_entry() -> None:
     changelog = (loader.PROMPTS_DIR / "changelog.md").read_text(encoding="utf-8")
     entries = set(re.findall(r"^### (\w+ v\d+)$", changelog, flags=re.MULTILINE))
-    for name in AGENT_PROMPTS + LETTER_PROMPTS:
+    for name in AGENT_PROMPTS + LETTER_PROMPTS + GUARDRAIL_PROMPTS:
         for label in prompt_versions(name):
             assert f"{name} {label}" in entries, f"prompts/changelog.md: add '### {name} {label}'"
 

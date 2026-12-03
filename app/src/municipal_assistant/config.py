@@ -131,6 +131,12 @@ class Settings(BaseSettings):
     # Phase 2 (the strict-JSON answer) sees the earlier turns too. False: only the current
     # turn (its message, tool results and draft), which already used the history (D-049).
     chat_phase2_history: bool = Field(default=True, alias="CHAT_PHASE2_HISTORY")
+    # The LLM guardrail at ingestion (Step 3b pass 2, D-050): the chat model rates every
+    # chunk the safety checks passed; flagged chunks are withheld for review. Off by
+    # default: nobody reviews during an acceptance run, so a false alarm would hide a
+    # passage an answer needs.
+    guardrail_enabled: bool = Field(default=False, alias="GUARDRAIL_ENABLED")
+    guardrail_threshold: float = Field(default=0.5, gt=0, le=1, alias="GUARDRAIL_THRESHOLD")
     # Extra JSON fields of each model request, to switch reasoning ("thinking") off. Ollama:
     # {"reasoning_effort": "none"}; vLLM with Qwen: {"chat_template_kwargs":
     # {"enable_thinking": false}} (to verify on the Spark); empty: send nothing.

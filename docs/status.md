@@ -13,9 +13,14 @@ This file is the entry point for a new conversation: read it after `CLAUDE.md`. 
     - With `false`, the 9B's repeat was gone (40/40) and nothing measured degraded.
     - The 35B gave one NO-GO, AT-04's known first-turn citation miss, where both settings send identical messages; then a GO 8/8.
     - **Recommended `false` for Friday; to agree with Lorenzo,** because `compose.yaml` does not forward the variable: flip the default, or add the compose line.
+  - **LLM guardrail built (D-050), branch `feat/guardrail`** (from `feat/explain-letter`), committed and pushed. Step 3b pass 2:
+    - the chat model rates each chunk at ingestion, and flagged or unrated chunks become withheld passages for the admin;
+    - **off by default** (`GUARDRAIL_ENABLED`), and compose does not forward the variable, so it is off on Friday;
+    - measured on the 35B: corpus false alarms 0/134, harmless look-alikes 0/6, evasive attacks 9/10 (the deterministic rules catch 0/10), 0.46 s per chunk;
+    - 1014 tests.
   - **PR descriptions ready** (git-ignored): `output/pr/pr-quarantine-review.md` (D-043 to D-047, diagrams) and `output/pr/pr-explain-letter.md` (D-048, D-049).
   - Tests: 989 passed, frontend 84/84, ruff and ty clean.
-  - **State left running:** the app on :8000 on Ollama (`qwen3.6:35b-a3b`, default settings); the dummy on :8001. No vLLM container. The development index holds one test upload from 2 Dec (`dirty-easy-2-rent-statement.pdf`); rebuild from the corpus when convenient.
+  - **State left running:** the app on :8000 on Ollama (`qwen3.6:35b-a3b`, default settings); the dummy on :8001. No vLLM container. The development index holds two test uploads, `dirty-easy-2-rent-statement.pdf` (2 Dec) and the guardrail's `windows.pdf` (`doc-aada795733790759`, 3 Dec). To rebuild it from the corpus: `uv run python -m municipal_assistant.ingestion.index_corpus data/corpus --recreate` (it deletes the collection, so it needs the owner's OK).
   - **Next:**
     - open the two PRs into `develop` (Lorenzo reviews and merges);
     - decide on UI accounts for the demo;

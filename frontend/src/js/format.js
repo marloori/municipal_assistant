@@ -179,7 +179,11 @@ const WITHHELD_STATE_LABELS = Object.freeze({
 
 const SEVERITY_LABELS = Object.freeze({ critical: "Critical", high: "High", medium: "Medium", info: "Info" });
 
-const SOURCE_LABELS = Object.freeze({ text_layer: "Text of the PDF", image: "Text inside an image" });
+const SOURCE_LABELS = Object.freeze({
+  text_layer: "Text of the PDF",
+  image: "Text inside an image",
+  guardrail: "Flagged by the guardrail model",
+});
 
 /** Label of a withheld passage's review state. Unknown values stay visible. */
 export function withheldStateLabel(state) {

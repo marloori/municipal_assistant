@@ -160,6 +160,8 @@ The full picture, with every data flow: [workflow-1-architecture.png](journal/di
 
 **Withheld content** (built, D-043). Text that the safety audit quarantines is stored as withheld passages that no search sees. The uploader is told that part was refused; an administrator releases or rejects each passage in the Administration view. Every step is audited, without the passage text.
 
+**LLM guardrail** (built, off by default, D-050). With `GUARDRAIL_ENABLED=true`, the chat model rates every chunk that passed the safety audit (a fixed prompt, a strict JSON label and score, the chunk escaped as data). A flagged chunk, or one the model could not rate (fail closed), becomes a withheld passage with the check `guardrail.injection` or `guardrail.unrated`, reviewed like the others.
+
 **Letters** (built, D-048). "Explain my letter" (residents) and "Explain a letter" (staff) read a PDF in memory with the upload's safety checks and OCR, attach its text to the chat for follow-up questions, and never store it. Blocked content never reaches the model; staff are warned, residents are not, and the administrator sees every attempt in the audit log (`letter_flagged`).
 
 **Release** (D-047). `python3 scripts/release.py` runs the runbook's steps in order on the Spark: check, configure, models, app, smoke, acceptance, logs. See [workflow-3-release.png](journal/diagrams/workflow-3-release.png).
@@ -168,7 +170,7 @@ The full picture, with every data flow: [workflow-1-architecture.png](journal/di
 
 **P0, must work on 4 December:** the contract API, ingestion and retrieval with citations; the chat agent with case lookup and confirmed writes; the dummy case service; the acceptance runner and the smoke check; the web UI for help desk and admin; the arm64 images and the release runbook.
 
-**P1, if time allows:** citizen features (policy-only chat, "explain my letter": built, D-048), an LLM guardrail with quarantine review (Step 3b), a Streamlit back-office (Step 9b).
+**P1, if time allows:** citizen features (policy-only chat, "explain my letter": built, D-048), an LLM guardrail with quarantine review (Step 3b: built, off by default, D-043 and D-050), a Streamlit back-office (Step 9b).
 
 | Step | Content | Status (2 Dec) |
 | --- | --- | --- |
@@ -176,7 +178,7 @@ The full picture, with every data flow: [workflow-1-architecture.png](journal/di
 | 1 | Corpus audit and hidden-text scan | built (D-007, D-008) |
 | 2 | Ingestion pipeline, `/health`, `POST /documents` | built (D-010 to D-013) |
 | 3 | Retrieval evaluation | built (D-014 to D-016) |
-| 3b | LLM guardrail, quarantine review | review built (D-043); the LLM guardrail is P1, deferred |
+| 3b | LLM guardrail, quarantine review | review built (D-043); LLM guardrail built, off by default (`GUARDRAIL_ENABLED`), measured: 0/134 false alarms on the corpus, 9/10 attacks that pass the deterministic checks caught (D-050) |
 | 4 | PostgreSQL: users, roles, audit log; sign-in | built (D-017, D-018) |
 | 5 | Dummy case service | built (D-019) |
 | 6 | Chat agent and `POST /chat` | built, 6a–6f (D-025 to D-031, D-033); runs on vLLM unchanged (D-045). The phase-2 repeat of D-045 is measured: switch `CHAT_PHASE2_HISTORY`, `false` recommended for the release, to agree (D-049) |
@@ -228,6 +230,7 @@ Code: `app/src/municipal_assistant/ingestion/`. Entry point `ingest_pdf` in `pip
 | 4. Extract | `layout`, `extraction`, `ocr` | Native pages: PyMuPDF text and `find_tables`. Scanned pages and image regions: RapidOCR (ONNX, works on ARM64), with tables rebuilt from the OCR boxes (D-010, D-011) |
 | 5. Normalise | `pipeline` | Page-anchored Markdown with section paths |
 | 6. Chunk | `chunking` | Never across a heading or a page; 350 estimated tokens, 12 % overlap; tables by rows with the header repeated, a row never split (D-012) |
+| 6b. Guardrail (optional) | `guardrail` | Off by default. The chat model rates each chunk; flagged or unrated chunks are withheld for review (D-050) |
 | 7. Embed | `embeddings` | Dense: bge-m3 through the OpenAI-compatible endpoint. Sparse: BM25 term frequencies computed locally, IDF applied by Qdrant |
 | 8. Index | `index` | Collection `chunks__<model>` with named vectors `dense` and `bm25`; provenance in each payload; only `status=active` is searched |
 
@@ -547,5 +550,6 @@ Code: `frontend/src/`, with no build step and no dependencies. The UI-only endpo
 | D-047 | A release installer: the runbook's steps behind a terminal menu |
 | D-048 | "Explain my letter" and "Explain a letter": read in memory, attached to the chat, never stored |
 | D-049 | Phase 2 without the earlier turns: a switch, measured; `false` recommended for the release |
+| D-050 | The LLM guardrail at ingestion: the chat model rates each chunk; off by default |
 
 *Sections to complete as the work progresses: 3.3 and 8 (after Step 6), 12 (acceptance results), 13 (run on the Spark), plus a final section with the go/no-go record of 4 December.*
